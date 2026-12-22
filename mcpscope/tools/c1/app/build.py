@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build of the C1 test app from scratch right here (toolchain 14.2.rel1 by absolute path, tools/armtc.py) and packaging.
 
-    python3 build.py --out FOLDER [--design FPGA_DESIGN_FILE --design-gate GATE_RECORD.json]
+    python3 build.py --out FOLDER [--design FPGA_DESIGN_FILE --design-gate GATE_RECORD.json] [--icon ICON_FILE]
 
 Each run: a new temporary folder ~/dpos-data/scratch/build/c1-<time>-<pid>-…, into it — mk.sh, core/, ff/, apps/c1test/
 (without the files listed in SKIP), build with mk.sh (flags of fw/mk.sh), listing for the gate as in loader/check/gate.py
@@ -20,7 +20,10 @@ design.BASE and design_default=BASE (the loader loads it at start). Without a ga
 the build. Without --design — as in C1: the family list is empty, no FPGA designs in the folder.
 --test-base-build 0xNNNN — only for the gate and review (code with a non-empty family list without an FPGA design file):
 the family line is present, there are no FPGA designs in the folder; such a folder does not go to the device (APP.INF has
-no FPGA design kind — and nothing to start it with)."""
+no FPGA design kind — and nothing to start it with).
+--icon FILE — the menu icon (48 x 48 RGB565, low byte first, no header, 4608 bytes; tools/icons/mkicons.py c1test.565) goes into
+the folder as ICON.565, APP.INF gets icon=ICON.565 and sum.ICON.565 (loader: ldr_apps.c ap_check_icon). It changes only the
+folder, not APP.BIN."""
 import argparse, hashlib, io, os, shutil, subprocess, sys, tarfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -41,6 +44,8 @@ CAL_WRITE_MARK = '# calibration write: yes (Ch-015, PF0…PF5 = SDC0)'   # SOURC
 # as escapes so that the source stays English-only). gate_c1 accepts either form.
 CAL_WRITE_MARK_OLD = '# \u0437\u0430\u043f\u0438\u0441\u044c \u043a\u0430\u043b\u0438\u0431\u0440\u043e\u0432\u043a\u0438: \u0434\u0430 (\u0427-015, PF0\u2026PF5 = SDC0)'
 DESIGN_KIND = 'BASE'                     # register 0x0031 = 1 "BASE"; kind name in APP.INF (design.<KIND>)
+ICON_NAME = 'ICON.565'                  # icon file name in the folder (as RADIO)
+ICON_SIZE = 48 * 48 * 2                  # = APP_ICON_BYTES (mcpscope/loader/src/ldr_apps.h)
 DESIGN_KINDS = ('BASE', 'FAST')         # F2-D: --design-kind FAST — the FAST FPGA design (0x0031 = 2) with the same family line (APP.INF design.FAST)
 
 
@@ -86,9 +91,12 @@ def source_tar():
     return buf.getvalue(), sums
 
 
-def build(out, design=None, design_gate=None, test_base=None, gate_stage='full', kind=DESIGN_KIND):
+def build(out, design=None, design_gate=None, test_base=None, gate_stage='full', kind=DESIGN_KIND, icon=None):
     if kind not in DESIGN_KINDS:
         raise SystemExit('FPGA design kind %r: only %s' % (kind, ', '.join(DESIGN_KINDS)))
+    icon_data = open(icon, 'rb').read() if icon else None
+    if icon_data is not None and len(icon_data) != ICON_SIZE:
+        raise SystemExit('icon %s: %d bytes, must be %d (48 x 48 RGB565)' % (icon, len(icon_data), ICON_SIZE))
     dsg = design_from_gate(design, design_gate, gate_stage) if design else None
     if dsg and test_base:
         raise SystemExit('--design and --test-base-build — not together')
@@ -123,6 +131,11 @@ def build(out, design=None, design_gate=None, test_base=None, gate_stage='full',
     files = {'APP.BIN': image}
     kw = dict(INF)
     rels = ['%s/APP.INF' % APP_DIR, '%s/APP.BIN' % APP_DIR]
+    if icon_data is not None:
+        files[ICON_NAME] = icon_data
+        kw.update(icon=ICON_NAME)
+        open(os.path.join(folder, ICON_NAME), 'wb').write(icon_data)
+        rels.append('%s/%s' % (APP_DIR, ICON_NAME))
     if dsg:
         files[dsg[3]] = dsg[0]
         kw.update(designs={kind: dsg[3]}, default=kind)
@@ -148,11 +161,12 @@ def main():
     ap.add_argument('--design-gate-author', action='store_true',
                     help='F1-S: FPGA design gate record — the author\'s, before review ("pass-author"); to the device — only after a "pass" record')
     ap.add_argument('--design-kind', default=DESIGN_KIND, choices=DESIGN_KINDS, help='F2-D: FPGA design kind in APP.INF (design.<KIND>)')
+    ap.add_argument('--icon', help='menu icon file (4608 bytes, RGB565) -> ICON.565 in the folder, icon= in APP.INF')
     a = ap.parse_args()
     if bool(a.design) != bool(a.design_gate):
         raise SystemExit('--design and --design-gate — only together')
     stage = 'author' if a.design_gate_author else 'full'
-    s = build(os.path.abspath(a.out), a.design, a.design_gate, a.test_base_build, stage, a.design_kind)
+    s = build(os.path.abspath(a.out), a.design, a.design_gate, a.test_base_build, stage, a.design_kind, a.icon)
     if stage == 'author':
         print('WARNING: the FPGA design gate record is the author\'s (before review); the folder does not go to the device until there is a "pass" record with review')
     for rel, h in s.items():

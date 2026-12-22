@@ -25,11 +25,11 @@ What it never does:
 
 | Item | Value |
 |---|---|
-| Version | 2.4.0 |
+| Version | 2.4.1 (previous: 2.4.0) |
 | Build string (shown by `info`, used by `--expect-version`) | `mcpscope-ldr41` |
 | File | `release/loader/DPOSMCP.BIN`, installed as `/DPOSMCP.BIN` |
-| Size | 70 852 bytes |
-| sha256 | `89f94160ae6226d539bce75698ad43bf4d33fc6c18a45271bcfba2501dd9dd4a` |
+| Size | 75 476 bytes |
+| sha256 | `c724e5ac8cf6d324dd94d0651ec384ed308a0377f412c63e7d7deeee2aa7a8e6` |
 | Source | `mcpscope/loader/src/` |
 
 ## Status
@@ -43,10 +43,10 @@ Confidence marks are explained in the [root README](../../README.md#confidence-m
 | PC link over USB | works | `8888:2222`, vendor class | 1 unit |
 | PC link over Wi-Fi | works | TCP 5350 through the ESP module | 1 unit |
 | Install and delete apps | works | delete needs a 2 s hold on the screen | 1 unit |
-| Loader update over Wi-Fi | works | once | 1 unit |
+| Loader update over Wi-Fi | works | 3 times | 1 unit |
 | Loader update over USB | works | twice | 1 unit |
 | Go back to an older loader by update | partly | normal update procedure | PC model only |
-| Install 2.4.0 by copying through "USB connect" | partly | done 6 times with earlier loader files | not verified for 2.4.0 |
+| Install 2.4.1 by copying through "USB connect" | partly | done 6 times with earlier loader files | not verified for 2.4.1 |
 | Screenshot by memory read over USB | works | 1 226 400 bytes per frame | 1 unit |
 | Read the SPI NOR flash | not there | — | — |
 

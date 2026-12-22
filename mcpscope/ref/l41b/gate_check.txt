@@ -1,0 +1,24 @@
+rebuild: local; toolchain ~/opt/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi (arm-none-eabi-gcc (Arm GNU Toolchain 14.2.Rel1 (Build arm-14.52)) 14.2.1 20241119)
+rebuilt from sources (34 files, sums in ~/dpos-data/scratch/ver241/gate/SOURCES.sha256):
+  c724e5ac8cf6d324dd94d0651ec384ed308a0377f412c63e7d7deeee2aa7a8e6
+checked image:
+  c724e5ac8cf6d324dd94d0651ec384ed308a0377f412c63e7d7deeee2aa7a8e6
+listing (built from the rebuilt ELF): ~/dpos-data/scratch/ver241/gate/listing.lst  sha256 a065d31f276061114bd4825000c7dddc456dcba7cb4a1c117f14dbdb0187e773
+port E test: violations 0, warnings 7
+  src/pe_bus.h 26b9a3eaa361a5096129bc5fd002d10d6686aa88f05b9e680cba027f81f2d9f4
+  src/pe_bus.c 78e17884add44d615a9b3b06f07872d394d8c1c350ed01b31f893de804361049
+port E test over loader paths: scenarios 892, violations 0, warnings 0; output collisions on D 0; stock firmware FPGA exchange function calls 0; port writes in stock mode 0
+  src/pe_bus.c 78e17884add44d615a9b3b06f07872d394d8c1c350ed01b31f893de804361049
+  src/pe_bus.h 26b9a3eaa361a5096129bc5fd002d10d6686aa88f05b9e680cba027f81f2d9f4
+  src/fpga_id.c 8723125192481735a5801e6f865ec2ac8e3b59ee99e9595e35a2aa1d8f5cb190
+  src/ldr_fpga.c 074867d95604fdce063f514daf79a6b26b437fc101045f62372e5deb52dc71ed
+  src/ldr.h 54fae5c77b574c5fb5d0fbb65b7ec047fcaf1b211af5879e6a0ee2f050d2bd49
+pincheck: listing = image True; coverage 13530/13530; PIO write sites 18; discrepancies 0; unresolved 0 (of them awaiting decision: 0); calls outside the listing 167
+not checked:
+  - length of delays on the device (the delay implementation) — neither by this nor by any other tool (review S-3)
+  - what the stock firmware code does with the pins — only by the justification of the allowed calls in the notes file
+  - a peripheral pointer returned by a stock firmware function (the return of an external call is considered untagged; review P1-6)
+  - a write into the stock firmware code area (self-modification of own code is checked; review P1-5)
+  - a function in the data section (.data) whose address is passed to an allowed stock firmware call as a handler — not analysed (review P2-3)
+rebuild done: local; toolchain ~/opt/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi (arm-none-eabi-gcc (Arm GNU Toolchain 14.2.Rel1 (Build arm-14.52)) 14.2.1 20241119)
+GATE RESULT: passed

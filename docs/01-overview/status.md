@@ -13,7 +13,7 @@ verified** = not tested anywhere.
 | Part | State | Numbers | Verified on |
 |---|---|---|---|
 | Stage 0 in the stock firmware | works | waits about 1.6 s (60 frames) for a touch; touch keeps the stock firmware; missing, empty, truncated or wrong-sum loader file is skipped | 1 unit; file checks PC model only |
-| Loader 2.4.0 (menu, app folders, PC link over USB and Wi-Fi, self-update with on-screen confirmation) | works | 70 852 bytes; self-update done once over Wi-Fi and twice over USB; "Standard" starts the stock firmware | 1 unit |
+| Loader 2.4.1 (menu with icons, app folders, PC link over USB and Wi-Fi, self-update with on-screen confirmation) | works | 75 476 bytes; self-update done 3 times over Wi-Fi (2.4.1 was installed this way) and twice over USB; "Standard" starts the stock firmware (verified with 2.4.0; the start code is unchanged in 2.4.1) | 1 unit |
 | ESP module firmware 0.15.0 (Wi-Fi, FPGA design load over JTAG, power key, CPU reset, fan) | works | design load 2.8–3.8 s (444 426 bytes); Wi-Fi UDP data 8.36–8.47 MB/s with a good signal; SPI link to the CPU 3 min / 1.5 GB without CRC errors; after a CPU reset back in the loader in 8 s | 1 unit |
 | Scope app `C1TEST` 0.2.0 + FPGA design FAST `0xF2FA` | works, CH1 only | 800–1000 MS/s, 8 bit; app start 0.2 s; channel settings 20 of 20; frames up to 49 152 samples; **2 151 full frames/s** with and without per-frame measurements; series up to **1 024 frames**, 0 doubtful; USB series upload **45.20 MB/s** (3 runs, 0 errors); series continues while the Wi-Fi client is away (10.6 s, 0 gaps) | 1 unit |
 | ADC quality against the stock firmware | works | at 950 MS/s: not worse than stock on 8 of 8 lanes, 0 missing codes (stock: 1 on lane 0); full-scale sine within ENOB ≥ 5.4, SFDR ≥ 45 dB, 0 missing codes: 800 MS/s 8/8 lanes, 850 MS/s 8/8, 950 MS/s 7/8, 1000 MS/s 4/8 | 1 unit |
@@ -58,7 +58,7 @@ Details: [05-scope/performance.md](../05-scope/performance.md).
 |---|---|---|
 | Running stage 0, the loader and stock-design apps without the ESP module | design 🟡 | [architecture.md](architecture.md#5-the-esp-module-optional-hardware-add-on) |
 | A damaged loader file header after a power cut during a loader update | PC model 🟡 | [safety.md](safety.md#remaining-risks) |
-| Copying loader 2.4.0 itself through "USB connect" (earlier loader files: 6 times; 2.4.0 arrived by the update command) | 🟡 | [02-install/4-loader.md](../02-install/4-loader.md) |
+| Copying loader 2.4.1 itself through "USB connect" (earlier loader files: 6 times; 2.4.0 and 2.4.1 arrived by the update command) | 🟡 | [02-install/4-loader.md](../02-install/4-loader.md) |
 | Going back to an older loader with the update command | PC model 🟡 | [recovery.md](recovery.md) |
 | Restoring the original firmware with the original `.iso` | updater analysis 🟡 | [recovery.md](recovery.md) |
 | The stock updater's behaviour with a broken `.iso` | updater analysis 🟡 | [recovery.md](recovery.md) |

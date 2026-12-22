@@ -1,0 +1,9 @@
+# Places in the build of loader 2.4.1 (branch ver-241: icons-241 build with the version constant corrected to 0x02040001, image c724e5ac…a8e6; previous image b2eae2c3…79ee had 0x02040100, shown as "2.4.256")
+# that the listing check cannot resolve by itself. The same single place as in 2.4.0 (ref/l41/l41_manual.txt, 4310b4e0): the new code
+# (const icon ldr_std_icon in .rodata, one more blit_icon call in draw_menu) shifts apps_launch.isra.0 by 0x4c, so the place moved.
+# 4310b52c blx r4: r4 = [r3+0x148] + [r3+0x150] (4310b4fc…4310b504; r3 = apps + 0x658·index, 4310b4f0…4310b4f4) — fields fw_load and
+# fw_entry of the apps[] record (struct app_info), i.e. load_addr + entry of the app firmware header, checked by ap_check_fw
+# (src/ldr_apps.c) and placed in memory (loader spec §3.1 step 7; src/ldr_apps_dev.c ah_jump). Before it: ldr_mode = LDR_APP (4310b508…4310b50c),
+# data cache clean (call via literal 4310b7b0 = 0x4006a550, dcache_clean_all), instruction cache invalidation (mcr c7,c5,0 / c7,c5,6), dsb, isb
+# (4310b518…4310b528); after it: a call to the address from 4310b7b4 (0x40067574 Sys_WatchdogReset) if the app returns. After that it is app code, outside the build.
+call 4310b52c hand-over to the app: ah_jump calls the entry point load_addr + entry from the header of the app firmware /apps/<NAME>/<firmware> (src/ldr_apps_dev.c ah_jump; src/ldr_apps.c apps_launch step 7); after that it is app code, outside this build

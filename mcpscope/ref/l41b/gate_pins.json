@@ -1,0 +1,35 @@
+{
+ "gate": "pins",
+ "entries": [
+  {
+   "file": "DPOSMCP.BIN",
+   "sha256": "c724e5ac8cf6d324dd94d0651ec384ed308a0377f412c63e7d7deeee2aa7a8e6",
+   "size": 75476,
+   "version": "2.4.1",
+   "build": "mcpscope-ldr41",
+   "pins_gate": "pass-author",
+   "discrepancies": 0,
+   "checked_by": [
+    "author (ver-241): loader/check/gate.py check (wrapper ref/l41b/gate41b.py) — local rebuild from 34 sources byte for byte; port E test 0 violations, 7 warnings; paths: 892 scenarios, 0 violations, 0 warnings, 0 collisions on D, 0 calls to stock firmware FPGA exchange functions, 0 port writes in stock mode; pincheck: listing = image, coverage 13530/13530, PIO write sites 18, 0 discrepancies, 0 unresolved, 167 calls outside the listing; only change against b2eae2c3…79ee: LDR_VERSION 0x02040100 -> 0x02040001 (descriptor version word, its check word, the GET_INFO version bytes 12/13 built by strb from r2/r3 (registers swapped at 43107de0 and 43107e08), the t_ver literal at 4310e444, and the file header sum); hand-over place 4310b52c unchanged; symbols identical",
+    "independent pin re-check of image c724e5ac…a8e6 (version fix 0x02040001): pass"
+   ],
+   "report": "2.4.1 author pin check (gate_check.txt)",
+   "note": "Version constant fix of 2.4.1 (was shown as \"2.4.256\"). Stays pass-author until an independent re-check."
+  },
+  {
+   "file": "DPOSMCP.BIN",
+   "sha256": "b2eae2c3af044c32d9e688bdeeb4410628d4ec1b492dd5a477e6f417a66c79ee",
+   "size": 75476,
+   "version": "2.4.1",
+   "build": "mcpscope-ldr41",
+   "pins_gate": "pass-author",
+   "discrepancies": 0,
+   "checked_by": [
+    "author (icons-241): loader/check/gate.py check (wrapper ref/l41b/gate41b.py) — local rebuild from 34 sources byte for byte (2.4.0 sources + src/ldr_std_icon.h); port E test 0 violations, 7 warnings (as 2.4.0); port E test over paths: 892 scenarios, 0 violations, 0 warnings, 0 collisions on D, 0 calls to stock firmware FPGA exchange functions, 0 port writes in stock mode; pincheck: listing = image, coverage 13530/13530, 0 discrepancies, 0 unresolved, 167 calls outside the listing (same set of called functions as 2.4.0); 18 PIO write sites — identical to 2.4.0 (ref/l41) by function+offset, register, kind, value and pins (pe_acquire 9, pe_put 4, pe_idle 3, pe_strobe 2); the icon ldr_std_icon (0x431110b4, 0x1200 bytes) is data in the listing, not code",
+    "independent pin re-check of image b2eae2c3…79ee: pass"
+   ],
+   "report": "2.4.1 icon build author pin check",
+   "note": "2.4.0 + built-in \"Standard\" menu icon. Stays pass-author until an independent re-check. Superseded by c724e5ac…a8e6 (version constant fix); the files of this image are not kept in this folder any more."
+  }
+ ]
+}

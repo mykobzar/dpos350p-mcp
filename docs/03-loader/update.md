@@ -34,7 +34,7 @@ The PC tool does steps 1–4 and 8–9.
 5. **On the device:**
    - if a finger is on the screen, the loader first asks to lift it:
      `LOADER UPDATE requested: lift your finger from the screen`;
-   - the question shows `LOADER UPDATE`, the current version (`Now:  v2.4.0  mcpscope-ldr41`), the new version, its
+   - the question shows `LOADER UPDATE`, the current version (`Now:  v2.4.1  mcpscope-ldr41`), the new version, its
      length and CRC-32, `Request from: USB` or `Request from: Wi-Fi`, the battery, and
      `Do not power off the instrument while the update runs.`;
    - compare the length and CRC with what the PC printed;
@@ -61,7 +61,7 @@ Final messages on the screen:
 
 ## Over Wi-Fi
 
-Verified once on the test unit.
+Verified 3 times on the test unit.
 
 1. Wait for the module link (the device must be on for at least 30 s) and read the current state:
    ```sh
@@ -72,7 +72,7 @@ Verified once on the test unit.
    ```sh
    python3 -m mcpscope.tools.wifi loader-update --new release/loader/DPOSMCP.BIN --rollback-dir /abs/rollback --dry-run
    ```
-   Expected: the size (70 852 bytes) and sha256 (`89f94160…`) of the new loader, then
+   Expected: the size (75 476 bytes) and sha256 (`c724e5ac…`) of the new loader, then
    `--dry-run: checks on the PC passed, the device was not accessed`.
 3. Update:
    ```sh
@@ -86,14 +86,14 @@ Verified once on the test unit.
    1. the new loader size and sha256;
    2. the battery level;
    3. the path of the old loader saved in the rollback folder;
-   4. `QUESTION ON THE DEVICE SCREEN "update loader": version 0x2040000 (mcpscope-ldr41), length 70852, CRC-32 54536059 — check and confirm: hold "update" for 2 s (waits 60 s)`;
+   4. `QUESTION ON THE DEVICE SCREEN "update loader": version 0x2040001 (mcpscope-ldr41), length 75476, CRC-32 21a3c810 — check and confirm: hold "update" for 2 s (waits 60 s)`;
    5. after the confirmation, the result "replaced and verified" and, after the reboot, the new build string;
    6. exit code 0.
 4. Check:
    ```sh
    python3 -m mcpscope.tools.wifi info
    ```
-   Expected: build `mcpscope-ldr41`, version 2.4.0.
+   Expected: build `mcpscope-ldr41`, version 2.4.1.
 
 ## Over USB
 

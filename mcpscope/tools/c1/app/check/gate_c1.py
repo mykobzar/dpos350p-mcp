@@ -140,6 +140,7 @@ def main():
     ap.add_argument('--test-base-build', type=lambda v: int(v, 0), help='F1: gate/review only (build.py --test-base-build)')
     ap.add_argument('--design-gate-author', action='store_true', help='F1-S: build.py --design-gate-author (FPGA design record before review)')
     ap.add_argument('--design-kind', default='BASE', choices=('BASE', 'FAST'), help='F2-D: build.py --design-kind')
+    ap.add_argument('--icon', help='menu icon file — rebuild with it (build.py --icon)')
     ap.add_argument('--cal-write', action='store_true',
                     help='Ch-015: build with calibration write — PF0…PF5 allowed (function 2 SDC0, pull-up); without the flag PF is '
                          'forbidden, as in S0. The flag is valid only if the build itself declared the write (the build.CAL_WRITE_MARK '
@@ -158,7 +159,7 @@ def main():
     else:
         print('1. rebuild from scratch:', B.armtc.where())
         B.build(os.path.abspath(a.out), design=a.design, design_gate=a.design_gate, test_base=a.test_base_build,
-                gate_stage='author' if a.design_gate_author else 'full', kind=a.design_kind)
+                gate_stage='author' if a.design_gate_author else 'full', kind=a.design_kind, icon=a.icon)
     names = sorted(os.path.relpath(os.path.join(d, f), a.folder) for d, _, fs in os.walk(a.folder) for f in fs)
     names2 = sorted(os.path.relpath(os.path.join(d, f), os.path.join(a.out, B.APP_DIR))
                     for d, _, fs in os.walk(os.path.join(a.out, B.APP_DIR)) for f in fs)
@@ -166,6 +167,8 @@ def main():
         print('   folder contents %s ≠ rebuilt %s — DO NOT MATCH' % (names, names2))
         ok = False
     for f in names:
+        if f not in names2:                              # already a mismatch above; no rebuilt file to compare with
+            continue
         same = open(os.path.join(a.folder, f), 'rb').read() == open(os.path.join(a.out, B.APP_DIR, f), 'rb').read()
         print('   %s: %s  rebuilt %s — %s' % (f, sha(os.path.join(a.folder, f)), sha(os.path.join(a.out, B.APP_DIR, f)),
                                                 'match' if same else 'DO NOT MATCH'))

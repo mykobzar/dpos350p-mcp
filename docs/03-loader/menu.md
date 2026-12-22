@@ -8,7 +8,7 @@ below are quoted from `mcpscope/loader/src/`.
 Power on without touching the screen. The stock screen shows for about 1.6 s, then the loader draws its menu:
 
 ```text
-LOADER 2.4.0          TAP TWICE TO START       PC  BAT 80%
+LOADER 2.4.1          TAP TWICE TO START       PC  BAT 80%
 +--------------------------------------------------------+
 | [icon]  Standard                                        |
 |         Stock oscilloscope firmware                     |
@@ -19,14 +19,16 @@ LOADER 2.4.0          TAP TWICE TO START       PC  BAT 80%
   ... up to 4 rows per screen, scroll for more ...
 ```
 
-![Loader 2.4.0 menu with Standard, the scope app 0.2.0 and RADIO 0.1.0](../../images/loader-menu.png)
+![Loader 2.4.1 menu with Standard, the scope app 0.2.0 and RADIO 0.1.0, each with its icon](../../images/loader-menu.png)
 
 *The loader menu on the test unit with two apps installed. Device screen capture, read from the frame buffer over USB
 ([pc-tool.md](pc-tool.md#take-a-screenshot)).*
 
 - `PC` is shown while a USB host is connected. The battery is shown in percent, in steps of 10 %.
-- Row 1 is always **"Standard"**. After it comes one row per folder in `/apps`, sorted by folder name, up to 32. Each
-  row has a 48 × 48 icon, the name and version, and the `text=` line of the app's `APP.INF`.
+- Row 1 is always **"Standard"**, with its own icon built into the loader. After it comes one row per folder in `/apps`,
+  sorted by folder name, up to 32. Each row has a 48 × 48 icon (the app's `ICON.565`, or a grey square if the app has
+  none), the name and version, and the `text=` line of the app's `APP.INF`. The released `C1TEST` and `RADIO` folders
+  both include an icon.
 - The menu waits forever. It powers the device off by itself (`Low battery: power off`) only when all of these hold:
   battery level 0 for more than 60 s, at least 2 min since start, no USB host, and no PC requests for 30 s.
 

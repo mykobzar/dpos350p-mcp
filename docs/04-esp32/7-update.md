@@ -64,7 +64,7 @@ module. `esp_ctl fw-stat` (read only) shows the update state.
 
 ## Over Wi-Fi
 
-> **Known limit.** With loader 2.4.0 the PC tool for this path refuses to run (details at the end of this section). Use
+> **Known limit.** With loader 2.4.x the PC tool for this path refuses to run (details at the end of this section). Use
 > the USB path above. The HTTP sequence itself is what the module's web page uses.
 
 Over Wi-Fi the device cannot ask its on-screen question. The module therefore applies an image received over Wi-Fi only
@@ -87,8 +87,8 @@ python3 -m mcpscope.tools.m0.installer --image mcpscope/esp/build_c5/dposesp.bin
         --host dpos-esp --rollback-dir /abs/rollback [--pass-file /abs/admin-pass.txt]   # dry run
 ```
 
-**Known limit.** This tool does not work with loader 2.4.0. It also reads the loader over the device's USB (battery and
-`GET_INFO`) and accepts only one loader build string, which is not `mcpscope-ldr41`. With loader 2.4.0 it stops at its
+**Known limit.** This tool does not work with loader 2.4.x. It also reads the loader over the device's USB (battery and
+`GET_INFO`) and accepts only one loader build string, which is not `mcpscope-ldr41`. With loader 2.4.x it stops at its
 first step with exit code 1, and nothing is changed. With the current loader, update the module through the loader over
 USB (above).
 

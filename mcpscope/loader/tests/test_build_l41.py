@@ -1,6 +1,7 @@
 """Final L4.1 build (mcpscope/ref/l41/DPOSMCP.BIN, ROG; gates — ref/l41/gate_check.txt): checksums are written, the initial stage
 accepts it (L0 checks and emulation), descriptor — 2.4.0 "mcpscope-ldr41"; the image is built from the working copy sources (SOURCES.sha256,
-written by the gates at rebuild, = the files src/ and build.sh); replacement 2.3.2 → 2.4.0 and rollback 2.4.0 → 2.3.2 via LOADER_UPDATE
+written by the gates at rebuild, = the files src/ and build.sh of commit SRC_COMMIT; since 2.4.1 the working copy holds the 2.4.1 sources,
+test_build_l41b.py checks them); replacement 2.3.2 → 2.4.0 and rollback 2.4.0 → 2.3.2 via LOADER_UPDATE
 on the model; MEM_READ over USB — classification of every .bss symbol of image 2.4.0 (S-1 tests test_rev_l4r1.py on ref/l41)."""
 import hashlib
 import os
@@ -69,29 +70,45 @@ def test_update_to_l41_then_stage0_boots_it_and_back(dev):
     assert out == 'old'
 
 
-def test_sources_match_working_tree():
-    """The image is from these sources: the sums written by the gates at rebuild equal the files src/ and build.sh of the working copy."""
+SRC_COMMIT = 'ad2f8ef'                       # 2.4.1: first public commit — the 2.4.0 sources; the working copy — 2.4.1 (test_build_l41b.py)
+
+
+def _git(*args, text=False):
+    import subprocess
+    r = subprocess.run(['git', '-C', M.ROOT] + list(args), capture_output=True, text=text)
+    if r.returncode:
+        pytest.skip('no git history with commit %s (2.4.0 sources)' % SRC_COMMIT)
+    return r.stdout
+
+
+def _show(p):
+    return _git('show', '%s:mcpscope/loader/%s' % (SRC_COMMIT, p))
+
+
+def _src_names():
+    return _git('ls-tree', '--name-only', '%s:mcpscope/loader/src' % SRC_COMMIT, text=True).split()
+
+
+def test_sources_match_commit():
+    """The image is from these sources: the sums written by the gates at rebuild equal the files src/ and build.sh of commit SRC_COMMIT."""
     built()
-    loader = os.path.join(M.ROOT, 'mcpscope', 'loader')
     names = []
     for line in open(os.path.join(REF, 'SOURCES.sha256')):
         h, p = line.split()
         names.append(p)
-        assert hashlib.sha256(open(os.path.join(loader, p), 'rb').read()).hexdigest() == h, p
-    src = sorted('src/' + f for f in os.listdir(os.path.join(loader, 'src')))
-    assert sorted(names) == sorted(['build.sh'] + src)
+        assert hashlib.sha256(_show(p)).hexdigest() == h, p
+    assert sorted(names) == sorted(['build.sh'] + ['src/' + f for f in _src_names()])
 
 
 def test_strings_in_source():
-    d = os.path.join(M.ROOT, 'mcpscope', 'loader', 'src')
-    src = open(os.path.join(d, 'loader.c'), encoding='utf-8').read()
+    src = _show('src/loader.c').decode('utf-8')
     assert '#define LDR_VERSION 0x02040000u' in src and '#define PLUGIN_BUILD "mcpscope-ldr41"' in src
     assert "#define LDR_B3 W4('4', '1', 0, 0)" in src
     assert '#include "ldr_fpga.c"' in src and 'apps_wait_gate(cmd, r)' in src
     assert '#define PE_HANDOVER() (REG8(FW_FPGA_DIR_VAR) = 0)' in src
     # Ch-011: not a single call of the stock firmware FPGA exchange functions in the loader code
-    for f in os.listdir(d):
-        t = open(os.path.join(d, f), encoding='utf-8').read()
+    for f in _src_names():
+        t = _show('src/' + f).decode('utf-8')
         if f in ('fw2.h', 'sigs.h'):
             continue                                            # addresses and signatures (firmware check), not calls
         for name in ('FW_CHARGE_READ', 'FW_FPGA_WRITE_CMD', 'FW_FPGA_WRITE_DATA', 'FW_FPGA_BUS_DIR_IN', 'FW_FPGA_READ_DONE',

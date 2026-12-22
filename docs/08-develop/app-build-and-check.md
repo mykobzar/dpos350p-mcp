@@ -41,11 +41,15 @@ SKIP="$(grep -v '^#' SKIP | tr '\n' ' ')" sh mk.sh c1test
 4. packs `APP.BIN` with `mkplugin.pack_app(..., flags=1)`;
 5. writes `APP.INF` with `appinf.build`.
 
+With `--icon FILE` it also puts the menu icon into the folder as `ICON.565` and adds `icon=ICON.565` and its `sum.` line
+to `APP.INF`; the file must be exactly 4608 bytes ([app-folder.md](app-folder.md#icon565)). `APP.BIN` does not change.
+
 Build the released `C1TEST` with the FAST design:
 
 ```sh
 python3 mcpscope/tools/c1/app/build.py --out /abs/out/scope \
-    --design release/C1TEST/FPGA/0000F2FA.FPG --design-gate mcpscope/ref/p6/int/gate_pins.json --design-kind FAST
+    --design release/C1TEST/FPGA/0000F2FA.FPG --design-gate mcpscope/ref/p6/int/gate_pins.json --design-kind FAST \
+    --icon mcpscope/tools/c1/app/ICON.565
 ```
 
 Expected in `/abs/out/scope/`: `app.bin`, `app.syms`, `app.elf`, `listing.lst`, `sections.txt`, `SOURCES.sha256`,
@@ -54,19 +58,21 @@ Expected in `/abs/out/scope/`: `app.bin`, `app.syms`, `app.elf`, `listing.lst`, 
 ```text
 C1TEST/APP.BIN
 C1TEST/APP.INF
+C1TEST/ICON.565
 C1TEST/FPGA/0000F2FA.FPG
 ```
 
 The tool prints the sha256 of each file. The released files (`release/SHA256SUMS`, also
-`mcpscope/ref/p10/pkg/FILES_FOR_DEVICE.sha256`) are:
+`mcpscope/ref/p10b/pkg/FILES_FOR_DEVICE.sha256`) are:
 
 ```text
 86c2bafd47a6ceb54b6453c412239829a5fcae9e37e389b21294cd72389e9322  C1TEST/APP.BIN
-c37fb02b96b8915d797c839aa224ac48b0dbb125b34fff57ffc282729d87173f  C1TEST/APP.INF
+90ca0292eebf223aa6775459f0de8fbe12ea61cafc4ef130cd576212bd2e3098  C1TEST/APP.INF
+083a9945367d960eac9eecc43b25f4cc5bb64627d50422d7d11049167c4bb332  C1TEST/ICON.565
 746587504f02fe5d9e8f8341a603eab8249555fef813eed11238edfd07909144  C1TEST/FPGA/0000F2FA.FPG
 ```
 
-A rebuild of this repository's sources with Arm GNU Toolchain 14.2.Rel1 gives these three files byte for byte ✅. With
+A rebuild of this repository's sources with Arm GNU Toolchain 14.2.Rel1 gives these four files byte for byte ✅. With
 another toolchain version the bytes will differ.
 
 `build.py` refuses a design file that has no passing pin-check record with the same sha256 (`--design-gate`), and
@@ -100,12 +106,28 @@ of the file). For your own app, change those constants in a copy, or pack by han
    call damaged. Its full signature is `build(name, text, version, firmware, files, icon=None, designs=None,
    default=None, cal=None, tmp=None)`; `files` maps every path in the folder to its bytes.
 
-The same call with the released `C1TEST` files and `designs={'FAST': 'FPGA/0000F2FA.FPG'}, default='FAST'` gives the
-released `APP.INF` byte for byte.
+The same call with the released `C1TEST` files (including `ICON.565`), `icon='ICON.565'`,
+`designs={'FAST': 'FPGA/0000F2FA.FPG'}, default='FAST'` gives the released `APP.INF` byte for byte.
 
 The RADIO packers are a second, working example for an app that is not `C1TEST`: `radio/common/app/pack.py` (app without
 a design) and `radio/common/pkg/mk_pkg.py` (folder with designs and icon). See
 [../07-radio/build-and-test.md](../07-radio/build-and-test.md).
+
+## Menu icons
+
+`tools/icons/mkicons.py` draws the project's two 48 × 48 menu icons: the one of the built-in "Standard" entry and the
+one of `C1TEST`. It needs `numpy` and `pillow` (`host/requirements.txt`).
+
+```sh
+mkdir -p /abs/out/icons
+python3 tools/icons/mkicons.py /abs/out/icons --c-header /abs/out/icons/ldr_std_icon.h
+```
+
+Expected in `/abs/out/icons/`: `standard.565` and `c1test.565` (4608 bytes each, the `ICON.565` format), previews
+`standard_x1.png`, `c1test_x1.png` (1:1) and `standard_x5.png`, `c1test_x5.png` (5×), and with `--c-header` the
+"Standard" icon as a C constant. The outputs equal `mcpscope/tools/c1/app/ICON.565` and
+`mcpscope/loader/src/ldr_std_icon.h` byte for byte. The "Standard" icon is built into the loader; an app icon goes into
+the folder with `build.py --icon`. Your own icon can come from any tool that writes 4608 bytes of RGB565, low byte first.
 
 ## The pin check
 
@@ -114,15 +136,17 @@ The tools call it the "gate". It is mandatory before an app goes to the device.
 ```sh
 python3 mcpscope/tools/c1/app/check/gate_c1.py --folder /abs/out/scope/C1TEST --out /abs/gate \
     --design release/C1TEST/FPGA/0000F2FA.FPG --design-gate mcpscope/ref/p6/int/gate_pins.json --design-kind FAST \
-    --cal-write --manual mcpscope/ref/p10/pkg/pio_manual.txt
+    --icon mcpscope/tools/c1/app/ICON.565 --cal-write --manual mcpscope/ref/p10b/pkg/pio_manual.txt
 ```
 
 `--cal-write` is needed for any build that contains the calibration write (`core/caldisk.c`): only then are the SD pins
 `PF0…PF5` allowed. The flag is refused if the build's `SOURCES.sha256` does not declare that write.
+`--icon` is needed when the folder has an `ICON.565`: the rebuild must produce the same files as the folder.
 
 What it does:
 
-1. **Rebuild** from scratch and compare `APP.BIN` and `APP.INF` with your folder, byte for byte.
+1. **Rebuild** from scratch and compare every file of your folder (`APP.BIN`, `APP.INF`, the icon and the designs) with
+   the rebuilt one, byte for byte.
 2. **Port E model test** on the same sources (`check/porte_run.py`, which drives
    `mcpscope/loader/check/porte/pemodel.c`): the bus rules of [device-rules.md](device-rules.md#the-fpga-bus-on-port-e),
    output clashes, pauses, `PE22`/`PE24`.
@@ -153,7 +177,7 @@ Plain text, `#` starts a comment. Lines:
 | `nonpio ADDRESS WORD reason` | a store that is not to a port register |
 | `unvisited FUNCTION COUNT reason` | code pincheck did not reach, with the reason |
 
-The manual file for the released `C1TEST` build is `mcpscope/ref/p10/pkg/pio_manual.txt`; pass it with `--manual` as in
+The manual file for the released `C1TEST` build is `mcpscope/ref/p10b/pkg/pio_manual.txt`; pass it with `--manual` as in
 the command above. Its first line names the listing it explains (`listing-sha256`), so it fits only an unchanged
 rebuild of the released sources. `mcpscope/ref/c1/b/pio_manual.txt` is a second example of the format; it belongs to
 another listing and is refused for the released build. After you change the app, the listing changes: write a manual

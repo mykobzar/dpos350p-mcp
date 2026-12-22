@@ -40,9 +40,9 @@ own FPGA design.
 | **Scope app, PC library, MCP server** | an oscilloscope driven from a PC or an AI agent: series of up to 1 024 frames at 800–1000 MS/s, 2 151 frames/s, upload at about 45 MB/s | [docs/05-scope](docs/05-scope/README.md), [docs/06-mcp](docs/06-mcp/README.md) |
 | **RADIO app** | FM receiver with RDS and DAB+ receiver on the oscilloscope: antenna into CH2, sound from the generator output, touch control, no PC needed | [docs/07-radio](docs/07-radio/README.md) |
 
-![Loader menu on the device screen: "Standard", the scope app 0.2.0 and RADIO 0.1.0](images/loader-menu.png)
+![Loader menu on the device screen: "Standard", the scope app 0.2.0 and RADIO 0.1.0, each with its icon](images/loader-menu.png)
 
-*The loader 2.4.0 menu on the test unit (device screen capture, read from the frame buffer over USB).*
+*The loader 2.4.1 menu on the test unit (device screen capture, read from the frame buffer over USB).*
 
 ## Status
 
@@ -51,7 +51,7 @@ Full table with conditions: [docs/01-overview/status.md](docs/01-overview/status
 
 | Part | State | Key numbers |
 |---|---|---|
-| Stage 0 + loader 2.4.0 | works | loader replaced over Wi-Fi and USB with on-screen confirmation; "Standard" starts the stock firmware |
+| Stage 0 + loader 2.4.1 | works | loader replaced over Wi-Fi and USB with on-screen confirmation; "Standard" starts the stock firmware |
 | ESP module firmware 0.15.0 | works | FPGA design load 2.8–3.8 s; Wi-Fi data 8.36–8.47 MB/s |
 | Scope app `C1TEST` 0.2.0 + FAST `0xF2FA` | works, CH1 only | 800–1000 MS/s, 8 bit; 2 151 full frames/s; up to 1 024 frames per series; USB upload 45.20 MB/s; trigger position right on 1 000 of 1 000 frames |
 | ADC quality vs stock firmware | works | at 950 MS/s not worse on 8 of 8 lanes, 0 missing codes; full-scale sine within limits on 8/8 lanes at 800 and 850 MS/s, 7/8 at 950, 4/8 at 1000 |
@@ -107,7 +107,7 @@ the pin checks import `tools/armtc.py`, `tools/nor_backup.py` imports `host/dpos
 
 | Folder | Content |
 |---|---|
-| `release/` | **prebuilt files**: stage-0 code, loader `DPOSMCP.BIN` 2.4.0, the `C1TEST` and `RADIO` app folders, `SHA256SUMS`; see [release/README.md](release/README.md) |
+| `release/` | **prebuilt files**: stage-0 code, loader `DPOSMCP.BIN` 2.4.1, the `C1TEST` and `RADIO` app folders, `SHA256SUMS`; see [release/README.md](release/README.md) |
 | `patch/loader/` | stage 0 sources (the small addition to the stock firmware) |
 | `tools/` | `.iso` checker and patcher (`fnirsi_iso.py`, `mkpatch.py`), stage-0 emulation (`plugin_emu.py`), SPI NOR backup (`nor_backup.py`), app packer (`mkplugin.py`), toolchain helper (`armtc.py`), JTAG pin reader, MCP acceptance runner |
 | `mcpscope/loader/` | the loader: sources (`src/`), PC-side models (`host/`), tests, pin check (`check/`) |

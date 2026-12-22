@@ -17,7 +17,7 @@ For every reader: the terms used in this documentation, one meaning each.
 | **BLER** | block error rate of the RDS data, in percent |
 | **Boot-info block (`DBI1`)** | the 512-byte block `DBI1` at `0x43700000` that the loader fills for an app before the jump: start reason, loaded FPGA design, calibration, SID, screen buffer. Field list: [08-develop/app-runtime.md](../08-develop/app-runtime.md) |
 | **BT0** | the stock first-stage boot code at the start of the SPI NOR |
-| **Build string** | the loader's build identifier, `mcpscope-ldr41` for 2.4.0; shown by the PC tool's `info` and compared by `--expect-version` |
+| **Build string** | the loader's build identifier, `mcpscope-ldr41` for 2.4.0 and 2.4.1; shown by the PC tool's `info` and compared by `--expect-version` |
 | **C/N** | carrier-to-noise ratio of a received station, in dB |
 | **C1TEST** | the folder name of the scope app |
 | **CAL file** | `/apps/<NAME>/CAL/<SID>_<build>.cal` — calibration of this device for one FPGA build: 64-byte header, typed sections, CRC-32 (which is also its ID) |

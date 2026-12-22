@@ -1,4 +1,4 @@
-/* mcpscope loader /DPOSMCP.BIN, stage L4.1 (2.4.0; change Ch-011): before loading
+/* mcpscope loader /DPOSMCP.BIN, stage L4.1 (2.4.0; change Ch-011; 2.4.1 — built-in "Standard" menu icon): before loading
  * an FPGA design — wait for the ESP module up to 30 s from power-on (ldr_apps.c al_load_design, apps_wait_gate; ldr_apps_dev.c ah_wait_*);
  * to the FPGA outside factory mode — only our own exchange pe_bus.c: the charge flag and power-off — ldr_fpga.c, bus handover — a write of
  * the stock firmware direction byte (PE_HANDOVER); the loader no longer calls the stock firmware functions for exchange with the FPGA.
@@ -46,7 +46,7 @@
 #define EP1_NEW_RX_FIFOADD (1088 >> 3)
 
 /* ---- image descriptor (layout — ldr.h) ---- */
-#define LDR_VERSION 0x02040000u        /* 2.4.0 — L4.1 (Ch-011: wait for the ESP module up to 30 s from power-on; to the FPGA — only own P-E exchange, stock firmware exchange functions are not called); 2.3.2 — L4-S return 2 (workaround no. 131 removed: es_dispatch as in 2.3.0; pincheck fix); 2.3.1 — L4-S return 1 (L4 review: S-1…S-3, M-1…M-5; same string); 2.3.0 — L4 (L4-S merge: Wi-Fi link, key-held handling); 2.2.0 — L2 (L2-S merge; 2.1.2 — L3-E: battery at the right edge; 2.1.1 — menu labels; 2.1.0 — L3; 2.0.0 — L1; r7j — 1.0.7) */
+#define LDR_VERSION 0x02040001u        /* 2.4.1 (major.minor in bytes 3, 2; patch in the low 16 bits, as t_ver and link.py print it) — icon of the built-in "Standard" menu entry (ldr_std_icon.h; same string); 2.4.0 — L4.1 (Ch-011: wait for the ESP module up to 30 s from power-on; to the FPGA — only own P-E exchange, stock firmware exchange functions are not called); 2.3.2 — L4-S return 2 (workaround no. 131 removed: es_dispatch as in 2.3.0; pincheck fix); 2.3.1 — L4-S return 1 (L4 review: S-1…S-3, M-1…M-5; same string); 2.3.0 — L4 (L4-S merge: Wi-Fi link, key-held handling); 2.2.0 — L2 (L2-S merge; 2.1.2 — L3-E: battery at the right edge; 2.1.1 — menu labels; 2.1.0 — L3; 2.0.0 — L1; r7j — 1.0.7) */
 #define W4(a, b, c, d) ((u32)(a) | (u32)(b) << 8 | (u32)(c) << 16 | (u32)(d) << 24)
 #define LDR_B0 W4('m', 'c', 'p', 's')
 #define LDR_B1 W4('c', 'o', 'p', 'e')
@@ -104,6 +104,7 @@ static void ldr_sleep_ms(u32 ms)
 #include "ldr_q.c"                               /* L2: questions together (one on the screen, shared tick) */
 #include "ldr_apps.c"
 #include "ldr_apps_dev.c"
+#include "ldr_std_icon.h"                       /* 2.4.1: icon of the built-in "Standard" entry (const, .rodata) */
 #include "ldr_esp.c"                             /* L2: ESP module link and the ESP_* commands */
 #include "ldr_esp_dev.c"
 #include "ldr_wifi.c"                            /* L4-A: communication link with the PC over Wi-Fi (ldr_wifi.h) */
@@ -580,7 +581,9 @@ static void draw_menu(int pressed)
 			gfx_set_color(C_SEL);
 			gfx_fill_rect(M_X, y + 2, M_W, M_H - 4);
 		}
-		if (a && (a->flags & AF_ICON))
+		if (!a)
+			blit_icon(G_X(1), y + 24, ldr_std_icon);                /* 2.4.1: built-in icon of "Standard" */
+		else if (a->flags & AF_ICON)
 			blit_icon(G_X(1), y + 24, app_icon[it - 1]);
 		else {
 			gfx_set_color(0x303030);
