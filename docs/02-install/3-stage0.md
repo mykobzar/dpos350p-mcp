@@ -36,13 +36,13 @@ this repository with the toolchain of [1-pc-setup.md](1-pc-setup.md) gives the s
 
 ```sh
 python3 tools/mkpatch.py dpos350p/fw/DPOS350P-FNIRSI-2025619.iso patch/build/loader.bin \
-        patch/build/DPOS350P-MCP-loader-v2-UNTESTED.iso
+        patch/build/DPOS350P-MCP-loader-v2.iso
 ```
 
 Expected:
 
 ```text
-patch/build/DPOS350P-MCP-loader-v2-UNTESTED.iso: 948310 bytes, sha256 64de5791ba7f700455ecbc56298c3f289e6a7af0059b8eccfefdea4a72cbfc38
+patch/build/DPOS350P-MCP-loader-v2.iso: 948310 bytes, sha256 64de5791ba7f700455ecbc56298c3f289e6a7af0059b8eccfefdea4a72cbfc38
 changed bytes: 445 (loader 484 @ 0x40093f00, hook @ 0x4003477c, 4 descriptor bytes, footer 36)
 ```
 
@@ -149,7 +149,7 @@ fails, the magic is not written and the updater starts again as a USB disk. It n
 2. Mount it read-write and copy the patched file to the **root** under a name with only one dot and a lower-case `iso`:
    ```sh
    sudo mount -o rw,uid=$(id -u) /dev/sdX1 /mnt/dpos
-   cp patch/build/DPOS350P-MCP-loader-v2-UNTESTED.iso /mnt/dpos/DPOS350P-MCP.iso
+   cp patch/build/DPOS350P-MCP-loader-v2.iso /mnt/dpos/DPOS350P-MCP.iso
    ls /mnt/dpos/*.iso
    sync && sudo umount /mnt/dpos
    ```

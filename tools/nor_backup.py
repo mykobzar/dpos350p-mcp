@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.join(ROOT, 'host'))
 from dposlib import proto as P  # noqa: E402
 from dposlib.client import Dpos  # noqa: E402
 
-ISO = os.path.join(ROOT, 'patch', 'build', 'DPOS350P-MCP-loader-v2-UNTESTED.iso')
+ISO = os.path.join(ROOT, 'patch', 'build', 'DPOS350P-MCP-loader-v2.iso')
 ONEFABIS = os.path.join(ROOT, 'dpos350p', 'dl', 'onefabis_nor', 'x', 'Memory_backup.bin')
 
 

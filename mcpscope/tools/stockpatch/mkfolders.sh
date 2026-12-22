@@ -2,7 +2,7 @@
 # Build the stock-patch folders "Factory + MCP10" and "Factory + LCR meter" from sources and your own factory .iso. PC only,
 # nothing touches a device. The folders hold bytes of the factory firmware: keep them on your PC and device, do not share them.
 #   sh mcpscope/tools/stockpatch/mkfolders.sh OUTDIR   -> OUTDIR/MCP10, OUTDIR/LCR (+ OUTDIR/work: target .iso, app builds, icons)
-# Needs: dpos350p/fw/DPOS350P-FNIRSI-2025619.iso (yours), patch/build/DPOS350P-MCP-loader-v2-UNTESTED.iso (the installed base,
+# Needs: dpos350p/fw/DPOS350P-FNIRSI-2025619.iso (yours), patch/build/DPOS350P-MCP-loader-v2.iso (the installed base,
 # docs/02-install/3-stage0.md), the ARM toolchain (TC), Python with numpy and Pillow (PY).
 set -e
 R=$(cd "$(dirname "$0")/../../.." && pwd)
@@ -31,7 +31,7 @@ cp plugin.syms "$W/LCR.syms"
 cd "$R"
 # 3. icons and folders
 $PY tools/icons/mkicons.py "$W/icons" >/dev/null
-common="--base patch/build/DPOS350P-MCP-loader-v2-UNTESTED.iso --stock dpos350p/fw/DPOS350P-FNIRSI-2025619.iso --target $W/target_sp2.iso"
+common="--base patch/build/DPOS350P-MCP-loader-v2.iso --stock dpos350p/fw/DPOS350P-FNIRSI-2025619.iso --target $W/target_sp2.iso"
 chips=""
 for f in patch/chips/*.chip; do chips="$chips --file $f"; done
 $PY tools/stockpatch.py build $common --out "$O/MCP10" --name "Factory + MCP10" \

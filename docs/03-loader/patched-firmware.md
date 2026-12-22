@@ -48,7 +48,7 @@ For a patched build of your own, or one you got from its author, see [own-patche
 
 **Needs:** [../02-install/1-pc-setup.md](../02-install/1-pc-setup.md) (ARM toolchain, Python with `numpy` and
 `pillow`), and the two files of [../02-install/3-stage0.md](../02-install/3-stage0.md):
-`dpos350p/fw/DPOS350P-FNIRSI-2025619.iso` and the patched `patch/build/DPOS350P-MCP-loader-v2-UNTESTED.iso` that your
+`dpos350p/fw/DPOS350P-FNIRSI-2025619.iso` and the patched `patch/build/DPOS350P-MCP-loader-v2.iso` that your
 device was flashed with.
 
 ```sh

@@ -88,7 +88,7 @@ or with the loader file temporarily replaced.
    Expected: `saved /abs/nor-backup/nor_full_2MB.bin  sha256 …`.
 
    After saving, the tool compares the dump with the patched `.iso` at
-   `patch/build/DPOS350P-MCP-loader-v2-UNTESTED.iso` (where [3-stage0.md](3-stage0.md) writes it). If that file is
+   `patch/build/DPOS350P-MCP-loader-v2.iso` (where [3-stage0.md](3-stage0.md) writes it). If that file is
    missing, the compare step fails after the dump has already been saved. A comparison with a third-party dump is
    skipped when that dump is absent.
 5. Put the loader back as `/DPOSMCP.BIN` ([4-loader.md](4-loader.md)).

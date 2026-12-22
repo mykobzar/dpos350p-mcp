@@ -1,6 +1,6 @@
 """Stage 0 (the loader in the patched .iso) in the Unicorn emulator + checks of the .iso the way the updater and BT0 do them.
 
-Mandatory test before flashing: checks the current image plugin_emu.PATCHED_ISO (patch/build/DPOS350P-MCP-loader-v2-UNTESTED.iso).
+Mandatory test before flashing: checks the current image plugin_emu.PATCHED_ISO (patch/build/DPOS350P-MCP-loader-v2.iso).
 Stock and the "dummy" — dpos350p/fw/DPOS350P-FNIRSI-2025619.iso, patch/build/DPOSMCP-dummy-UNTESTED.BIN."""
 import os
 import struct

@@ -18,7 +18,7 @@ import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 HEADERS = [os.path.join(ROOT, 'patch', 'loader', 'fw.h'), os.path.join(ROOT, 'patch', 'plugin', 'fw2.h')]
-ISO = os.path.join(ROOT, 'patch', 'build', 'DPOS350P-MCP-loader-v2-UNTESTED.iso')
+ISO = os.path.join(ROOT, 'patch', 'build', 'DPOS350P-MCP-loader-v2.iso')
 OUT = os.path.join(ROOT, 'patch', 'plugin', 'sigs.h')
 EXE_OFF, BASE, EXE_END = 0x51020, 0x40000000, 0x400957e0
 EXTRA = [('STR_DPOS350P', 0x40093ef0)]

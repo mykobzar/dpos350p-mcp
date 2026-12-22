@@ -33,7 +33,7 @@ import apply as P  # noqa: E402
 
 REF = os.environ.get('SP_LDR_DIR') or os.path.join(ROOT, 'mcpscope', 'ref', 'l60')
 BT0 = os.path.join(ROOT, 'dpos350p', 'ref', 'boot', 'bt0.bin')
-BASE_ISO = os.path.join(ROOT, 'patch', 'build', 'DPOS350P-MCP-loader-v2-UNTESTED.iso')
+BASE_ISO = os.path.join(ROOT, 'patch', 'build', 'DPOS350P-MCP-loader-v2.iso')
 STOCK_ISO = os.path.join(ROOT, 'dpos350p', 'fw', 'DPOS350P-FNIRSI-2025619.iso')
 TC = os.path.expanduser('~/opt/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi/bin/arm-none-eabi-')
 MAIN = 0x40034700

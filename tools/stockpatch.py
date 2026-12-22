@@ -36,7 +36,7 @@ sys.path.insert(0, os.path.join(HERE, '..', 'mcpscope', 'tools', 'stockpatch'))
 import apply as A  # noqa: E402
 import redirect as R  # noqa: E402
 
-BASE_SHA = '64de5791ba7f700455ecbc56298c3f289e6a7af0059b8eccfefdea4a72cbfc38'    # patch/build/DPOS350P-MCP-loader-v2-UNTESTED.iso
+BASE_SHA = '64de5791ba7f700455ecbc56298c3f289e6a7af0059b8eccfefdea4a72cbfc38'    # patch/build/DPOS350P-MCP-loader-v2.iso
 STOCK_SHA = '6635ddd661fa6aa6a36672c1428e74d0f78913a24fd5a425cebedff0acefd58c'   # dpos350p/fw/DPOS350P-FNIRSI-2025619.iso
 ISO_LOGO = (0x1000, 0x1A000)
 

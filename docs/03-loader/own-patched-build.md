@@ -21,7 +21,7 @@ publish it.
    `! % ( ) * + , - . / : = ? _` (the glyphs of the device fonts). The icon is 48 × 48 RGB565, 4 608 bytes (optional).
    ```sh
    python3 tools/stockpatch.py build \
-       --base  patch/build/DPOS350P-MCP-loader-v2-UNTESTED.iso \
+       --base  patch/build/DPOS350P-MCP-loader-v2.iso \
        --stock dpos350p/fw/DPOS350P-FNIRSI-2025619.iso \
        --target my-build.iso --out build/MYFW \
        --name "My build" --text "what it adds" --version 1.0
@@ -29,7 +29,7 @@ publish it.
    Expected: the list of rows, then `verify: result EQUALS the target EXE byte for byte`.
 2. Check it again at any time:
    ```sh
-   python3 tools/stockpatch.py verify build/MYFW --base patch/build/DPOS350P-MCP-loader-v2-UNTESTED.iso \
+   python3 tools/stockpatch.py verify build/MYFW --base patch/build/DPOS350P-MCP-loader-v2.iso \
            --target my-build.iso --stock dpos350p/fw/DPOS350P-FNIRSI-2025619.iso
    python3 tools/stockpatch.py info build/MYFW
    ```
