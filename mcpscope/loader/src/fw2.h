@@ -134,6 +134,16 @@ typedef signed long long s64;
 #define FW_GFX_TEXT        0x4002ce7cu /* void gfx_draw_text(s16 x, u16 y, const char *s) — current colour and font */
 #define FW_GFX_TEXT_WIDTH  0x4002d164u /* int gfx_text_width(const char *s) — pixels in the current font */
 #define FW_GFX_SET_FONT    0x4002ccccu /* void gfx_set_font(const void *font); the UI's font is 0x42e64a98 (GUI_Init, docs 11 §2) */
+/* 2.6.0 (menu design §4): two text fonts of the stock firmware for the loader menu. Structures built by GUI_Init 0x400344e0 ->
+ * FUN_4002dc4c -> FUN_4002ccd8 (dpos_named.c:8156-8186): type byte +0 = 1, strip pointer +0x4bc, strip width +2, cell height +4
+ * (both from the strip header, FUN_4002dcac). S — the font the menu has always been drawn with (inherited, 0 different dots against a
+ * device frame); L — 17-dot font for item names, never drawn by the loader before 2.6.0 (draw_menu checks its structure first). */
+#define FW_FONT_S          0x42e658d8u
+#define FW_FONT_S_STRIP    0x40072d78u /* header 04 35 00 0f: width 1077, cell height 15 (dpos350p_exe.bin) */
+#define FW_FONT_L          0x42e65d98u
+#define FW_FONT_L_STRIP    0x4006ddecu /* header 04 6b 00 12: width 1131, cell height 18 (dpos350p_exe.bin) */
+#define FW_FONT_STRIP_OFF  0x4bcu
+#define FW_GFX_FONT_CUR    0x42e68c74u /* const void *: the font in use, written only by gfx_set_font (dpos_named.c:8144-8149) */
 /* L2-S rework 1 (review N-2): OUT EP receive buffer of the stock handler FUN_4006b17c - the USB packet is read here, then
  * our usb_rx copies it into the ring (docs/20_patch_design.md:115; docs/03: g_usb_rx_buf 0x42e6845c, g_usb_rx_len 0x42e68d04 -
  * the next variable, room for 2216 bytes); an EP1 HS packet - up to 512 bytes (DAT_40095470[ep]). */

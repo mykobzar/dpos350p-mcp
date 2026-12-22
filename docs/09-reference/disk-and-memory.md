@@ -48,7 +48,7 @@ the only disk write is the scope app's calibration write.
 |---|---|
 | `0x40000000`… | stock firmware image (loaded by BT0) |
 | `0x430F0000` | stage 0's file object (FIL) |
-| `0x43100000` | the loader file `/DPOSMCP.BIN`. Stage 0 accepts up to 8 MB; the loader's link script (`mcpscope/loader/src/loader.ld`) uses `0x43100000`–`0x431FFFFF` for code, data and BSS. The 2.4.1 file is 75 476 bytes |
+| `0x43100000` | the loader file `/DPOSMCP.BIN`. Stage 0 accepts up to 8 MB; the loader's link script (`mcpscope/loader/src/loader.ld`) uses `0x43100000`–`0x431FFFFF` for code, data and BSS. The 2.6.0 file is 90 772 bytes |
 | `0x43200000` | buffer for an FPGA design file during an app start (up to 1 MB) |
 | `0x43700000` | boot-info block `DBI1` for the app (512 bytes); calibration data from `0x43701000` |
 | `0x43800000`–`0x43FF0000` | the app (code, data, BSS, stacks, heap) |

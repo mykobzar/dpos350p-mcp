@@ -219,7 +219,7 @@ def check_state(ctx, name, want=A.WHOLE):
         raise Failed('APP_LIST does not show folder %s' % name)
     if it.state != want:
         raise Failed('APP_LIST: %s has state "%s" (%s), expected "%s"' % (
-            name, A.STATE_NAMES.get(it.state, it.state), A.REASONS.get(it.reason, it.reason), A.STATE_NAMES[want]))
+            name, A.STATE_NAMES.get(it.state, it.state), A.reason_text(it.reason, it.flags & AL.F_STOCK_PATCH), A.STATE_NAMES[want]))
     return it
 
 
@@ -256,9 +256,14 @@ def load_source(src_dir, name):
             raise Refused('APP.INF names %s, the file is missing' % rel)
         if (len(files[rel]), A.crc32(files[rel])) != inf.sums[rel]:
             raise Refused('%s does not match sum in APP.INF' % rel)
-    errs = A.fw_errors(files[inf.firmware])
-    if errs:
-        raise Refused('firmware header invalid: %s' % '; '.join(errs))
+    if inf.kind == A.STOCK_PATCH:
+        why = A.stock_errors(inf, files)
+        if why:
+            raise Refused('stock-patch folder invalid: %s' % why)
+    else:
+        errs = A.fw_errors(files[inf.firmware])
+        if errs:
+            raise Refused('firmware header invalid: %s' % '; '.join(errs))
     if inf.icon and len(files[inf.icon]) != A.ICON_SIZE:
         raise Refused('icon is %d bytes, %d required' % (len(files[inf.icon]), A.ICON_SIZE))
     for rel in set(inf.designs.values()):
@@ -588,7 +593,7 @@ def build_parser():
         if name != 'purge':
             p.add_argument('--name', required=True, help='app folder name (naming rules)')
         if name == 'install':
-            p.add_argument('--src', required=True, help='release folder: APP.INF, firmware, icon, FPGA/')
+            p.add_argument('--src', required=True, help='release folder: APP.INF, firmware, icon, FPGA/ (stock-patch: PATCH.DAT, blocks, icon)')
         if name == 'cal':
             p.add_argument('files', nargs='+', help='*.cal files')
         if name == 'remove':

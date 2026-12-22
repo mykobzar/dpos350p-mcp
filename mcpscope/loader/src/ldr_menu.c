@@ -80,3 +80,52 @@ static int lb_decide(u32 now, u32 zero_n, u32 t_zero, u32 t_start, u32 charging,
 		return LBD_WAIT;
 	return LBD_OFF;
 }
+
+/* 2.5.0: scrolling the menu list with a finger. One call per menu tick with that tick's touch state
+ * (loader.c run_menu: event 1 press / 2 release, finger down, press y, current y, release y). A vertical move of the finger from
+ * the press point by more than MT_DRAG_MIN dots makes the touch a drag: the list follows the finger by one item per MT_STEP dots
+ * (finger up — later items), top kept within 0..n − rows; a drag is never a tap (no selection, no start, no arrow). A smaller move
+ * is an ordinary tap, as before. -> MT_TAP on the release of a tap (the caller hit-tests the press point), otherwise MT_NONE;
+ * *top — the new first visible item. */
+enum { MT_NONE = 0, MT_TAP = 1 };
+#define MT_DRAG_MIN 20
+#define MT_STEP     88                     /* = M_H, one menu item (loader.c checks the equality; 2.6.0: rows of 88 dots, was 96) */
+struct mtouch {
+	u32 armed, drag;
+	int y0, top0;
+};
+
+static void menu_touch_drop(struct mtouch *t)
+{
+	t->armed = 0;
+	t->drag = 0;
+}
+
+static int menu_touch(struct mtouch *t, u32 ev, u32 down, int py, int cy, int ry, u32 *top, u32 n, u32 rows)
+{
+	int r = MT_NONE, dy;
+
+	if (ev == 1) {
+		t->armed = 1;
+		t->drag = 0;
+		t->y0 = py;
+		t->top0 = (int)*top;
+	}
+	if (!t->armed)
+		return MT_NONE;
+	dy = (ev == 2 ? ry : cy) - t->y0;
+	if (down || ev == 2) {
+		if (dy > MT_DRAG_MIN || dy < -MT_DRAG_MIN)
+			t->drag = 1;
+		if (t->drag && down) {
+			int max = n > rows ? (int)(n - rows) : 0, nt = t->top0 - dy / MT_STEP;
+			*top = (u32)(nt < 0 ? 0 : nt > max ? max : nt);
+		}
+	}
+	if (ev == 2) {
+		if (!t->drag)
+			r = MT_TAP;
+		menu_touch_drop(t);
+	}
+	return r;
+}

@@ -23,7 +23,8 @@ import wifimodel as W  # noqa: E402
 
 A = K.A
 SOURCES = K.SOURCES + [os.path.join(HERE, 'proto2_host.c')]
-DEPENDS = sorted(set(K.DEPENDS + W.DEPENDS + [os.path.join(HERE, 'menu_host.c'), os.path.join(LM.SRC, 'ldr_menu.c')]))
+DEPENDS = sorted(set(K.DEPENDS + W.DEPENDS + [os.path.join(HERE, 'menu_host.c'), os.path.join(LM.SRC, 'ldr_menu.c'),
+                                                   os.path.join(HERE, 'mdraw_host.c'), os.path.join(LM.SRC, 'ldr_mdraw.c')]))
 (MH_STD, MH_PEND, MH_RETRY, MH_GO, MH_REBOOTS, MH_T_STD, MH_T_RETRY, MH_T_GO, MH_TX_OPEN, MH_LOCK_S_OPEN, MH_POLLS_WAITING,
  MH_OPEN, MH_LAST_TX, MH_LOCK_S, MH_DSF_DUE) = range(15)
 LBD_WAIT, LBD_OFF, LBD_KEY = 0, 1, 2

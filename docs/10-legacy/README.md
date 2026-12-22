@@ -3,10 +3,10 @@
 For developers and MCP users who meet the old code in this repository: what the archived plugin line was, where its
 code is, how it worked and which of its tools existed. It does not run with the current loader.
 
-**Status: archived, not usable with the current loader.** The plugin is not on the device; the loader's
-**"Standard"** item runs the stock firmware *without* it, so its MCP server has nothing to talk to. Parts of its PC code
-(transport, frames, analysis) are still used by the current server. The code is not maintained and was not rebuilt or
-rerun in its current form ❓.
+**Status: the old launcher and its apps are archived.** The loader's **"Standard"** item runs the stock firmware
+*without* the plugin. The plugin itself is built again as the menu variants
+[Factory + MCP10](../03-loader/factory-mcp10.md) and [Factory + LCR meter](../03-loader/factory-lcr.md), which use
+this MCP server; how it worked under the old launcher is described below.
 
 ## Where the code is
 

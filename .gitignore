@@ -38,3 +38,4 @@ recordings/
 *.cs16
 *.npz
 *.wav
+patch/plugin/sigs_sp2.h

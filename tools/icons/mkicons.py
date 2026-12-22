@@ -2,9 +2,12 @@
 """48x48 pixel-art icons for the mcpscope loader menu, drawn in the style of the RADIO app icon.
 
 Outputs, into OUTDIR:
-  standard.565, c1test.565   - raw icon files: 48 x 48 pixels, RGB565, low byte first, no header (4608 bytes),
+  standard.565, c1test.565, mcp10.565, lcr.565
+                             - raw icon files: 48 x 48 pixels, RGB565, low byte first, no header (4608 bytes),
                                the format of ICON.565 in an app folder (mcpscope/loader/src/ldr_apps.h APP_ICON_*)
-  standard_x1.png, c1test_x1.png, standard_x5.png, c1test_x5.png - previews at 1:1 and 5x (nearest neighbour)
+  <name>_x1.png, <name>_x5.png - previews at 1:1 and 5x (nearest neighbour)
+mcp10 and lcr are the icons of the stock-patch variants "factory firmware + MCP10" and "factory firmware + LCR meter"
+(mcpscope/tools/stockpatch/mkfolders.sh).
 With --c-header PATH also writes the "Standard" icon as a C constant (.rodata) for the loader
 (mcpscope/loader/src/ldr_std_icon.h, drawn by draw_menu for the built-in "Standard" entry).
 
@@ -81,6 +84,63 @@ def standard():
     return a
 
 
+def scope_body(a):
+    """The scope of standard(), drawn smaller (body 2..37 x 5..35) to leave the lower right corner free; grey trace."""
+    rect(a, 2, 5, 37, 35, DK); frame(a, 2, 5, 37, 35, WH)
+    rect(a, 5, 8, 26, 32, BG); frame(a, 5, 8, 26, 32, GR, 1)
+    for gx in range(9, 26, 4):
+        for gy in range(11, 32, 4):
+            px(a, gx, gy, (60, 64, 60))
+    prev = None
+    for x in range(7, 25):
+        y = round(20 - 6 * math.sin((x - 7) / 18 * 2 * math.pi))
+        if prev:
+            line(a, prev[0], prev[1], x, y, GR); line(a, prev[0], prev[1] + 1, x, y + 1, GR)
+        prev = (x, y)
+    disc(a, 32, 13, 2, GR); px(a, 32, 12, WH)
+    disc(a, 32, 21, 2, GR); px(a, 33, 21, WH)
+    rect(a, 30, 27, 31, 29, WH); rect(a, 33, 27, 34, 29, WH)
+    rect(a, 6, 36, 9, 37, WH); rect(a, 30, 36, 33, 37, WH)
+
+
+def mcp10():
+    """Factory firmware + MCP10: the scope with an amber cable and USB plug leaving the lower right corner (link to the PC)."""
+    a = canvas()
+    scope_body(a)
+    rect(a, 38, 24, 40, 26, AM)                       # socket on the right side
+    for (x0, y0, x1, y1) in [(40, 25, 42, 25), (42, 25, 42, 33)]:   # cable: out, then down (2 px)
+        line(a, x0, y0, x1, y1, AM); line(a, x0, y0 + 1, x1 + 1, y1, AM)
+        line(a, x0 + (1 if x0 == x1 else 0), y0 + (0 if x0 == x1 else 1), x1 + (1 if x0 == x1 else 0), y1, AM)
+    rect(a, 39, 34, 46, 40, AM); frame(a, 39, 34, 46, 40, WH, 1)   # plug body
+    rect(a, 40, 41, 45, 46, GR); frame(a, 40, 41, 45, 46, WH, 1)   # metal shell
+    rect(a, 42, 43, 43, 44, BG)                                    # contact slot
+    return a
+
+
+def stroke(a, x0, y0, x1, y1, w, c):
+    """Straight stroke of width w (pixel centres within w/2 of the segment)."""
+    dx, dy = x1 - x0, y1 - y0
+    L2 = dx * dx + dy * dy
+    for y in range(N):
+        for x in range(N):
+            t = min(1, max(0, ((x - x0) * dx + (y - y0) * dy) / L2))
+            if (x - x0 - t * dx) ** 2 + (y - y0 - t * dy) ** 2 <= (w / 2) ** 2:
+                a[y, x] = c
+
+
+def lcr():
+    """Factory firmware + LCR meter: tweezers (white arms, grey edge) gripping an amber component between their tips."""
+    a = canvas()
+    for (x1, y1) in ((22, 42), (42, 22)):            # two arms from the joined end (upper left) to the tips
+        stroke(a, 5, 5, x1, y1, 5.2, GR)
+        stroke(a, 5, 5, x1, y1, 3.2, WH)
+    disc(a, 5, 5, 4, WH); disc(a, 5, 5, 2, GR)        # joined end
+    disc(a, 32, 32, 9, BG); disc(a, 32, 32, 8, AM)    # the part (amber), held between the two tips
+    for k in (-4, 0, 4):                              # three dark bands across it (a resistor-like part)
+        stroke(a, 28 + k, 36 + k, 36 + k, 28 + k, 1.6, DK)
+    return a
+
+
 def c1test():
     a = canvas()
     # chip body with pins
@@ -137,6 +197,8 @@ if __name__ == "__main__":
     o = ap.parse_args()
     save(standard(), "standard", o.outdir)
     save(c1test(), "c1test", o.outdir)
+    save(mcp10(), "mcp10", o.outdir)
+    save(lcr(), "lcr", o.outdir)
     if o.c_header:
         c_header(rgb565(standard()), o.c_header)
     print("ok")

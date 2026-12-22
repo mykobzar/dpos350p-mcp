@@ -2,6 +2,10 @@
  * our compose_present() replaces the scope area (window 5) with our layout, keeps the firmware's open menus intact and presents.
  * The bl gfx_present at FW_PRESENT_CALL is redirected through an 8-byte jump in the image cave (RAM only, gone after reboot). */
 #define VIEW_LABEL "DEC"
+#ifndef CHIPS_DIR
+#define CHIPS_DIR "/decoders/chips"            /* stock-patch variant: -DCHIPS_DIR='"/apps/MCP10"' (the files sit in the variant's
+                                                  own folder, installed with it) */
+#endif
 #include "viewcore.c"                   /* frame composition, popups, text and buttons (shared with lcrview.c) */
 
 /* layout (28 §3) */
@@ -1507,7 +1511,7 @@ static void draw_values(void)
 	u32 n, i, j, x = COL_N, y = TBL_Y, h;
 
 	if (!chips_loaded) {
-		text(COL_N, TBL_Y + 8, C_DIM, "No chip descriptions on the disk (/decoders/chips/, read only here).");
+		text(COL_N, TBL_Y + 8, C_DIM, "No chip descriptions on the disk (" CHIPS_DIR "/*.chip, read only here).");
 		text(COL_N, TBL_Y + 8 + ROW_H, C_DIM, "Writing there is not allowed.");
 		if (chips_err_file[0]) {
 			p = put_s(line, "syntax error: ");
@@ -2033,7 +2037,7 @@ static void chips_reload(void)
 	ch_clear();
 	chips_loaded = 0;
 	chips_err_file[0] = 0;
-	if (ff_opendir(fdir, "/decoders/chips") != 0)
+	if (ff_opendir(fdir, CHIPS_DIR) != 0)
 		return;
 	for (;;) {
 		const char *nm = (const char *)finf + FILINFO_FNAME;
@@ -2049,9 +2053,9 @@ static void chips_reload(void)
 		if (k < 5 || !((nm[k - 5] == '.') && (nm[k - 4] | 0x20) == 'c' && (nm[k - 3] | 0x20) == 'h' &&
 		               (nm[k - 2] | 0x20) == 'i' && (nm[k - 1] | 0x20) == 'p'))
 			continue;                          /* only NAME.chip */
-		if (k + 17 >= sizeof path)
+		if (k + sizeof CHIPS_DIR + 1 >= sizeof path)
 			continue;
-		p = put_s(path, "/decoders/chips/");
+		p = put_s(path, CHIPS_DIR "/");
 		p = put_s(p, nm);
 		*p = 0;
 		if (ff_open(ffil, path, FA_READ) != 0)

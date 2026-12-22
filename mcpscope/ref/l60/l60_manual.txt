@@ -1,0 +1,30 @@
+# Places in the build of loader 2.6.0 (menu redesign) that the listing check
+# cannot resolve by itself: the same four places as 2.5.0. Two moved because the menu code grew (struct
+# app_info unchanged, record 0x7b8 bytes); the restart routine sp_rr_start..sp_rr_end is byte for byte the 2.5.0 one at the same
+# address 0x431002b0…0x431004ac, and ah_sp_nor_read is at the same address. The new menu code calls one more stock routine,
+# gfx_set_font 0x4002cccc (resolved by pincheck/notes/fw_reasons.txt, not here); it reads two stock font structures in RAM
+# (0x42e658d8, 0x42e65d98: type byte, strip pointer, strip size) and the stock font pointer 0x42e68c74 (saved at menu entry and put
+# back with gfx_set_font) — reads only, no peripheral access.
+# 4310d830 blx r4: r4 = [r3+0x148] + [r3+0x150] (4310d800…4310d808; r3 = apps + 0x7b8·index, 4310d7f4…4310d7f8) — fields fw_load and
+# fw_entry of the apps[] record (struct app_info), i.e. load_addr + entry of the app firmware header, checked by ap_check_fw
+# (src/ldr_apps.c) and placed in memory (src/ldr_apps_dev.c ah_jump). Before it: dcache_clean_all (literal 0x4006a550), I-cache and
+# branch predictor invalidate, dsb, isb (4310d80c…4310d82c); after it Sys_WatchdogReset 0x40067574 if the app returns.
+call 4310d830 hand-over to the app: ah_jump calls load_addr + entry from the header of the app firmware /apps/<NAME>/<firmware> (src/ldr_apps_dev.c ah_jump; src/ldr_apps.c apps_launch_do step 7); after that it is app code, outside this build
+# 431019bc blx r8: r8 = 0x40043620 spi_flash_read(bus 0, NOR address, buffer, length) of the stock firmware (fw2.h FW_SPI_FLASH_READ,
+# signature checked by fw_sigs_check, sigs.h:23). Reads NOR through the SPI0 controller FIFO; the CS line is driven by spi_cs_low /
+# spi_cs_high (already allowed in this file, gpio from the table 0x42e68c20 = PC2, S0 §2, output as the stock firmware set it).
+# The stock program calls it for its own settings from the main loop; ah_sp_nor_read calls it from the main loop too (menu),
+# only after the NOR-free condition (run_menu MA_GO / MA_PEND, ldr_menu.c menu_nor_action). Read only: no write or erase routine is called.
+call 431019bc spi_flash_read 0x40043620 (stock, FW_SPI_FLASH_READ): NOR read for the stock-patch start A8/A9 (src/ldr_stockpatch_dev.c ah_sp_nor_read); SPI0 controller registers and the CS pin PC2 as set by the stock firmware; no PIO function or direction change (dpos_named.c spi_flash_read 0x40043620, spi_cs_low/high 29307, 29329)
+# 4310ca28 blx r3: r3 = 0x43ff8000 (literal 4310d4e8 = SP_RR_CODE): the copy of the restart routine sp_rr_start..sp_rr_end, made by
+# ah_sp_go right before (4310c9ec…4310ca20: cpsid if, word copy, dcache_clean_all, I-cache/BP invalidate). The routine is part of THIS
+# listing (sp_rr_start 431002b0…sp_rr_end 431004ac) and was checked by pincheck at its link address: its register writes are
+# GIC 0x01C81000, 0x01C82000, 0x01C81180…0x01C81390, 0x01C81280…, 0x01C81380… (ICENABLER/ICPENDR/ICACTIVER, 5 words each), timer
+# 0x01C20C00 (bit 0 cleared), 0x01C20C10 (bit 0 cleared), 0x01C20C04 (= 1), CSI1 0x01CB4008, 0x01CB4070 (= 0), 0x01CB4074 (= 0xFF),
+# 0x01CB4000 (bit 0 CSI_EN cleared); the stock dcache_clean_all is called twice (B5, and after the moves with caches off);
+# none is a PIO, clock unit or SPI0 register (also shown on unicorn: tests/test_stockpatch_emu.py E2, the exact write list).
+call 4310ca28 restart routine copy at 0x43ff8000 (= sp_rr_start…sp_rr_end of this listing, copied byte for byte by ah_sp_go, src/ldr_stockpatch_dev.c); writes only GIC, timer 0 and CSI1 registers (list above), the translation table 0x43ffc000 and the move destinations; no PIO, clock unit or SPI0 register
+# 431004a4 blx r0: r0 = 0x40000000 — the start of the factory program image that the routine has just copied there (move list),
+# exactly as BT0 jumps to it (bt0.bin 0x6108…0x6110: mov r0,#0x40000000; blx r0; b .). After it is the factory program
+# (stock firmware 2025619 for variant (1), byte-identical to the installed one apart from 411 bytes of our stage 0), outside this build.
+call 431004a4 hand-over to the factory program at 0x40000000 (BT0's own entry, bt0.bin 0x6108-0x6110), after the restart routine reproduced the BT0 state; the program is the stock firmware (variant (1): factory EXE CRC 929650C4), outside this build

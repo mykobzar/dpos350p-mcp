@@ -1,6 +1,6 @@
 """Loader 2.4.1 build (mcpscope/ref/l41b/DPOSMCP.BIN; 2.4.0 + built-in "Standard" menu icon; gates — ref/l41b/gate_check.txt):
 checksums are written, the initial stage accepts it (L0 checks and emulation), descriptor — 2.4.1 with the same string "mcpscope-ldr41";
-the image is built from the working copy sources (SOURCES.sha256 = the files src/ and build.sh); replacement 2.4.0 → 2.4.1 and rollback
+the image is built from the sources of commit SRC_COMMIT (SOURCES.sha256; the working copy holds newer sources, test_build_l60.py checks them); replacement 2.4.0 → 2.4.1 and rollback
 2.4.1 → 2.4.0 via LOADER_UPDATE on the model; MEM_READ over USB — classification of every .bss symbol of image 2.4.1."""
 import hashlib
 import json
@@ -60,21 +60,31 @@ def test_update_to_l41b_then_stage0_boots_it_and_back(dev):
     assert out == 'old'
 
 
-def test_sources_match_working_tree():
-    """The image is from these sources: the sums written by the gates at rebuild equal the files src/ and build.sh of the working copy."""
+SRC_COMMIT = 'dff695c'                       # the public commit with the 2.4.1 sources (the working copy is 2.6.0, test_build_l60.py)
+
+
+def _show(p):
+    import subprocess
+    return subprocess.run(['git', '-C', M.ROOT, 'show', '%s:mcpscope/loader/%s' % (SRC_COMMIT, p)], capture_output=True,
+                          check=True).stdout
+
+
+def test_sources_match_commit():
+    """The image is from these sources: the sums written by the gates at rebuild equal the files src/ and build.sh of commit SRC_COMMIT."""
+    import subprocess
     built()
-    loader = os.path.join(M.ROOT, 'mcpscope', 'loader')
     names = []
     for line in open(os.path.join(REF, 'SOURCES.sha256')):
         h, p = line.split()
         names.append(p)
-        assert hashlib.sha256(open(os.path.join(loader, p), 'rb').read()).hexdigest() == h, p
-    src = sorted('src/' + f for f in os.listdir(os.path.join(loader, 'src')))
-    assert sorted(names) == sorted(['build.sh'] + src)
+        assert hashlib.sha256(_show(p)).hexdigest() == h, p
+    src = subprocess.run(['git', '-C', M.ROOT, 'ls-tree', '--name-only', '%s:mcpscope/loader/src' % SRC_COMMIT],
+                         capture_output=True, check=True, text=True).stdout.split()
+    assert sorted(names) == sorted(['build.sh'] + ['src/' + f for f in src])
 
 
 def test_strings_in_source():
-    src = open(os.path.join(M.ROOT, 'mcpscope', 'loader', 'src', 'loader.c'), encoding='utf-8').read()
+    src = _show('src/loader.c').decode('utf-8')
     assert '#define LDR_VERSION 0x02040001u' in src and '#define PLUGIN_BUILD "mcpscope-ldr41"' in src
     assert "#define LDR_B3 W4('4', '1', 0, 0)" in src
 

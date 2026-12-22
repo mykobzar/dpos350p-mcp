@@ -21,6 +21,7 @@ revision, ADC batch or firmware version. You can make your device unusable; the 
 | set the ADC clock outside 80–100 MHz (800–1000 MS/s) | the range the stack is built and checked for; not a measured hardware limit |
 | switch the input relays more than 5 times per second | each switch needs 60 ms to settle |
 | write a NOR dump from another unit | its calibration area belongs to that unit |
+| run **Disk formatting** in the stock firmware or in a firmware variant | it erases `/apps` and the loader file `/DPOSMCP.BIN` 🟡 |
 | keep backups or replaced files on the device disk | if the disk is lost, so are they; keep them on the PC |
 
 ## Battery rules

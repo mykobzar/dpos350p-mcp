@@ -12,6 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 import mkplugin  # noqa: E402
+from mcpscope.tools.stockpatch import apply as SP  # noqa: E402
 
 INF_MAX = 2048
 ICON_SIZE = 4608
@@ -22,6 +23,10 @@ CHIP_RE = re.compile(r'^[0-9A-Fa-f]{32}$')
 BUILD_RE = re.compile(r'^[0-9A-Fa-f]{8}$')
 DESIGN_KIND_RE = re.compile(r'^[A-Z0-9_]{1,15}$')                # design kind (loader rule 11)
 DESIGN_FILE_RE = re.compile(r'^[0-9A-Fa-f]{8}\.[Ff][Pp][Gg]$')
+LENCRC_RE = re.compile(r'^([0-9]+),([0-9A-Fa-f]{8})$')
+# loader 2.5.0: a folder with a variant of the factory firmware (docs/03-loader/patched-firmware.md)
+STOCK_PATCH = 'stock-patch'
+SP_EXE_MAX = 0x00100000                                          # ldr_apps.h: staging room for the base EXE
 
 # app folder states (the numbers are the proposed APP_LIST layout, applist.py)
 WHOLE, DESIGN_MISSING, NOT_FINISHED, DAMAGED, NOT_APP = range(5)
@@ -32,6 +37,13 @@ STATE_NAMES = {WHOLE: 'whole', DESIGN_MISSING: 'whole, FPGA design unavailable',
 R_NONE, R_INF, R_FW_MISSING, R_FW_LEN, R_FW_CRC, R_FW_HDR, R_DESIGN = range(7)
 REASONS = {R_NONE: '', R_INF: 'APP.INF does not parse', R_FW_MISSING: 'no firmware file', R_FW_LEN: 'firmware length does not match sum',
            R_FW_CRC: 'firmware CRC does not match sum', R_FW_HDR: 'firmware header invalid', R_DESIGN: 'design unavailable'}
+
+
+def reason_text(reason, stock_patch=False):
+    """APP_LIST reason code as text. The loader reports every bad file of a stock-patch folder with code 5."""
+    if stock_patch and reason == R_FW_HDR:
+        return 'stock-patch files invalid'
+    return REASONS.get(reason, reason)
 
 
 class InfError(Exception):
@@ -77,15 +89,25 @@ class AppInf:
         self.design_default = None
         self.cal = 'optional'
         self.tmp = 0
+        self.kind = 'app'                  # or STOCK_PATCH: then base/patch/blobs instead of firmware/designs
+        self.base = self.patch = None      # base: (length, CRC-32) of the clean base EXE
+        self.blobs = []
+        self.extra = []                    # stock-patch: plain data files read by the started program (only a sum. line)
         self.sums = {}                     # path -> (length, CRC-32)
 
     def files(self):
-        """Paths of files listed in APP.INF (except itself), in install order: designs, icon, firmware."""
+        """Paths of files listed in APP.INF (except itself), in install order: designs, icon, firmware
+        (stock-patch: blocks, patch, icon, data files)."""
+        if self.kind == STOCK_PATCH:
+            return list(dict.fromkeys(self.blobs + [self.patch] + ([self.icon] if self.icon else []) + self.extra))
         out = sorted(set(self.designs.values()))
         if self.icon:
             out.append(self.icon)
         out.append(self.firmware)
         return out
+
+
+SCREEN_CHARS, screen_text_errors = SP.SCREEN_CHARS, SP.screen_text_errors   # device font glyphs (stockpatch/apply.py)
 
 
 def _plain_name(v):
@@ -125,6 +147,12 @@ def parse(data):
         if v is None or not 1 <= len(v) <= hi:
             raise InfError('%s: 1-%d characters required' % (key, hi))
         setattr(a, key, v)
+    a.kind = kv.get('kind', 'app')
+    if a.kind == STOCK_PATCH:
+        _parse_stock_patch(a, kv)
+        return a
+    if a.kind != 'app':
+        raise InfError('unknown kind')
     a.firmware = kv.get('firmware')                                          # rule 9
     if not a.firmware or not _plain_name(a.firmware):
         raise InfError('firmware not set or name invalid')
@@ -150,16 +178,80 @@ def parse(data):
     if kv.get('tmp', '0') not in ('0', '1'):
         raise InfError('tmp: 0 or 1')
     a.tmp = int(kv.get('tmp', '0'))
+    _parse_sums(a, kv)
+    return a
+
+
+def _len_crc(key, v):
+    m = LENCRC_RE.match(v)
+    if not m or int(m.group(1)) > 0xFFFFFFFF:
+        raise InfError('%s: "length,CRC32" required (length <= 4294967295, 8 hex)' % key)
+    return int(m.group(1)), int(m.group(2), 16)
+
+
+def _parse_sums(a, kv):
     for k, v in kv.items():                                                  # rule 13
         if k.startswith('sum.'):
-            m = re.match(r'^(\d+),([0-9A-Fa-f]{8})$', v)
-            if not m or int(m.group(1)) > 0xFFFFFFFF:
-                raise InfError('%s: "length,CRC32" required (length <= 4294967295, 8 hex)' % k)
-            a.sums[k[4:]] = (int(m.group(1)), int(m.group(2), 16))
+            a.sums[k[4:]] = _len_crc(k, v)
     for p in a.files():
         if p not in a.sums:
             raise InfError('no sum.%s' % p)
-    return a
+
+
+def _parse_stock_patch(a, kv):
+    """Keys of kind=stock-patch, the rules of `ldr_stockpatch.c` sp_parse."""
+    for k in kv:
+        if k in SP.FORBIDDEN or k.startswith('design.'):
+            raise InfError('%s: key not allowed for stock-patch' % k)
+    blob_keys = {k for k in kv if k.startswith('blob.')}
+    n = len(blob_keys)
+    if n > SP.BLOBS_MAX or blob_keys != {'blob.%d' % i for i in range(n)}:
+        raise InfError('blob.N: numbers 0...%d without gaps required' % (SP.BLOBS_MAX - 1))
+    a.icon = kv.get('icon')
+    if a.icon is not None and not _plain_name(a.icon):
+        raise InfError('icon: name invalid')
+    base = _len_crc('base', kv.get('base', ''))
+    if not 0 < base[0] <= SP_EXE_MAX or base[0] % 4:
+        raise InfError('base: invalid length')
+    a.base = base
+    a.patch = kv.get('patch')
+    if not a.patch or not _plain_name(a.patch):
+        raise InfError('patch not set or name invalid')
+    a.blobs = [kv['blob.%d' % i] for i in range(n)]
+    if not all(_plain_name(b) for b in a.blobs):
+        raise InfError('blob: name invalid')
+    # stricter than the loader: its FILE_RENAME takes any *.BIN in /apps/<NAME>/ for a program, so NAME.BIN.new -> NAME.BIN
+    # is refused and such a data file cannot be installed
+    if any(p.lower().endswith('.bin') for p in [a.patch] + a.blobs):
+        raise InfError('patch, blob.N: the extension .BIN is not allowed (the loader installs *.BIN only as programs)')
+    # data files of the folder that only the started program reads (*.chip of the MCP10 variant): a sum. line
+    # names them; plain names in the folder itself (the loader admits no other subfolder than FPGA/, CAL/, TMP/), no .BIN
+    named = set(a.blobs) | {a.patch} | ({a.icon} if a.icon else set())
+    a.extra = sorted(k[4:] for k in kv if k.startswith('sum.') and k[4:] not in named)
+    for p in a.extra:
+        if not _plain_name(p) or p.lower().endswith('.bin') or p.upper() == 'APP.INF':
+            raise InfError('sum.%s: data file name invalid (plain name in the folder, no .BIN)' % p)
+    _parse_sums(a, kv)
+
+
+def stock_errors(a, files):
+    """Format checks of the blocks and PATCH.DAT of a stock-patch folder (the loader's sp_check, model `stockpatch/apply.py`).
+    files: {name: bytes}, sums already checked. -> None or the reason. The rows are compared with the base only on the device."""
+    try:
+        blobs = []
+        for name in a.blobs:
+            d = files[name]
+            dst, n, payload_crc = SP.parse_blob_hdr(d[:SP.BLOB_HDR], len(d))
+            if crc32(d[SP.BLOB_HDR:]) != payload_crc:
+                return '%s: block payload CRC differs' % name
+            blobs.append((dst, n))
+        SP.check_blobs(blobs)
+        p = SP.parse_patch(files[a.patch], blobs)
+    except SP.SpError as e:
+        return e.text
+    if (p['base_len'], p['base_crc']) != a.base:
+        return 'PATCH.BIN: base differs from APP.INF'
+    return None
 
 
 def build(name, text, version, firmware, files, icon=None, designs=None, default=None, cal=None, tmp=None, extra=(), validate=True):
@@ -182,12 +274,22 @@ def build(name, text, version, firmware, files, icon=None, designs=None, default
     out = ('\n'.join(ln) + '\n').encode('ascii')
     if validate:                       # the installer produces only what the loader will not call "damaged"
         parse(out)
+        bad = screen_text_errors(name=name, text=text, version=version)
+        if bad:                        # and only what the device can draw (menu design §4)
+            raise InfError('characters without a glyph in the device font: ' + '; '.join(bad))
     return out
 
 
 def fw_errors(data):
     """Firmware header check (like `mkplugin.check`; the spec's "firmware header valid")."""
     return mkplugin.check(data)
+
+
+def _icon_ok(read, folder, a):
+    if not a.icon:
+        return False
+    d = read('%s/%s' % (folder, a.icon))
+    return d is not None and len(d) == ICON_SIZE and (len(d), crc32(d)) == a.sums[a.icon]
 
 
 def classify(read, isdir, folder):
@@ -202,6 +304,16 @@ def classify(read, isdir, folder):
         a = parse(inf_raw)
     except InfError:
         return DAMAGED, R_INF, None, False
+    if a.kind == STOCK_PATCH:
+        files = {}
+        for name in a.blobs + [a.patch]:
+            d = read('%s/%s' % (folder, name))
+            if d is None or (len(d), crc32(d)) != a.sums[name]:
+                return DAMAGED, R_FW_HDR, a, False                   # the loader's code for any bad file of this kind
+            files[name] = d
+        if stock_errors(a, files):
+            return DAMAGED, R_FW_HDR, a, False
+        return WHOLE, R_NONE, a, _icon_ok(read, folder, a)
     fw = read('%s/%s' % (folder, a.firmware))
     if fw is None:
         return DAMAGED, R_FW_MISSING, a, False
@@ -212,10 +324,7 @@ def classify(read, isdir, folder):
         return DAMAGED, R_FW_CRC, a, False
     if fw_errors(fw):
         return DAMAGED, R_FW_HDR, a, False
-    icon = False
-    if a.icon:
-        d = read('%s/%s' % (folder, a.icon))
-        icon = d is not None and len(d) == ICON_SIZE and (len(d), crc32(d)) == a.sums[a.icon]
+    icon = _icon_ok(read, folder, a)
     for kind, rel in a.designs.items():
         d = read('%s/%s' % (folder, rel))
         if d is None or (len(d), crc32(d)) != a.sums[rel]:

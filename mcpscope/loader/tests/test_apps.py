@@ -101,7 +101,7 @@ def test_whole_app(d):
 def test_without_description(d):
     install(d, 'HALF', None)
     g = d.get('HALF')
-    assert g['state'] == A.AS_NO_INF and d.menu() == []
+    assert g['state'] == A.AS_NO_INF and d.menu() == ['HALF']       # 2.6.0: shown as a blocked row "Not fully installed"
     it = d.app_list()[1][1]
     assert it['state'] == 2 and it['name'] == 'HALF' and it['path'] == '/apps/HALF'
 

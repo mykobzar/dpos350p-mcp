@@ -82,7 +82,7 @@ at `0x42e38000`.
 | Offset | Field | Meaning |
 |---|---|---|
 | 0 | `magic`, 4 `contract`, 8 `size`, 12 `crc` | header |
-| 16 | `launcher[16]` | loader build string, `mcpscope-ldr41` for loader 2.4.0 and 2.4.1 |
+| 16 | `launcher[16]` | loader build string, `mcpscope-ldr41` for loader 2.4.0 and 2.4.1, `mcpscope-ldr60` for 2.6.0 |
 | 32 | `reason` | 1 = started from the screen, 2 = from the PC |
 | 36 | `tick_ms` | stock timer at the jump |
 | 40 | `fw_check` | result of the loader's signature check of the stock firmware 2025-06-19 |

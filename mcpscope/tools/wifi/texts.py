@@ -15,6 +15,14 @@ AL = {
     12: ('AL_LOCK_PENDING', 'the power-button lock 0x6C is still active: wait until it is released and retry'),
     13: ('AL_KEY_HELD', 'the power-button key is held by the ESP module (the FPGA design did not load): retry the start with a design '
                         'or ESP_KEY_RELEASE (the device WILL SWITCH OFF; this tool has no such command — `tools/l4/keyrel.py`)'),
+    # loader 2.5.0, stock-patch start (the stock-patch design §6)
+    14: ('AL_SP_FPGA', 'the chip does not hold the factory FPGA design: switch the device off and on, then start the variant'),
+    15: ('AL_SP_ISO', 'an .iso file in the disk root (the factory program would install it) or the root cannot be read'),
+    16: ('AL_SP_STATE', 'unexpected device state (watchdog armed, CSI base or the stock cache routine differs)'),
+    17: ('AL_SP_NOR', 'the program header in NOR differs or NOR could not be read'),
+    18: ('AL_SP_BASE', 'the installed program is not the base this variant was built for'),
+    19: ('AL_SP_ROW', 'a row of PATCH.DAT does not match the installed program (old bytes differ)'),
+    20: ('AL_SP_RESULT', 'the patched program does not have the expected checksum'),
 }
 # ESP_* refusal / Wi-Fi channel admission (loader/src/ldr_wifi.h)
 WL_DETAIL_DENY = 32

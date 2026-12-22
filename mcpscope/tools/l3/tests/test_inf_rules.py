@@ -97,6 +97,33 @@ CASES = [
 ]
 
 
+# loader 2.5.0, kind=stock-patch (rule 15: `ldr_stockpatch.c` sp_parse)
+SP = ('format=1\nkind=stock-patch\nname=N\ntext=T\nversion=1\nbase=612320,7BC98F3D\npatch=PATCH.DAT\n'
+      'sum.PATCH.DAT=1056,2144DF1C\n').encode()
+BLOB = b'blob.0=B0.DAT\nsum.B0.DAT=36,00000000\n'
+CASES += [
+    (15, 'stock-patch valid', SP, False),
+    (15, 'stock-patch with a block', SP + BLOB, False),
+    (15, 'kind=app without firmware', SP.replace(b'kind=stock-patch', b'kind=app'), True),
+    (15, 'unknown kind', GOOD + b'kind=other\n', True),
+    (15, 'kind=app', GOOD + b'kind=app\n', False),
+    (15, 'no base', SP.replace(b'base=612320,7BC98F3D\n', b''), True),
+    (15, 'base CRC 7 hex', SP.replace(b'7BC98F3D', b'7BC98F3'), True),
+    (15, 'base length not a multiple of 4', SP.replace(b'612320', b'612321'), True),
+    (15, 'base length over staging', SP.replace(b'612320', b'1048580'), True),
+    (15, 'no patch', SP.replace(b'patch=PATCH.DAT\n', b''), True),
+    (15, 'no sum of patch', SP.replace(b'sum.PATCH', b'#'), True),
+    (15, 'firmware', SP + b'firmware=APP.BIN\n', True),
+    (15, 'design', SP + b'design.FAST=FPGA/0000C401.FPG\n', True),
+    (15, 'design_default', SP + b'design_default=FAST\n', True),
+    (15, 'cal=optional', SP + b'cal=optional\n', True),
+    (15, 'tmp=0', SP + b'tmp=0\n', True),
+    (15, 'blob gap', SP + BLOB.replace(b'blob.0', b'blob.1'), True),
+    (15, 'blob.4', SP + b'blob.4=B0.DAT\n', True),
+    (15, 'blob without sum', SP + b'blob.0=B0.DAT\n', True),
+]
+
+
 @pytest.mark.parametrize('rule,why,raw,damaged', CASES, ids=['%d-%s' % (c[0], c[1]) for c in CASES])
 def test_installer_agrees_with_loader_rules(rule, why, raw, damaged):
     try:

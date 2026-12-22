@@ -184,7 +184,7 @@ def cmd_apps(ctx, a):
                 ctx.out('  Standard — stock mode')
                 continue
             ctx.out('  %-8s "%s" %s — %s%s%s' % (it.folder or it.name, it.name, it.version, A.STATE_NAMES.get(it.state, '?'),
-                                                  ' (%s)' % A.REASONS.get(it.reason, it.reason) if it.reason else '',
+                                                  ' (%s)' % A.reason_text(it.reason, it.flags & AL.F_STOCK_PATCH) if it.reason else '',
                                                   '; designs: %s (default %s)' % (', '.join(it.designs), it.default or '—') if it.designs else ''))
         if len(items) <= 1:
             ctx.out('  no apps (only Standard)')
@@ -229,7 +229,10 @@ def cmd_start(ctx, a):
                 return REFUSED
             if it.state not in (A.WHOLE, A.DESIGN_MISSING):
                 ctx.err('REFUSED: app %s — "%s"%s; nothing sent' % (name, A.STATE_NAMES.get(it.state, '?'),
-                                                                     ' (%s)' % A.REASONS.get(it.reason, '') if it.reason else ''))
+                                                                     ' (%s)' % A.reason_text(it.reason, it.flags & AL.F_STOCK_PATCH) if it.reason else ''))
+                return REFUSED
+            if it.flags & AL.F_STOCK_PATCH and a.design:
+                ctx.err('REFUSED: %s is a factory firmware variant (stock-patch): it has no FPGA designs; nothing sent' % name)
                 return REFUSED
             if a.design and a.design not in it.designs:
                 ctx.err('REFUSED: %s has no FPGA design of kind %r (present: %s); nothing sent' % (name, a.design, ', '.join(it.designs) or '—'))
@@ -241,8 +244,42 @@ def cmd_start(ctx, a):
         if std:
             ctx.out('request accepted: stock mode is starting (after this the loader answers only reads and REBOOT)')
             return OK
+        if it.flags & AL.F_STOCK_PATCH:
+            return follow_variant(ctx, lk, name, a.follow)
         return follow_start(ctx, lk, name, a.follow)
     return handle(ctx, run)
+
+
+VARIANT_GONE = 'stock firmware variant started; the loader link is gone until power-off'
+
+
+def follow_variant(ctx, lk, name, follow_s):
+    """Loader 2.5.0, stock-patch folder (design stock-patch design §5.4): APP_START answers OK after the checks of the folder; the start
+    itself (NOR read, rows, restart) refuses through GET_STATUS like an app start. If it goes through, the loader no longer exists:
+    USB is switched off and nobody answers over Wi-Fi until the device is powered off and on — that is the expected outcome."""
+    t0 = ctx.now()
+    seen_text = ''
+    while True:
+        try:
+            detail, text = KR.status_detail(lk)
+        except L.DeviceError as e:
+            if e.status != L.E_STATE:
+                break
+            detail, text = e.detail, e.text
+        except L.LinkLost:
+            break
+        if text != seen_text:
+            ctx.out('loader: "%s"' % text)
+            seen_text = text
+        if detail:
+            ctx.err('START FAILED: %s' % T.al_text(detail, text))
+            return REFUSED
+        if ctx.now() - t0 >= follow_s:
+            ctx.err('After %.0f s the loader still answers without a refusal: "%s". Look at the screen and repeat `status`.' % (follow_s, text))
+            return FAILED
+        ctx.sleep(1.0)
+    ctx.out('%s (%s; expected: power off and on to return to the loader)' % (VARIANT_GONE, name))
+    return OK
 
 
 def follow_start(ctx, lk, name, follow_s):

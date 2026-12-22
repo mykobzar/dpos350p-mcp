@@ -29,3 +29,5 @@ ASSERT(ADDR(.text) == 0x43100000 && plugin_init == 0x43100000, "plugin_init must
 ASSERT(ldr_self_desc == __ldr_desc && __ldr_desc - 0x43100000 + 40 <= 4096, "the descriptor must be in the first 4096 bytes")
 ASSERT(__bss_end <= __snap_base, "loader code+data+bss overlap 0x43200000")
 ASSERT(__load_end - 0x43100000 <= 0x00800000, "loaded part exceeds the stage-0 limit of 8 MB")
+ASSERT(sp_rr_end - sp_rr_start <= 0x1000, "2.5.0: the restart routine exceeds SP_RR_CODE_MAX (0x43ff8000..0x43ff8fff, below the move list)")
+ASSERT((sp_rr_end - sp_rr_start) % 4 == 0, "2.5.0: the restart routine is copied in words")

@@ -41,6 +41,47 @@ enum { DS_OK = 0, DS_MISSING = 1, DS_LEN = 2, DS_CRC = 3, DS_IO = 4 };
 #define AF_CAL_REQ   2u                   /* cal=required */
 #define AF_TMP       4u                   /* tmp=1 */
 #define AF_DIR       8u                   /* the entry is a folder */
+#define AF_STOCK_PATCH 16u                /* 2.5.0: kind=stock-patch (stock-patch design §6); also the APP_LIST entry flag 0x10 */
+
+/* ---- 2.5.0: stock-patch folders — a variant of the factory firmware started from RAM, NOR unchanged
+ * (the stock-patch design; formats §3.2, §3.3; zones §4.1). Everything specific to a variant is in its files
+ * (PATCH.BIN rows, BLOBn.BIN blocks); the loader code below is the same for every variant. ---- */
+#define SP_KIND          "stock-patch"
+#define SP_BLOBS_MAX     4u
+#define SP_PATCH_MAGIC   0x31505344u      /* "DSP1" */
+#define SP_BLOB_MAGIC    0x31425344u      /* "DSB1" */
+#define SP_FMT_VERSION   1u
+#define SP_PATCH_HDR     40u
+#define SP_PATCH_MAX     262144u
+#define SP_ROWS_MAX      4096u
+#define SP_ROW_LEN_MAX   4096u
+#define SP_BLOB_HDR      32u
+#define SP_BLOB_MAX      0x00600000u
+#define SP_EXE_LOAD      0x40000000u      /* BT0 loads the EXE here and jumps to it (bt0.bin 0x6108..0x6110) */
+#define SP_EXE_ROW_END   0x400954A4u      /* the tail 0x400954A4..0x400957DF is zeroed by the stock start: rows below it only */
+#define SP_EXE_MAX       0x00100000u      /* staging room for the base EXE */
+#define SP_NOR_EXE_HDR   0x000A8000u      /* eGON.EXE header in NOR (dpos350p/docs/14_boot_chain.md:27-29) */
+#define SP_NOR_EXE       0x000A8020u
+#define SP_ZONE_LO       0x430F0000u      /* block zone: the only place a block may be placed */
+#define SP_ZONE_HI       0x43800000u
+#define SP_STAGE_BASE    0x43800000u      /* staging = the app area, free while the menu is shown */
+#define SP_STAGE_PATCH   0x43900000u
+#define SP_STAGE_BLOBS   0x43940000u
+#define SP_STAGE_END     0x43FF0000u      /* 0x43FF0000: crash record (fw/core/hw.h:127), left alone */
+#define SP_RR_CODE       0x43FF8000u      /* restart routine (ldr_stockpatch_dev.c), its move list and stack */
+#define SP_RR_CODE_MAX   0x00001000u
+#define SP_RR_MOVES      0x43FF9000u
+#define SP_RR_STACK      0x43FFC000u
+#define SP_TABLE         0x43FFC000u      /* translation table at the same place as BT0 (bt0.bin 0x67E0) */
+#define SP_LIVE_CHECK    0x4006A550u      /* A13: stock dcache_clean_all, called by the restart routine (B5) */
+#define SP_LIVE_CHECK_N  0xACu            /* 0x4006A550..0x4006A5FB */
+#define SP_BATT_MIN      2u               /* 20 % (safety rule: no start below 20 %) */
+
+struct sp_file {
+	char path[APP_FNAME_MAX + 1];
+	u32 len, crc;                     /* from sum.<path> */
+	u32 dst, plen;                    /* block: destination and payload length (after the header check) */
+};
 
 /* ---- info block: layout of fw/core/bootinfo_abi.h (BOOTINFO_CONTRACT 1), repeated here because
  * the loader build takes only mcpscope/loader/src (gate.py); the match of offsets with the original is checked by the host build
@@ -135,11 +176,17 @@ struct app_info {
 	u32 fw_len, fw_crc, icon_len, icon_crc;
 	u32 fw_load, fw_size, fw_entry, fw_sum; /* firmware header (after the check) */
 	struct app_design d[APP_DESIGNS_MAX];
+	/* 2.5.0, AF_STOCK_PATCH only */
+	u32 sp_base_len, sp_base_crc;     /* base=<length>,<CRC-32> of the clean base EXE */
+	u8 sp_nblobs;
+	struct sp_file sp_patch, sp_blob[SP_BLOBS_MAX];
 };
 
 /* ---- start outcome: refusal reason as text (screen, APP_LIST, GET_STATUS) and as a code (reply detail) ---- */
 enum { AL_OK = 0, AL_NO_APP = 1, AL_NOT_WHOLE = 2, AL_FW = 3, AL_NO_KIND = 4, AL_DESIGN_FILE = 5, AL_BATT = 6,
-       AL_ESP = 7, AL_LOCK = 8, AL_IDENT = 9, AL_CAL = 10, AL_BUSY = 11, AL_LOCK_PENDING = 12, AL_KEY_HELD = 13 };
+       AL_ESP = 7, AL_LOCK = 8, AL_IDENT = 9, AL_CAL = 10, AL_BUSY = 11, AL_LOCK_PENDING = 12, AL_KEY_HELD = 13,
+       /* 2.5.0: stock-patch start refusals (stock-patch design §6) */
+       AL_SP_FPGA = 14, AL_SP_ISO = 15, AL_SP_STATE = 16, AL_SP_NOR = 17, AL_SP_BASE = 18, AL_SP_ROW = 19, AL_SP_RESULT = 20 };
 /* L4-B: AL_KEY_HELD (13) — "key held": the FPGA design load failed (or the FPGA design does not hold pin 6), the ESP module holds the power
  * key switch, the one who started decides (start refusal detail — the number was chosen by the L4-B author, an addition to the detail list). */
 

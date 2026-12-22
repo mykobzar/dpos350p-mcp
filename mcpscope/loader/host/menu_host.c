@@ -141,3 +141,11 @@ int64_t mh_get(int what)
 	}
 	return -1;
 }
+
+/* 2.5.0: finger drag of the menu list — the real ldr_menu.c menu_touch with 5 visible rows (2.6.0, ldr_mdraw.c M_ROWS) */
+static struct mtouch mh_t;
+int mh_touch(u32 ev, u32 down, int py, int cy, int ry, u32 *top, u32 n) { return menu_touch(&mh_t, ev, down, py, cy, ry, top, n, 5); }
+void mh_touch_drop(void) { menu_touch_drop(&mh_t); }
+
+/* 2.6.0: the menu screen (src/ldr_mdraw.c) over a model of the stock drawing routines — host/mdraw_host.c, tests/test_menu_draw.py */
+#include "mdraw_host.c"

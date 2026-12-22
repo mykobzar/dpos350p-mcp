@@ -6,7 +6,8 @@ header parser does not break; the item body is extended.
   u8  n            number of items
   u8  status       as in r7j (loader state)
   n × item:
-      u8   flags       bit 0: the "factory mode" item (Standard), others 0
+      u8   flags       bit 0: the "factory mode" item (Standard); bit 4 (0x10, loader 2.5.0): a stock-patch folder (a variant of the
+                         factory firmware: no FPGA designs, after APP_START the loader link is gone until power-off); others 0
       lstr name        name for the menu (for a non-app and "not fully installed": the folder name)
       lstr path        "/apps/<NAME>" ('' for factory mode)
       u8   state       0 whole, 1 whole-design unavailable, 2 not fully installed, 3 damaged, 4 not an app
@@ -25,6 +26,9 @@ APP_LIST = 0x0510
 def lstr(s):
     b = s.encode('ascii', 'replace')[:255]
     return bytes([len(b)]) + b
+
+
+F_STOCK_PATCH = 0x10                    # loader 2.5.0 ldr_apps.h AF_STOCK_PATCH
 
 
 class Item:

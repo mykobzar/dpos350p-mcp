@@ -261,6 +261,51 @@ static void ah_jump(u32 entry)
 	ldr_mode = LDR_APP;
 }
 
+/* ---- 2.5.0 stock-patch (ldr_stockpatch_dev.c on the device): NOR (2 MB, read only), live program code, state check, restart ---- */
+static u8 l3_nor[0x00200000];
+static u8 l3_live[0x00095800];                 /* live program code from 0x40000000 */
+static u32 l3_nor_fail, l3_sp_state_res, l3_restarted, l3_nor_reads;
+static int ah_sp_nor_read(u32 nor, u8 *dst, u32 n)
+{
+	lg("N");
+	l3_nor_reads++;
+	if (l3_nor_fail || nor > sizeof l3_nor || n > sizeof l3_nor - nor)
+		return -1;
+	memcpy(dst, l3_nor + nor, n);
+	return 0;
+}
+static int ah_sp_state(void) { lg("St"); return (int)l3_sp_state_res; }
+static const u8 *ah_live(u32 addr)
+{
+	if (addr < 0x40000000u || addr >= 0x40000000u + sizeof l3_live)
+		abort();
+	return l3_live + (addr - 0x40000000u);
+}
+static void ah_sp_go(void)
+{
+	lg("R");
+	l3_restarted = 1;
+	ldr_mode = LDR_APP;
+}
+
+/* 2.5.0 a read error of the disk root directory (the A5 "*.iso in the root" scan) — injected for tests only */
+static u32 l3_root_readdir_fail, l3_dir_is_root;
+static int l3_opendir(void *d, const char *p)
+{
+	l3_dir_is_root = p[0] == '/' && !p[1];
+	return ((int (*)(void *, const char *))FW_F_OPENDIR)(d, p);
+}
+static int l3_readdir(void *d, void *fi)
+{
+	if (l3_dir_is_root && l3_root_readdir_fail)
+		return 1;                                         /* FR_DISK_ERR */
+	return ((int (*)(void *, void *))FW_F_READDIR)(d, fi);
+}
+#undef ff_opendir
+#undef ff_readdir
+#define ff_opendir l3_opendir
+#define ff_readdir l3_readdir
+
 #include "ldr_apps.c"
 
 /* ---- info block layout = fw/core/bootinfo_abi.h ---- */
@@ -308,7 +353,15 @@ void l3a_reset(void)
 	l3_esp_up_at = 0;                          /* L4.1 */
 	l3_wait_notes = l3_wait_left = l3_wait_first = l3_wait_last = l3_wp_on = l3_wp_n = 0;
 	al_esp_starting = 0;
+	l3_nor_fail = l3_sp_state_res = l3_restarted = l3_nor_reads = l3_root_readdir_fail = 0;   /* 2.5.0 */
 }
+
+/* ---- 2.5.0 stock-patch ---- */
+void l3a_nor_put(u32 off, const u8 *d, u32 n) { memcpy(l3_nor + off, d, n); }
+void l3a_live_put(u32 off, const u8 *d, u32 n) { memcpy(l3_live + off, d, n); }
+void l3a_sp_set(u32 nor_fail, u32 state_res) { l3_nor_fail = nor_fail; l3_sp_state_res = state_res; }
+void l3a_root_readdir_fail(u32 on) { l3_root_readdir_fail = on; }
+u32 l3a_sp_restarted(u32 *nor_reads) { *nor_reads = l3_nor_reads; return l3_restarted; }
 
 /* ---- L4.1: waiting for the ESP module after power-on ---- */
 void l3a_esp_up_at(u32 t) { l3_esp_up_at = t; }

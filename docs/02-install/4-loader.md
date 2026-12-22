@@ -9,7 +9,7 @@ Copy the loader file to the device disk and start the device into the loader men
 
 ## 1. Check the loader file
 
-Use the prebuilt loader 2.4.1, `release/loader/DPOSMCP.BIN`, or your own build
+Use the prebuilt loader 2.6.0, `release/loader/DPOSMCP.BIN`, or your own build
 ([../08-develop/loader-build.md](../08-develop/loader-build.md)).
 
 ```sh
@@ -17,8 +17,8 @@ python3 tools/mkplugin.py check release/loader/DPOSMCP.BIN
 sha256sum release/loader/DPOSMCP.BIN
 ```
 
-Expected: a line starting with `OK: release/loader/DPOSMCP.BIN payload 75444 bytes, load 0x43100000`, and the sha256
-`c724e5ac8cf6d324dd94d0651ec384ed308a0377f412c63e7d7deeee2aa7a8e6` (75 476 bytes, build string `mcpscope-ldr41`).
+Expected: a line starting with `OK: release/loader/DPOSMCP.BIN payload 90740 bytes, load 0x43100000`, and the sha256
+`05b0195f9b685f89895306d426e6b47b5f543a488d79132100261f94f4e98855` (90 772 bytes, build string `mcpscope-ldr60`).
 `check` repeats every condition stage 0 applies; a file that passes it is accepted by stage 0.
 
 If the hash of your own build differs, your toolchain or sources differ. Do not install that file until you know why.
@@ -40,7 +40,7 @@ If the hash of your own build differs, your toolchain or sources differ. Do not 
    appears ([../03-loader/menu.md](../03-loader/menu.md)).
 
 Status: copying a loader file through "USB connect" was done 6 times on the test unit with earlier loader files. The
-2.4.0 and 2.4.1 files reached the test unit through the loader's update command, so the direct copy of 2.4.1 was not
+files from 2.4.0 on reached the test unit through the loader's update command, so the direct copy of 2.6.0 was not
 done 🟡. Stage 0 checks the file the same way in both cases.
 
 ## If the menu does not appear

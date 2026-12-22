@@ -8,6 +8,7 @@ These pages are for anyone who uses the device after [the install](../02-install
 ## What it does
 
 - Shows a menu with **"Standard"** (the stock firmware) and one row per app folder `/apps/<NAME>/`.
+- Starts a variant of the factory firmware from RAM, without installing it ([patched-firmware.md](patched-firmware.md)).
 - Before starting an app: checks the battery, has the ESP module load the app's FPGA design, reads the app's
   calibration from the disk and passes a boot-info block to the app.
 - Installs and removes apps and updates itself on request from the PC.
@@ -25,11 +26,11 @@ What it never does:
 
 | Item | Value |
 |---|---|
-| Version | 2.4.1 (previous: 2.4.0) |
-| Build string (shown by `info`, used by `--expect-version`) | `mcpscope-ldr41` |
+| Version | 2.6.0 (previous published: 2.4.1) |
+| Build string (shown by `info`, used by `--expect-version`) | `mcpscope-ldr60` |
 | File | `release/loader/DPOSMCP.BIN`, installed as `/DPOSMCP.BIN` |
-| Size | 75 476 bytes |
-| sha256 | `c724e5ac8cf6d324dd94d0651ec384ed308a0377f412c63e7d7deeee2aa7a8e6` |
+| Size | 90 772 bytes |
+| sha256 | `05b0195f9b685f89895306d426e6b47b5f543a488d79132100261f94f4e98855` |
 | Source | `mcpscope/loader/src/` |
 
 ## Status
@@ -38,15 +39,16 @@ Confidence marks are explained in the [root README](../../README.md#confidence-m
 
 | Part | State | Numbers | Verified on |
 |---|---|---|---|
-| Menu, two-tap start, "Standard" | works | stock screen about 1.6 s, then the menu | 1 unit |
+| Menu, two-tap start, "Standard" | works | stock screen about 1.6 s, then the menu; 5 rows, finger scroll | 1 unit |
+| Firmware variants from the menu | works | NOR unchanged; no ESP module needed | 1 unit |
 | Start an app with its own FPGA design | works | needs the ESP module and battery ≥ 50 % | 1 unit |
 | PC link over USB | works | `8888:2222`, vendor class | 1 unit |
 | PC link over Wi-Fi | works | TCP 5350 through the ESP module | 1 unit |
 | Install and delete apps | works | delete needs a 2 s hold on the screen | 1 unit |
-| Loader update over Wi-Fi | works | 3 times | 1 unit |
+| Loader update over Wi-Fi | works | 5 times | 1 unit |
 | Loader update over USB | works | twice | 1 unit |
 | Go back to an older loader by update | partly | normal update procedure | PC model only |
-| Install 2.4.1 by copying through "USB connect" | partly | done 6 times with earlier loader files | not verified for 2.4.1 |
+| Install 2.6.0 by copying through "USB connect" | partly | done 6 times with earlier loader files | not verified for 2.6.0 |
 | Screenshot by memory read over USB | works | 1 226 400 bytes per frame | 1 unit |
 | Read the SPI NOR flash | not there | — | — |
 
@@ -55,11 +57,15 @@ Confidence marks are explained in the [root README](../../README.md#confidence-m
 1. [menu.md](menu.md): the menu, "Standard", starting and leaving apps.
 2. [pc-tool.md](pc-tool.md): the PC link, the command-line tool, screenshots.
 3. [apps.md](apps.md): install, start, roll back and delete an app.
-4. [update.md](update.md): replace the loader with a newer (or older) file.
+4. [patched-firmware.md](patched-firmware.md): start a variant of the factory firmware from the menu.
+   Variants: [factory-mcp10.md](factory-mcp10.md), [factory-lcr.md](factory-lcr.md).
+5. [own-patched-build.md](own-patched-build.md): add your own patched build.
+6. [update.md](update.md): replace the loader with a newer (or older) file.
 
 ## Known limits
 
-- No direct switch from one app to another: reboot or power off.
+- No direct switch from one app to another: reboot or power off. A firmware variant is left by power off and on.
+- The factory menu item "Disk formatting" erases `/apps` and the loader file 🟡.
 - After an app ran with its own FPGA design, power the device off and on before "Standard"
   ([menu.md](menu.md#standard)).
 - In "Standard" the PC link accepts only reads and REBOOT.

@@ -1,4 +1,9 @@
-/* mcpscope loader /DPOSMCP.BIN, stage L4.1 (2.4.0; change Ch-011; 2.4.1 — built-in "Standard" menu icon): before loading
+/* mcpscope loader /DPOSMCP.BIN, 2.6.0: redesigned menu screen (the menu design; ldr_mdraw.c): five rows with
+ * type badges and captions, the name in the larger stock font, the description always on line 2, red problem lines (damaged, not fully
+ * installed, FPGA design file, ESP module absent, battery), ESP module state in the header, no arrow buttons (the list moves with the
+ * finger; chevrons, a thumb and "ITEMS a-b OF n" show that there is more); blocked rows do not start. Earlier:
+ * 2.5.0: app folders of kind "stock-patch" — a variant of the factory firmware started from the menu
+ * without installing it (ldr_stockpatch.c, ldr_stockpatch_dev.c; the stock-patch design). Earlier: stage L4.1 (2.4.0; change Ch-011; 2.4.1 — built-in "Standard" menu icon): before loading
  * an FPGA design — wait for the ESP module up to 30 s from power-on (ldr_apps.c al_load_design, apps_wait_gate; ldr_apps_dev.c ah_wait_*);
  * to the FPGA outside factory mode — only our own exchange pe_bus.c: the charge flag and power-off — ldr_fpga.c, bus handover — a write of
  * the stock firmware direction byte (PE_HANDOVER); the loader no longer calls the stock firmware functions for exchange with the FPGA.
@@ -46,14 +51,16 @@
 #define EP1_NEW_RX_FIFOADD (1088 >> 3)
 
 /* ---- image descriptor (layout — ldr.h) ---- */
-#define LDR_VERSION 0x02040001u        /* 2.4.1 (major.minor in bytes 3, 2; patch in the low 16 bits, as t_ver and link.py print it) — icon of the built-in "Standard" menu entry (ldr_std_icon.h; same string); 2.4.0 — L4.1 (Ch-011: wait for the ESP module up to 30 s from power-on; to the FPGA — only own P-E exchange, stock firmware exchange functions are not called); 2.3.2 — L4-S return 2 (workaround no. 131 removed: es_dispatch as in 2.3.0; pincheck fix); 2.3.1 — L4-S return 1 (L4 review: S-1…S-3, M-1…M-5; same string); 2.3.0 — L4 (L4-S merge: Wi-Fi link, key-held handling); 2.2.0 — L2 (L2-S merge; 2.1.2 — L3-E: battery at the right edge; 2.1.1 — menu labels; 2.1.0 — L3; 2.0.0 — L1; r7j — 1.0.7) */
+#define LDR_VERSION 0x02060000u        /* 2.6.0 — menu redesign (menu design; ldr_mdraw.c, ldr_badges.h; new string "mcpscope-ldr60"); 2.5.0 — stock-patch app folders (variants of the factory firmware started from RAM, NOR unchanged; stock-patch design; ldr_stockpatch.c, ldr_stockpatch_dev.c; new string "mcpscope-ldr50"); 2.4.1 (major.minor in bytes 3, 2; patch in the low 16 bits, as t_ver and link.py print it) — icon of the built-in "Standard" menu entry (ldr_std_icon.h; same string); 2.4.0 — L4.1 (Ch-011: wait for the ESP module up to 30 s from power-on; to the FPGA — only own P-E exchange, stock firmware exchange functions are not called); 2.3.2 — L4-S return 2 (workaround no. 131 removed: es_dispatch as in 2.3.0; pincheck fix); 2.3.1 — L4-S return 1 (L4 review: S-1…S-3, M-1…M-5; same string); 2.3.0 — L4 (L4-S merge: Wi-Fi link, key-held handling); 2.2.0 — L2 (L2-S merge; 2.1.2 — L3-E: battery at the right edge; 2.1.1 — menu labels; 2.1.0 — L3; 2.0.0 — L1; r7j — 1.0.7) */
 #define W4(a, b, c, d) ((u32)(a) | (u32)(b) << 8 | (u32)(c) << 16 | (u32)(d) << 24)
 #define LDR_B0 W4('m', 'c', 'p', 's')
 #define LDR_B1 W4('c', 'o', 'p', 'e')
 #define LDR_B2 W4('-', 'l', 'd', 'r')
-#define LDR_B3 W4('4', '1', 0, 0)
-#define PLUGIN_BUILD "mcpscope-ldr41"  /* = descriptor string (GET_INFO +16); following L1/L3/L2 — the stage number (L4.1; L4-S — "ldr4"); return 1 —
-                                          the same string, the third part of the number grows (as 2.1.1, 2.1.2 L3-E) */
+#define LDR_B3 W4('6', '0', 0, 0)
+#define PLUGIN_BUILD "mcpscope-ldr60"  /* = descriptor string (GET_INFO +16); following L1/L3/L2 — the stage number (L4.1; L4-S — "ldr4"); return 1 —
+                                          the same string, the third part of the number grows (as 2.1.1, 2.1.2 L3-E). 2.5.0 is a new stage
+                                          (a new kind of app folder and a new start path, not a return), hence a new string "ldr50";
+                                          2.6.0 (new menu screen, new menu behaviour) — a new stage too: "ldr60" */
 
 static void ldr_pc_seen(void);                   /* review N-8: every accepted request, including PING, LINK_STATS */
 #define PROTO_SEEN_HOOK() ldr_pc_seen()
@@ -104,7 +111,7 @@ static void ldr_sleep_ms(u32 ms)
 #include "ldr_q.c"                               /* L2: questions together (one on the screen, shared tick) */
 #include "ldr_apps.c"
 #include "ldr_apps_dev.c"
-#include "ldr_std_icon.h"                       /* 2.4.1: icon of the built-in "Standard" entry (const, .rodata) */
+#include "ldr_stockpatch_dev.c"                 /* 2.5.0: stock-patch start — NOR read, state checks, restart routine */
 #include "ldr_esp.c"                             /* L2: ESP module link and the ESP_* commands */
 #include "ldr_esp_dev.c"
 #include "ldr_wifi.c"                            /* L4-A: communication link with the PC over Wi-Fi (ldr_wifi.h) */
@@ -121,6 +128,7 @@ typedef void (*poll_fn)(void);
 #define gfx_draw_text ((void (*)(s16, u16, const char *))FW_GFX_TEXT)
 #define gfx_text_width ((int (*)(const char *))FW_GFX_TEXT_WIDTH)
 #define gfx_present   ((void (*)(void))FW_GFX_PRESENT)
+#define gfx_set_font  ((void (*)(const void *))FW_GFX_SET_FONT)   /* 2.6.0: the menu selects fonts S and L itself (ldr_mdraw.c) */
 #define win_invalidate ((void (*)(u32, u32))FW_WIN_INVALIDATE)
 
 #define C_APP_LIST    0x0510
@@ -237,6 +245,13 @@ static u32 ldr_batt_level_cached(void)    /* for the screen: the last measuremen
 
 static char msg[128];                    /* outcome of the last question above the menu; "" — none (L2: longer — question texts) */
 static u32 msg_bad;
+
+#define MD_FB_BACK FW_FB_BACK
+#define MD_USB_CONNECTED() REG32(FW_USB_CONNECTED)
+#define MD_FONT_CUR() REG32(FW_GFX_FONT_CUR)
+#define MD_FONT_OK(f, strip, w, h) (REG8(f) == 1 && REG32((f) + FW_FONT_STRIP_OFF) == (strip) && REG16((f) + 2) == (w) && \
+                                    REG16((f) + 4) == (h))   /* the stock font structure as GUI_Init builds it (fw2.h FW_FONT_*) */
+#include "ldr_mdraw.c"                           /* 2.6.0: menu screen — state, list, drawing, tap decision (also built for the PC) */
 
 /* t_cat, t_hex, t_dec, t_ver — in ldr_ask.c (L2: question texts are built and checked on the PC). */
 
@@ -459,212 +474,20 @@ static void lb_shutdown_if_empty(void)
 	t_cat(msg, "Low battery: power off FAILED - turn off with the button", msg + sizeof msg);
 }
 
-/* ---- own-loop menu (launcher.c r7j:206-261; layout: grid 16 × 32, margins 7 and 12 dots) ----
- * Items: factory mode first, then whole and damaged apps by folder name. An item is three grid rows
- * (96 dots): icon 48 × 48 centred vertically, name, description (for a damaged one — the reason). Four items on the screen,
- * the rest — via the ^ and v buttons. A tap on an item selects it, a second tap on the same item within 3 s starts it. */
+/* ---- own-loop menu (launcher.c r7j:206-261). 2.6.0: the screen, the list and the tap decision are in ldr_mdraw.c
+ * (menu design); here — the menu loop (channels, NOR actions, polls, touch) and the start of an item. ---- */
 #define PAUSE_MAX_SPINS 2000000u
-#define G_X(c)   (7 + 16 * (c))
-#define G_Y(r)   (12 + 32 * (r))
-#define M_ROWS   4u
-#define M_Y0     G_Y(2)
-#define M_H      96
-#define M_X      G_X(0)
-#define M_W      (G_X(63) - G_X(0))
-#define ARR_UP_X G_X(19)
-#define ARR_DN_X G_X(28)
-#define ARR_W    (7 * 16)
-#define ARR_Y    (G_Y(17) - 16)
-#define ARR_H    48
-#define SEL_MS   3000u                   /* second tap within 3 s */
-#define C_SEL    0x506888
-#define C_RED    0xff4040                /* red — error */
-#define C_GREY   0x8c8c8c                /* grey — labels */
-#define KB_W     (12 * 16)               /* L4-S return 1 (S-2): the POWER OFF button at the "key held, source unknown" line */
-#define KB_X     (M_X + M_W - KB_W)
 
-static u8 m_item[APPS_MAX + 1];          /* 0 — factory mode; k + 1 — apps[k] */
-static u32 m_n, m_top;
-static int m_sel = -1;
-static u32 m_sel_t;
-static int m_go = -1;                    /* L2-S rework 1 (review N-1): an item confirmed by a second tap, waits for the ESP module window to close */
-
-static u32 m_scans;                      /* which scan the menu was built from (apps_menu_need) */
-
-static void menu_build(void)
-{
-	u32 i;
-
-	m_scans = apps_scans;
-	m_n = 0;
-	m_item[m_n++] = 0;
-	for (i = 0; i < n_apps; i++)
-		if (apps_in_menu(app_order[i]))
-			m_item[m_n++] = (u8)(app_order[i] + 1);
-	if (m_top + M_ROWS > m_n)
-		m_top = m_n > M_ROWS ? m_n - M_ROWS : 0;
-	if (m_sel >= (int)m_n)
-		m_sel = -1;
-	m_go = -1;                               /* the menu was rebuilt — the item number may have changed */
-}
-
-static void menu_rescan(void)
-{
-	apps_scan();
-	apps_dirty = 0;
-	m_sel = -1;
-	menu_build();
-}
-
-/* RGB565 icon directly into the back buffer ("copies the pixels into the screen buffer without conversion"). */
-static void blit_icon(u32 x, u32 y, const u8 *ic)
-{
-	u32 r, i;
-
-	for (r = 0; r < APP_ICON_H; r++) {
-		volatile u8 *d = (volatile u8 *)(FW_FB_BACK + (y + r) * FB_STRIDE + x * 2);
-		for (i = 0; i < APP_ICON_W * 2; i++)
-			d[i] = ic[r * APP_ICON_W * 2 + i];
-	}
-}
+static struct mtouch m_touch;            /* 2.5.0: tap or drag of the list (ldr_menu.c menu_touch) */
+typedef char mt_step_is_item[MT_STEP == M_H ? 1 : -1];
 
 static void ah_note(const char *s)
 {
 	gfx_target_back();
-	gfx_set_color(0x20406a);
-	gfx_fill_rect(M_X, G_Y(14), M_W, 32);
-	text(M_X + 16, G_Y(14) + 6, C_TEXT, s);
+	md_fill(M_X, BAR_A_Y, M_W, BAR_H, 0x20406a);
+	md_text(M_X + 16, BAR_A_Y + BAR_TXT, C_TEXT, MF_S, s, M_W - 24);
+	md_font_restore();                           /* F1: the app / variant is started with the font found at menu entry */
 	gfx_present();
-}
-
-static void draw_menu(int pressed)
-{
-	char line[64], *d, *e = line + sizeof line;
-	u32 i;
-
-	(void)pressed;
-	gfx_target_back();
-	gfx_set_color(0x000000);
-	gfx_fill_rect(0, 0, FB_W, FB_H);
-	d = t_cat(line, "LOADER ", e);
-	t_ver(d, LDR_VERSION, e);
-	text(G_X(1), G_Y(0), C_TEXT, line);
-	{
-		/* L3-E (review): the battery line is pressed to the right edge of the grid G_X(63) = 1015 (margin of 7 dots up to 1022) by its width
-		 * in the stock font (gfx_text_width) — with any character width it does not go off the screen; the two-tap hint
-		 * — 16 dots left of the battery line, not right of G_X(30) and not left of G_X(16) (after
-		 * "LOADER x.y.z"). */
-		char bat[24], *q = bat, *qe = bat + sizeof bat;
-		const char *hint = "TAP TWICE TO START";   /* a literal (.rodata.str), not an array: the 19-byte array tail outside
-		                                              a word boundary is not analysed by pincheck */
-		int wb, bx, x;
-
-		q = t_cat(q, REG32(FW_USB_CONNECTED) ? "PC  BAT " : "BAT ", qe);
-		q = t_dec(q, ldr_batt_level_cached() * 10u, qe);   /* L3-E: percent (level × 10) */
-		t_cat(q, "%", qe);
-		wb = gfx_text_width(bat);
-		bx = (int)G_X(63) - wb;
-		if (bx < (int)G_X(16))
-			bx = (int)G_X(16);
-		x = bx - 16 - gfx_text_width(hint);
-		if (x > (int)G_X(30))
-			x = (int)G_X(30);
-		if (x < (int)G_X(16))
-			x = (int)G_X(16);
-		text((u32)x, G_Y(0), C_GREY, hint);
-		text((u32)bx, G_Y(0), C_GREY, bat);
-	}
-	for (i = 0; i < M_ROWS && m_top + i < m_n; i++) {
-		u32 k = m_top + i, y = M_Y0 + i * M_H, it = m_item[k];
-		const struct app_info *a = it ? &apps[it - 1] : 0;
-		if ((int)k == m_sel) {
-			gfx_set_color(C_SEL);
-			gfx_fill_rect(M_X, y + 2, M_W, M_H - 4);
-		}
-		if (!a)
-			blit_icon(G_X(1), y + 24, ldr_std_icon);                /* 2.4.1: built-in icon of "Standard" */
-		else if (a->flags & AF_ICON)
-			blit_icon(G_X(1), y + 24, app_icon[it - 1]);
-		else {
-			gfx_set_color(0x303030);
-			gfx_fill_rect(G_X(1), y + 24, APP_ICON_W, APP_ICON_H);
-		}
-		if (!a) {
-			text(G_X(5), y + 20, C_TEXT, "Standard");             /* L3-E: as in the spec and in the L1 loader */
-			text(G_X(5), y + 54, (int)k == m_sel ? C_TEXT : C_GREY,
-			     (int)k == m_sel ? "Tap again to start" : "Stock oscilloscope firmware");
-			continue;
-		}
-		d = t_cat(line, a->name[0] ? a->name : a->dir, e);
-		if (a->state == AS_OK && a->version[0]) {
-			d = t_cat(d, " ", e);
-			t_cat(d, a->version, e);
-		}
-		text(G_X(5), y + 20, C_TEXT, line);
-		if (a->state == AS_DAMAGED) {
-			text(G_X(50), y + 20, C_RED, "(damaged)");
-			text(G_X(5), y + 54, C_RED, a->reason);
-		} else if ((int)k == m_sel)
-			text(G_X(5), y + 54, C_TEXT, "Tap again to start");  /* L3-E: while the selection is active (3 s) */
-		else
-			text(G_X(5), y + 54, C_GREY, a->text);
-	}
-	al_key_sync();                               /* L4-B: the record was removed — the refusal text is not "KEY HELD" */
-	if (ldr_key_line()) {                        /* L4-B: "key held" — a line in the menu while there is no decision */
-		gfx_set_color(C_WARN);
-		gfx_fill_rect(M_X, G_Y(14), M_W, 32);
-		text(M_X + 16, G_Y(14) + 6, C_TEXT, ldr_key_line());
-		if (ldr_key_off_button()) {              /* L4-S return 1 (S-2): source unknown — the POWER OFF button (tap) */
-			gfx_set_color(0x5f2f2f);
-			gfx_fill_rect(KB_X, G_Y(14), KB_W, 32);
-			text(KB_X + 24, G_Y(14) + 6, C_TEXT, "POWER OFF");
-		}
-	} else if (al_msg[0]) {
-		gfx_set_color(al_code ? C_WARN : C_OKBAR);
-		gfx_fill_rect(M_X, G_Y(14), M_W, 32);
-		text(M_X + 16, G_Y(14) + 6, C_TEXT, al_msg);
-	}
-	if (msg[0] && M_X + 16 + (u32)gfx_text_width(msg) > M_X + M_W) {
-		/* L2: the outcome is longer than the bar (question texts) — two bars, wrapping at spaces; the build string is not drawn */
-		gfx_set_color(msg_bad ? C_WARN : C_OKBAR);
-		gfx_fill_rect(M_X, G_Y(15), M_W, 64);
-		text_wrap(M_X + 16, G_Y(15) + 6, M_X + M_W - 8, C_TEXT, msg);
-	} else {
-		if (msg[0]) {
-			gfx_set_color(msg_bad ? C_WARN : C_OKBAR);
-			gfx_fill_rect(M_X, G_Y(15), M_W, 32);
-			text(M_X + 16, G_Y(15) + 6, C_TEXT, msg);
-		}
-		text(G_X(1), G_Y(16), C_GREY, PLUGIN_BUILD);
-	}
-	if (m_n > M_ROWS) {
-		gfx_set_color(m_top ? C_BTN : 0x202020);
-		gfx_fill_rect(ARR_UP_X, ARR_Y, ARR_W, ARR_H);
-		gfx_set_color(m_top + M_ROWS < m_n ? C_BTN : 0x202020);
-		gfx_fill_rect(ARR_DN_X, ARR_Y, ARR_W, ARR_H);
-		text(ARR_UP_X + 50, ARR_Y + 14, C_TEXT, "^");
-		text(ARR_DN_X + 50, ARR_Y + 14, C_TEXT, "v");
-	}
-}
-
-/* -> item number under the point, −1 none; −2 — "^", −3 — "v"; −4 — the POWER OFF button of the "key held" line (L4-S return 1, S-2). */
-static int menu_hit(u32 x, u32 y)
-{
-	u32 i;
-
-	if (ldr_key_off_button() && x >= KB_X && x < KB_X + KB_W && y >= G_Y(14) && y < G_Y(14) + 32)
-		return -4;
-
-	if (m_n > M_ROWS && y >= ARR_Y && y < ARR_Y + ARR_H) {
-		if (x >= ARR_UP_X && x < ARR_UP_X + ARR_W)
-			return -2;
-		if (x >= ARR_DN_X && x < ARR_DN_X + ARR_W)
-			return -3;
-	}
-	for (i = 0; i < M_ROWS && m_top + i < m_n; i++)
-		if (x >= M_X && x < M_X + M_W && y >= M_Y0 + i * M_H && y < M_Y0 + (i + 1) * M_H)
-			return (int)(m_top + i);
-	return -1;
 }
 
 /* Start of an item from the screen. -> 1 — factory mode selected (the menu is over); 0 — refusal, the menu stays. */
@@ -695,11 +518,11 @@ static int menu_start(u32 k)
 
 static void run_menu(void)
 {
-	u32 now, spin, armed = 0, last_state = upd.state, last_eq = ldr_esp_q()->state, last_dq = dq.state;
+	u32 now, spin, last_state = upd.state, last_eq = ldr_esp_q()->state, last_dq = dq.state;
 	struct ask_view av;
-	int pressed = 0;
 
 	menu_rescan();
+	md_font_save();                              /* the stock font pointer, put back after each frame */
 	ldr_esp_menu_enter();                        /* L4-S return 1 (S-2): with the first poll — DSF1 (key held?) */
 	for (;;) {
 		now = REG32(FW_TICK_MS);
@@ -765,41 +588,24 @@ static void run_menu(void)
 		{
 			u8 ev = REG8(FW_TOUCH_EVENT), down = REG8(FW_TOUCH_DOWN);
 			u32 px = REG16(FW_TOUCH_PRESS_X), py = REG16(FW_TOUCH_PRESS_X + 2);
-			u32 cx = REG16(FW_TOUCH_CUR_X), cy = REG16(FW_TOUCH_CUR_X + 2);
+			u32 cx = REG16(FW_TOUCH_CUR_X), cy = REG16(FW_TOUCH_CUR_X + 2), ry = REG16(FW_TOUCH_REL_X + 2);
 			int confirmed = ldr_q_tick(now, down, cx, cy);     /* L2: all questions, shared tick */
 
 			if (ldr_q_busy() || confirmed) {
-				armed = 0;                       /* while a question is on the screen, the menu does not work */
-				pressed = 0;
+				menu_touch_drop(&m_touch);       /* while a question is on the screen, the menu does not work */
 			} else {
-				if (ev == 1)                     /* a tap started outside the question */
-					armed = 1;
+				/* 2.5.0: a touch started outside the question — a tap or a drag of the list (ldr_menu.c menu_touch) */
+				int g = menu_touch(&m_touch, ev, down, (int)py, (int)cy, (int)ry, &m_top, m_n, M_ROWS);
+				if (m_touch.drag)
+					m_sel = -1;                  /* 2.6.0: a drag drops the selection (menu design §7) */
 				if (ev == 2) {
-					int h = armed ? menu_hit(px, py) : -1;
-					armed = 0;
+					int h = g == MT_TAP ? menu_on_tap(now, menu_hit(px, py)) : -1;
 					REG8(FW_TOUCH_EVENT) = 0;
 					REG8(FW_TOUCH_PENDING) = 0;
-					if (h == -4)
-						ldr_key_off_tap();       /* L4-S return 1 (S-2): "power off" — the decision of the person at the device */
-					else if (h == -2 && m_top)
-						m_top--;
-					else if (h == -3 && m_top + M_ROWS < m_n)
-						m_top++;
-					else if (h >= 0 && h == m_sel && now - m_sel_t <= SEL_MS &&
-					         !menu_tap_now(now)) {
-						m_sel = -1;
-						m_go = h;                /* the ESP module window is still open: start — as soon as it closes (N-1); L4-A: or
-						                            a PC reply over Wi-Fi is still going out — it first (there is no link in factory mode) */
-					} else if (h >= 0 && h == m_sel && now - m_sel_t <= SEL_MS) {
-						m_sel = -1;
-						if (menu_start((u32)h)) {
-							ldr_mode = LDR_FACTORY;
-							win_invalidate(1, 0x14);     /* the firmware redraws all its windows over the menu */
-							return;
-						}
-					} else if (h >= 0) {
-						m_sel = h;
-						m_sel_t = now;
+					if (h >= 0 && menu_start((u32)h)) {
+						ldr_mode = LDR_FACTORY;
+						win_invalidate(1, 0x14);     /* the firmware redraws all its windows over the menu */
+						return;
 					}
 				}
 			}
@@ -828,7 +634,7 @@ static void run_menu(void)
 		else if (ldr_q_view(&av, ldr_batt_level_cached(), now))
 			draw_ask(&av);
 		else
-			draw_menu(pressed);
+			draw_menu(now);
 		gfx_present();
 		for (spin = 0; REG32(FW_TICK_MS) - now < 16 && spin < PAUSE_MAX_SPINS; spin++)
 			;                                        /* ~16 ms per menu frame; bounded if the tick stops */

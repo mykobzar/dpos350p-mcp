@@ -156,9 +156,12 @@ does the same; `build.py` uses it.
 |---|---|---|
 | whole | shown | yes |
 | whole, but the requested design is missing or bad | shown | refused with the reason |
-| unfinished (no `APP.INF`) | hidden | — |
-| damaged (bad `APP.INF`, missing file, wrong sum, bad header) | shown with `(damaged)` and the reason | no |
+| unfinished (no `APP.INF`) | shown as `Not fully installed` | no |
+| damaged (bad `APP.INF`, missing file, wrong sum, bad header) | shown with `Damaged:` and the reason | no |
 | not an app (wrong folder name, …) | hidden | — |
+
+A folder whose `APP.INF` has `kind=stock-patch` is not an app but a variant of the factory firmware:
+[../03-loader/patched-firmware.md](../03-loader/patched-firmware.md).
 
 ## FPGA designs and calibration
 

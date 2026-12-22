@@ -1,0 +1,19 @@
+{
+ "gate": "pins",
+ "entries": [
+  {
+   "file": "DPOSMCP.BIN",
+   "sha256": "05b0195f9b685f89895306d426e6b47b5f543a488d79132100261f94f4e98855",
+   "size": 90772,
+   "version": "2.6.0",
+   "build": "mcpscope-ldr60",
+   "pins_gate": "pass-author",
+   "discrepancies": 0,
+   "checked_by": [
+    "loader/check/gate.py check (wrapper ref/l60/gate60.py): local rebuild from 38 sources byte for byte; port E test 0 violations, 7 warnings; port E test over paths: 892 scenarios, 0 violations, 0 warnings, 0 collisions on D, 0 calls to stock firmware FPGA exchange functions, 0 port writes in stock mode; pincheck: listing = image, coverage 15627/15627, PIO write sites 18, 0 discrepancies, 0 unresolved, 178 calls outside the listing"
+   ],
+   "report": "gate output gate_check.txt",
+   "note": "Loader 2.6.0: menu redesign (ldr_mdraw.c). The only new writes are into the back frame buffer (drawing)."
+  }
+ ]
+}

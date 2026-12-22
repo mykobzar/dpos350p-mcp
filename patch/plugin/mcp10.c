@@ -18,7 +18,11 @@
  * 17 = usb_type (grey 0, blue 2 CDC, yellow 4 MSC, magenta other), 18 = link (green connected / red not),
  * 19 = last usb_init() result (grey never called, green 0, red error). */
 #include "fw2.h"
+#ifdef SIGS_SP2
+#include "sigs_sp2.h"                 /* stock-patch variants: signatures of the variant image (stage 0 loader_pre.c) */
+#else
 #include "sigs.h"
+#endif
 #include "ring.h"
 #define MAX_REQ  4096u                  /* file uploads in 4 KiB pieces (GET_INFO tells the PC) */
 #define MAX_RESP (2u << 20)             /* 2 MiB: a whole screenshot in one response */
@@ -31,6 +35,10 @@
 #endif
 #ifdef PROBE
 #define PLUGIN_BUILD "probe26"                  /* + journal of the old firmware (probe.c) */
+#elif defined(APP_LCR) && defined(SIGS_SP2)
+#define PLUGIN_BUILD "lcr2-sp2"                /* stock-patch variant: factory firmware + LCR meter, disk read-only */
+#elif defined(SIGS_SP2)
+#define PLUGIN_BUILD "mcp13-sp2"               /* stock-patch variant: factory firmware + MCP10, disk read-only */
 #elif defined(APP_LCR)
 #define PLUGIN_BUILD "lcr2-dpb"                /* the LCR meter (lcrview.c); same protocol and commands */
 #elif defined(TX_DPB)

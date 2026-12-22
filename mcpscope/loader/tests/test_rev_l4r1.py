@@ -56,7 +56,9 @@ ALLOW = {'m_scans', 'm_sel_t', 'm_top', 'm_n', 'm_item', 'lb_key_noted', 'lb_off
          'out_frame', 'rx_handler', 'rx_packets', 'ep1_fixes', 'ep1_reads', 'ep1_tx_csr', 'ep1_tx_fifoadd', 'ep1_rx_fifoadd',
          'ep1_tx_fifosz', 'ep1_rx_fifosz', 'pe_d_out', 'wl_fed_since_tick', 'wl_idle_ticks', 'wl_lin_n', 'wl_pstats',
          'wl_crc32_table', 'fed_since_tick', 'idle_ticks', 'lin_n', 'pstats', 'crc32_table',
-         'lf_t', 'lf_valid', 'lf_flag', 'lf_reads', 'lf_skips', 'lf_ok_t', 'al_esp_starting'}   # L4.1 (2.4.0): charge flag, waiting for the ESP module
+         'lf_t', 'lf_valid', 'lf_flag', 'lf_reads', 'lf_skips', 'lf_ok_t', 'al_esp_starting',   # L4.1 (2.4.0): charge flag, waiting for the ESP module
+         'm_touch',                                                   # 2.5.0: menu touch state (press y, first item, drag flag)
+         'md_font', 'md_font_s_ok', 'md_font_l_ok', 'md_font_saved'}  # 2.6.0: menu font in use, font structure checks, stock font pointer
 FW_USB_RX_BUF, PROTO_TX_ADDR, MAX_RESP = 0x42e6845c, 0x43400000, 2 << 20
 
 
@@ -496,9 +498,13 @@ def test_c3_run_menu_calls_the_gate_functions():
     src = open(os.path.join(HERE, '..', 'src', 'loader.c'), encoding='utf-8').read()
     body = src[src.index('static void run_menu(void)'):src.index('/* ---- protocol ---- */')]
     for s in ('ldr_esp_menu_enter();', 'ldr_wifi_service(now, menu_nor_waiting(m_go, m_sel));', 'if (menu_files_ready(now))',
-              'switch (menu_nor_action(now, m_go)) {', 'if (menu_polls(now, m_go, m_sel))', 'ldr_key_off_tap();',
-              '!menu_tap_now(now)) {'):
+              'switch (menu_nor_action(now, m_go)) {', 'if (menu_polls(now, m_go, m_sel))',
+              'menu_on_tap(now, menu_hit(px, py))'):
         assert s in body, s
+    tap = open(os.path.join(HERE, '..', 'src', 'ldr_mdraw.c'), encoding='utf-8').read()   # 2.6.0: the tap decision moved here
+    tap = tap[tap.index('static int menu_on_tap(u32 now, int h)'):]
+    for s in ('ldr_key_off_tap();', 'if (!menu_tap_now(now)) {'):
+        assert s in tap, s
     for s in ('ldr_esp_poll(', 'apps_lock_poll(', 'ldr_esp_nor_free(', 'wl_tx_busy('):
         assert s not in body, s                            # the conditions live only in ldr_menu.c
     assert '#include "ldr_menu.c"' in src and 'static int menu_usb_busy(void) { return out_frame != 0; }' in src

@@ -197,7 +197,7 @@ class FakeLoader(L.Link):
                 items.append(AL.Item(n, path, st, why))
             else:
                 items.append(AL.Item(inf.name, path, st, why, icon, inf.text, inf.version, sorted(inf.designs),
-                                     inf.design_default or ''))
+                                     inf.design_default or '', AL.F_STOCK_PATCH if inf.kind == A.STOCK_PATCH else 0))
         return items
 
     # ---- commands

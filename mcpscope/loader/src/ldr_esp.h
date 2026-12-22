@@ -72,6 +72,8 @@ struct esp_q {
 /* ---- the link provides (called by the screen part and loader.c) ---- */
 static int proto_esp_cmd(uint16_t cmd, const u8 *p, u32 n, struct cmd_result *r, u32 now);  /* 0x0530…0x053F */
 static void ldr_esp_poll(u32 now);             /* menu tick: poll the ESP module once per 1 s */
+enum { ES_SEEN_WAIT = 0, ES_SEEN_OK = 1, ES_SEEN_ABSENT = 2 };
+static u32 ldr_esp_seen(u32 now);              /* 2.6.0: the module as the menu header shows it (from the poll above, no frames of its own) */
 static int ldr_esp_nor_free(u32 now);          /* S-7: 1 — the ESP module reply window is closed, NOR and stock functions are allowed */
 static void es_sent(void);                     /* L4-S return 1 (S-3): a frame with a reply went out — the window may be open */
 static void es_reply_good(void);               /* L4-S return 1 (S-3): a valid reply was read — the window is closed */

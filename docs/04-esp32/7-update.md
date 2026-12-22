@@ -87,8 +87,8 @@ python3 -m mcpscope.tools.m0.installer --image mcpscope/esp/build_c5/dposesp.bin
         --host dpos-esp --rollback-dir /abs/rollback [--pass-file /abs/admin-pass.txt]   # dry run
 ```
 
-**Known limit.** This tool does not work with loader 2.4.x. It also reads the loader over the device's USB (battery and
-`GET_INFO`) and accepts only one loader build string, which is not `mcpscope-ldr41`. With loader 2.4.x it stops at its
+**Known limit.** This tool does not work with loader 2.4.x or newer. It also reads the loader over the device's USB (battery and
+`GET_INFO`) and accepts only one loader build string, which is not that of the current loader. It stops at its
 first step with exit code 1, and nothing is changed. With the current loader, update the module through the loader over
 USB (above).
 

@@ -34,7 +34,7 @@ The PC tool does steps 1–4 and 8–9.
 5. **On the device:**
    - if a finger is on the screen, the loader first asks to lift it:
      `LOADER UPDATE requested: lift your finger from the screen`;
-   - the question shows `LOADER UPDATE`, the current version (`Now:  v2.4.1  mcpscope-ldr41`), the new version, its
+   - the question shows `LOADER UPDATE`, the current version (`Now:  v2.6.0  mcpscope-ldr60`), the new version, its
      length and CRC-32, `Request from: USB` or `Request from: Wi-Fi`, the battery, and
      `Do not power off the instrument while the update runs.`;
    - compare the length and CRC with what the PC printed;
@@ -61,7 +61,7 @@ Final messages on the screen:
 
 ## Over Wi-Fi
 
-Verified 3 times on the test unit.
+Verified 5 times on the test unit.
 
 1. Wait for the module link (the device must be on for at least 30 s) and read the current state:
    ```sh
@@ -72,12 +72,12 @@ Verified 3 times on the test unit.
    ```sh
    python3 -m mcpscope.tools.wifi loader-update --new release/loader/DPOSMCP.BIN --rollback-dir /abs/rollback --dry-run
    ```
-   Expected: the size (75 476 bytes) and sha256 (`c724e5ac…`) of the new loader, then
+   Expected: the size (90 772 bytes) and sha256 (`05b0195f…`) of the new loader, then
    `--dry-run: checks on the PC passed, the device was not accessed`.
 3. Update:
    ```sh
    DPOS_ROLLOUT_OK=1 python3 -m mcpscope.tools.wifi loader-update --new release/loader/DPOSMCP.BIN \
-           --rollback-dir /abs/rollback --expect-version mcpscope-ldr41
+           --rollback-dir /abs/rollback --expect-version mcpscope-ldr60
    ```
    Before the first write the tool reads the FPGA's USERCODE through the module and refuses unless the stock design
    `0x000084D0` is loaded, because the update ends with a reboot.
@@ -86,14 +86,14 @@ Verified 3 times on the test unit.
    1. the new loader size and sha256;
    2. the battery level;
    3. the path of the old loader saved in the rollback folder;
-   4. `QUESTION ON THE DEVICE SCREEN "update loader": version 0x2040001 (mcpscope-ldr41), length 75476, CRC-32 21a3c810 — check and confirm: hold "update" for 2 s (waits 60 s)`;
+   4. `QUESTION ON THE DEVICE SCREEN "update loader": version 0x2060000 (mcpscope-ldr60), length 90772, CRC-32 82d95a84 — check and confirm: hold "update" for 2 s (waits 60 s)`;
    5. after the confirmation, the result "replaced and verified" and, after the reboot, the new build string;
    6. exit code 0.
 4. Check:
    ```sh
    python3 -m mcpscope.tools.wifi info
    ```
-   Expected: build `mcpscope-ldr41`, version 2.4.1.
+   Expected: build `mcpscope-ldr60`, version 2.6.0.
 
 ## Over USB
 
@@ -103,18 +103,20 @@ first if an app with its own design ran):
 
 ```sh
 .venv/bin/python mcpscope/tools/l1/installer.py update --port usb --rollback-dir /abs/rollback \
-        --new release/loader/DPOSMCP.BIN --expect-version mcpscope-ldr41 --dry-run
+        --new release/loader/DPOSMCP.BIN --expect-version mcpscope-ldr60 --dry-run
 DPOS_ROLLOUT_OK=1 .venv/bin/python mcpscope/tools/l1/installer.py update --port usb --rollback-dir /abs/rollback \
-        --new release/loader/DPOSMCP.BIN --expect-version mcpscope-ldr41
+        --new release/loader/DPOSMCP.BIN --expect-version mcpscope-ldr60
 ```
 
-`--expect-version` is compared with the **build string** (for example `mcpscope-ldr41`), not with the version number.
+`--expect-version` is compared with the **build string** (for example `mcpscope-ldr60`), not with the version number.
 The installer writes a run log with the battery before every step into the rollback folder. Its exit codes are those
 of [apps.md](apps.md#install-an-app).
 
 ## Go back to the previous loader
 
-Run the same update with the old file from the rollback folder as `--new` 🟡 (tried on the PC model only). If the
+Run the same update with the old file from the rollback folder as `--new`, with its build string in
+`--expect-version` (2.4.1: `mcpscope-ldr41`) 🟡 (tried on the PC model only). Folders of firmware variants are shown as
+damaged by loaders older than 2.5.0 and cannot be started there; apps are not affected. If the
 loader does not start at all, use "USB connect" ([../01-overview/recovery.md](../01-overview/recovery.md)).
 
 ## The remaining risk

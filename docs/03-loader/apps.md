@@ -73,6 +73,11 @@ Running the same install again finishes it.
 | 3 | the person at the device declined (delete only) |
 | 4 | not run (arguments, no `DPOS_ROLLOUT_OK`) |
 
+## Firmware variants
+
+Folders with `kind=stock-patch` are installed, listed and removed with the same commands. They are started differently
+and left only by power off and on: [patched-firmware.md](patched-firmware.md).
+
 ## Install calibration files
 
 Calibration files go into `/apps/<NAME>/CAL/` separately. The previous file is copied to the PC first.
@@ -92,7 +97,7 @@ python3 -m mcpscope.tools.wifi start C1TEST [--design KIND]
 python3 -m mcpscope.tools.wifi start C1TEST --port usb
 ```
 
-Or tap the row twice on the device ([menu.md](menu.md#start-an-app)). `--design` picks one of the designs listed in
+Or tap the row twice on the device ([menu.md](menu.md#start-an-item)). `--design` picks one of the designs listed in
 `APP.INF`; without it the default design is loaded. The tool follows the start for up to 30 s (`--follow`) and prints
 the outcome or the refusal.
 

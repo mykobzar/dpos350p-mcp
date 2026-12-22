@@ -52,14 +52,14 @@ explained in the [root README](../README.md#confidence-marks).
 |---|---|
 | [01-overview](01-overview/README.md) | what the stack is, its status, safety, the ways back, the glossary |
 | [02-install](02-install/README.md) | how to install stage 0 and the loader, and how to remove them |
-| [03-loader](03-loader/README.md) | how to use the loader: menu, PC tool, apps, updates |
+| [03-loader](03-loader/README.md) | how to use the loader: menu, PC tool, apps, patched firmware variants, updates |
 | [04-esp32](04-esp32/README.md) | how to fit, flash, set up and check the ESP module |
 | [05-scope](05-scope/README.md) | what the scope app does, its calibration and measured performance |
 | [06-mcp](06-mcp/README.md) | how to connect a PC program or an AI agent |
 | [07-radio](07-radio/README.md) | the FM/RDS and DAB+ receiver app |
 | [08-develop](08-develop/README.md) | how to build and check apps, FPGA designs and the loader |
 | [09-reference](09-reference/README.md) | hardware, boot chain and SPI NOR, disk and memory maps |
-| [10-legacy](10-legacy/README.md) | the archived plugin line and its MCP server |
+| [10-legacy](10-legacy/README.md) | the plugin line, its old launcher (archived) and its MCP server |
 
 Every folder has a `README.md` as its entry page, with its own page list. A term you do not know:
 [01-overview/glossary.md](01-overview/glossary.md).

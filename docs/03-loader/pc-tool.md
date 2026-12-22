@@ -39,7 +39,7 @@ python3 -m mcpscope.tools.wifi info
 python3 -m mcpscope.tools.wifi info --port usb
 ```
 
-Expected from `info`: `answering: loader; build "mcpscope-ldr41"; protocol 1.…; version 2.4.1 (0x02040001)`, the
+Expected from `info`: `answering: loader; build "mcpscope-ldr60"; protocol 1.…; version 2.6.0 (0x02060000)`, the
 capability list and the battery level.
 
 ## Commands

@@ -18,6 +18,7 @@ import ldrmodel as LM  # noqa: E402
 
 SRC = LM.SRC
 DEPENDS = LM.DEPENDS + [os.path.join(HERE, 'files.c'), os.path.join(SRC, 'ldr_apps.c'), os.path.join(SRC, 'ldr_apps.h'),
+                        os.path.join(SRC, 'ldr_stockpatch.c'),
                         os.path.join(LM.ROOT, 'fw', 'core', 'bootinfo_abi.h')]
 # each working copy has its own folder — like ldrmodel.DEFAULT_BUILD (L3-B): a shared one would put foreign code into tests
 DEFAULT_BUILD = os.path.join(LM.DEFAULT_BUILD, 'l3a')
@@ -99,6 +100,12 @@ def lib(build_dir=None):
         L.l3a_wait_probe.argtypes = [P(ctypes.c_uint16), u32]
         L.l3a_wait_probe_res.argtypes = [u32, P(u32), cp]
         L.l3a_wait_probe_res.restype = i32
+        L.l3a_nor_put.argtypes = [u32, cp, u32]        # 2.5.0 stock-patch
+        L.l3a_live_put.argtypes = [u32, cp, u32]
+        L.l3a_sp_set.argtypes = [u32, u32]
+        L.l3a_root_readdir_fail.argtypes = [u32]
+        L.l3a_sp_restarted.argtypes = [P(u32)]
+        L.l3a_sp_restarted.restype = u32
         _lib = L
     return _lib
 

@@ -47,7 +47,9 @@
 #define FILE_PATH   128
 
 static u8 ffil[FIL_SIZE + 16] __attribute__((aligned(8)));
+#ifndef FILES_READONLY
 static u8 ffil2[FIL_SIZE + 16] __attribute__((aligned(8)));
+#endif
 static u8 fdir[FATFS_DIR_SIZE + 48] __attribute__((aligned(8)));
 static u8 finf[FILINFO_SIZE + 38] __attribute__((aligned(8)));
 static u8 fbuf[4096] __attribute__((aligned(8)));
@@ -76,6 +78,7 @@ static u32 crc_update(u32 c, const u8 *p, u32 n)
 	return c;
 }
 
+#ifndef FILES_READONLY
 static int ends_with(const char *s, int n, const char *tail)
 {
 	int t = 0;
@@ -204,6 +207,7 @@ static int valid_program(const char *path, int app)
 	ff_close(ffil);
 	return ok;
 }
+#endif
 
 static int file_list(const u8 *p, u32 n, struct cmd_result *r)
 {
@@ -260,6 +264,7 @@ static int file_read(const u8 *p, u32 n, struct cmd_result *r)
 	return OK;
 }
 
+#ifndef FILES_READONLY
 static int file_write(const u8 *p, u32 n, struct cmd_result *r)
 {
 	u32 off, bw = 0, size;
@@ -296,6 +301,7 @@ static int file_write(const u8 *p, u32 n, struct cmd_result *r)
 	r->out_len = 4;
 	return OK;
 }
+#endif
 
 static int file_crc(const u8 *p, u32 n, struct cmd_result *r)
 {
@@ -317,6 +323,7 @@ static int file_crc(const u8 *p, u32 n, struct cmd_result *r)
 	return OK;
 }
 
+#ifndef FILES_READONLY
 /* Copy src → dst (dst is emptied first) and read dst back: 1 if dst has the size and CRC-32 of what was read from src. */
 static int copy_checked(const char *src, const char *dst)
 {
@@ -387,13 +394,16 @@ static int file_rename(const u8 *p, u32 n, struct cmd_result *r)
 	r->out_len = 0;
 	return OK;
 }
+#endif
 
 /* E_UNKNOWN_CMD if cmd is not a file command. */
 static u32 files_last_ms, files_seen;      /* last file command (the launcher keeps the power on while the PC installs) */
 
 static int files_cmd(uint16_t cmd, const uint8_t *p, uint32_t n, struct cmd_result *r)
 {
+#ifndef FILES_READONLY
 	int e;
+#endif
 
 	if (cmd >= C_FILE_LIST && cmd <= C_FILE_RENAME) {
 		files_last_ms = REG32(FW_TICK_MS);
@@ -403,8 +413,16 @@ static int files_cmd(uint16_t cmd, const uint8_t *p, uint32_t n, struct cmd_resu
 	switch (cmd) {
 	case C_FILE_LIST:   return file_list(p, n, r);
 	case C_FILE_READ:   return file_read(p, n, r);
-	case C_FILE_WRITE:  return file_write(p, n, r);
 	case C_FILE_CRC:    return file_crc(p, n, r);
+#ifdef FILES_READONLY
+	case C_FILE_WRITE:
+	case C_FILE_RENAME:
+	case C_FILE_DELETE:
+	case C_MKDIR:
+		r->text = "the disk is read-only in this variant (reading and listing work)";
+		return E_STATE;
+#else
+	case C_FILE_WRITE:  return file_write(p, n, r);
 	case C_FILE_RENAME: return file_rename(p, n, r);
 	case C_FILE_DELETE:
 		if ((e = take_path(p, n)) < 0)
@@ -431,6 +449,7 @@ static int files_cmd(uint16_t cmd, const uint8_t *p, uint32_t n, struct cmd_resu
 			return E_STATE;
 		r->out_len = 0;
 		return OK;
+#endif
 	case C_REBOOT:
 		reboot_pending = 1;
 		r->out_len = 0;

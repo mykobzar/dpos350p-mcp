@@ -25,6 +25,15 @@ static void ah_wait_sleep(u32 ms);                           /* L4.1: ESP module
 static void ah_env(struct ldr_bootinfo *bi);                 /* build string, fw_check, SID, screen buffer, USB, charging */
 static u8 *ah_ram(u32 addr);                                 /* device memory at an address (PC — memory model) */
 static void ah_jump(u32 entry);                              /* step 7; on the device it does not return */
+/* 2.5.0: stock-patch folders (ldr_stockpatch.c — logic; device part ldr_stockpatch_dev.c, PC part host/l3a/files.c) */
+static int ah_sp_nor_read(u32 nor, u8 *dst, u32 n);          /* stock spi_flash_read, NOR is only read: 0 / −1 */
+static int ah_sp_state(void);                                /* A6: watchdog not armed, CSI base as expected: 0 / −1 */
+static const u8 *ah_live(u32 addr);                          /* live program code in RAM (A13) */
+static void ah_sp_go(void);                                  /* A15–A16 and the restart routine; on the device it does not return */
+struct app_info;
+static int sp_parse(struct app_info *a, const char *b, u32 n);
+static int sp_check(struct app_info *a, int to_ram);
+static int sp_launch(struct app_info *a);
 
 /* ---- state ---- */
 static struct app_info apps[APPS_MAX];
@@ -306,32 +315,42 @@ static int ap_opt(struct app_info *a, const char *b, u32 n, const char *key, con
 	return c ? 1 : 0;
 }
 
+/* "<decimal length>,<CRC-32 8 hex digits>" (values of sum.<path> and, 2.5.0, base). -> 0, −1 bad value. */
+static int ap_lencrc(const char *v, u32 vl, u32 *len, u32 *crc)
+{
+	u32 i, l = 0, x = 0, digits = 0;
+
+	for (i = 0; i < vl && v[i] >= '0' && v[i] <= '9'; i++) {
+		if (l > 429496729u || (l == 429496729u && v[i] > '5'))
+			return -1;
+		l = l * 10 + (u32)(v[i] - '0');
+		digits++;
+	}
+	if (!digits || i + 9 != vl || v[i] != ',')
+		return -1;
+	for (i++; i < vl; i++) {
+		int h = ap_hexval(v[i]);
+		if (h < 0)
+			return -1;
+		x = x << 4 | (u32)h;
+	}
+	*len = l;
+	*crc = x;
+	return 0;
+}
+
 /* sum.<path>=<decimal length>,<CRC-32 8 hex digits> (example: "sum.APP.BIN=226408,D4648540"). */
 static int ap_sum(struct app_info *a, const char *b, u32 n, const char *path, u32 *len, u32 *crc)
 {
 	const char *v = 0;
-	u32 vl = 0, c = inf_find(b, n, "sum.", path, a_len(path), &v, &vl), i, l = 0, x = 0, digits = 0;
+	u32 vl = 0, c = inf_find(b, n, "sum.", path, a_len(path), &v, &vl);
 
 	if (!c)
 		return ap_bad(a, "APP.INF: missing key sum.", path);
 	if (c > 1)
 		return ap_bad(a, "APP.INF: key given twice: sum.", path);
-	for (i = 0; i < vl && v[i] >= '0' && v[i] <= '9'; i++) {
-		if (l > 429496729u || (l == 429496729u && v[i] > '5'))
-			return ap_bad(a, "APP.INF: bad value of sum.", path);
-		l = l * 10 + (u32)(v[i] - '0');
-		digits++;
-	}
-	if (!digits || i + 9 != vl || v[i] != ',')
+	if (ap_lencrc(v, vl, len, crc))
 		return ap_bad(a, "APP.INF: bad value of sum.", path);
-	for (i++; i < vl; i++) {
-		int h = ap_hexval(v[i]);
-		if (h < 0)
-			return ap_bad(a, "APP.INF: bad value of sum.", path);
-		x = x << 4 | (u32)h;
-	}
-	*len = l;
-	*crc = x;
 	return 0;
 }
 
@@ -372,6 +391,15 @@ static int ap_parse(struct app_info *a, const char *b, u32 n)
 	if (vl < 1 || vl > APP_VERSION_MAX)
 		return ap_bad(a, "APP.INF: bad value of", "version");
 	a_copy(a->version, v, vl, sizeof a->version);
+	/* 2.5.0: kind — absent or "app": an app folder as before; "stock-patch": a variant of the factory firmware (ldr_stockpatch.c) */
+	if ((r = ap_opt(a, b, n, "kind", &v, &vl)) < 0)
+		return -1;
+	if (r && a_eq(v, vl, SP_KIND)) {
+		a->flags |= AF_STOCK_PATCH;
+		return sp_parse(a, b, n);
+	}
+	if (r && !a_eq(v, vl, "app"))
+		return ap_bad(a, "APP.INF: unknown kind", 0);
 	if (ap_one(a, b, n, "firmware", &v, &vl))
 		return -1;
 	if (!ap_rel_ok(v, vl, 0))
@@ -598,6 +626,13 @@ static void ap_check(struct app_info *a, u8 *ic, int is_dir)
 	}
 	if (ap_parse(a, inf_buf, n))
 		return;
+	if (a->flags & AF_STOCK_PATCH) {                        /* 2.5.0: files and rows of a stock-patch folder (§5.1) */
+		if (sp_check(a, 0))
+			return;
+		ap_check_icon(a, ic);
+		a->state = AS_OK;
+		return;
+	}
 	if (ap_check_fw(a, 0))
 		return;
 	for (j = 0; j < a->n_designs; j++)
@@ -651,10 +686,11 @@ static int apps_find(const char *dir, u32 dl)
 	return -1;
 }
 
-/* Whether the entry is shown in the menu (whole and damaged — yes; "no description" and "other" — no). */
+/* Whether the entry is shown in the menu (whole and damaged — yes; 2.6.0: "no description" (AS_NO_INF) — yes as well, as a blocked row
+ * "Not fully installed" (menu design §6 row 2); "other" — no). */
 static int apps_in_menu(u32 i)
 {
-	return apps[i].state == AS_OK || apps[i].state == AS_DAMAGED;
+	return apps[i].state == AS_OK || apps[i].state == AS_DAMAGED || apps[i].state == AS_NO_INF;
 }
 
 /* ---- APP_LIST (the spec has no bytes — open question O3). The layout is the proposal of the L3-V installer (mcpscope/tools/l3/applist.py
@@ -726,7 +762,7 @@ static u32 apps_list(u8 *out, u32 mode, u32 start_pending)
 		const struct app_info *a = &apps[app_order[i]];
 		for (j = bad = 0; a->state == AS_OK && j < a->n_designs; j++)
 			bad |= a->d[j].st != DS_OK;
-		*o++ = 0;
+		*o++ = (u8)(a->flags & AF_STOCK_PATCH);           /* 2.5.0: entry flag 0x10 — stock-patch (no design kinds) */
 		o = al_str(o, a->name[0] ? a->name : a->dir);
 		{
 			char *q = path, *e = path + sizeof path;
@@ -1106,6 +1142,8 @@ static int apps_launch_do(const char *dir, u32 dl, const char *kind, u32 kl, u32
 	if ((r = apps_precheck(dir, dl, kind, kl, &idx)) != AL_OK)
 		return r;
 	a = &apps[idx];
+	if (a->flags & AF_STOCK_PATCH)                           /* 2.5.0: stock-patch design §5.2 (A1, A2 — apps_precheck above) */
+		return sp_launch(a);
 	al_select(a, kind, kl, &di);
 	if (ap_check_fw(a, 1))
 		return al_fail(AL_FW, a->reason, 0);
@@ -1362,3 +1400,5 @@ static int apps_run_pending(void)
 	apps_scan();
 	return r;
 }
+
+#include "ldr_stockpatch.c"                     /* 2.5.0: stock-patch folders (logic, built for the device and the PC) */

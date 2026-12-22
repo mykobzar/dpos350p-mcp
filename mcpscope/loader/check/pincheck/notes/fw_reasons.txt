@@ -4,6 +4,7 @@
 # The fourth field "decision:" is for calls that break the pin rules (output contention): while it is empty after the colon,
 # mknotes writes a `pending` line and pincheck refuses ("waiting for a decision"). After the decision it holds a reference to
 # the decision record, and the line becomes `call` (one line changes).
+0x4002cccc | gfx_set_font | writes the font pointer into a global variable (_DAT_42e68c74); no PIO constants (dpos_named.c:8140; loader 2.6.0 menu, src/ldr_mdraw.c md_set_font)
 0x4002ce7c | gfx_draw_text | drawing into the frame buffer; no PIO constants and no gpio helpers in the closure (dpos_named.c:8268)
 0x4002d164 | gfx_text_width | text width calculation; no PIO constants
 0x4002ea38 | gfx_set_color | writes the colour into a global variable; no PIO constants

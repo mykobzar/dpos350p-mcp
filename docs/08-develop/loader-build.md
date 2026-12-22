@@ -52,11 +52,12 @@ sha256sum build/loader/DPOSMCP.BIN
   A file that passes `check` is accepted by stage 0. Stage 0 does not check `hdr_version`, `fw_tag` and `flags`; `check`
   reports wrong values there as packing mistakes.
 
-Expected for version 2.4.1 (`mcpscope-ldr41`): `payload 75444 bytes`, file size **75 476 bytes**, sha256
-`c724e5ac8cf6d324dd94d0651ec384ed308a0377f412c63e7d7deeee2aa7a8e6`, equal to `release/loader/DPOSMCP.BIN`. A rebuild
-from this repository gives the same file. The hashes of all 34 source files are in `mcpscope/ref/l41b/SOURCES.sha256`;
-reference hashes of the outputs are in `mcpscope/ref/l41b/SHA256SUMS`. The previous version 2.4.0 (70 852 bytes) has its
-records in `mcpscope/ref/l41/`.
+Expected for version 2.6.0 (`mcpscope-ldr60`): `payload 90740 bytes`, file size **90 772 bytes**, sha256
+`05b0195f9b685f89895306d426e6b47b5f543a488d79132100261f94f4e98855`, equal to `release/loader/DPOSMCP.BIN`. A rebuild
+from this repository gives the same file. The hashes of all 38 source files are in `mcpscope/ref/l60/SOURCES.sha256`;
+the record of the pin check is in `mcpscope/ref/l60/`. Earlier versions have their records in `mcpscope/ref/l41/`
+and `mcpscope/ref/l41b/`. The fonts of the menu are those of the stock firmware, read from the device memory at run
+time; the build needs no file from the stock firmware.
 
 If your hash differs, your toolchain or sources differ. Do not install that file until you know why.
 
@@ -81,12 +82,12 @@ What it does:
 2. **Port E test** (`mcpscope/loader/check/porte/`). It compiles the loader's own FPGA-bus code (`src/pe_bus.c`,
    `src/fpga_id.c`, `src/ldr_fpga.c`) for the PC and runs every PIO register access against a model of the registers and
    the board. The model checks the bus rules (the checker calls them `PE-1`…`PE-5`): no two outputs driving the same
-   line, the order of strobes and pauses, and no access to the touch-controller pins `PE22`/`PE24`. Result for 2.4.1:
+   line, the order of strobes and pauses, and no access to the touch-controller pins `PE22`/`PE24`. Result for 2.6.0:
    **892 scenarios, 0 violations, 0 output clashes, 0 calls to stock FPGA-bus functions**.
 3. **pincheck** (`mcpscope/loader/check/pincheck/`). It disassembles the rebuilt ELF with capstone, finds **every**
    store to any PIO port register, turns each store into pins and compares them with the pin table
-   `pincheck/pins_s0.py`. Anything it cannot resolve is a failure. Result for 2.4.1: listing equals the image, coverage
-   13 530/13 530 words, 18 PIO store sites, 0 mismatches, 0 unresolved.
+   `pincheck/pins_s0.py`. Anything it cannot resolve is a failure. Result for 2.6.0: listing equals the image, coverage
+   15 627/15 627 words, 18 PIO store sites, 0 mismatches, 0 unresolved.
 
 Expected: the last line is the gate verdict "passed", exit code 0. The rules the pins are checked against:
 [device-rules.md](device-rules.md).

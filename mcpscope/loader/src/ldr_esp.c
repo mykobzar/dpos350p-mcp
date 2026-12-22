@@ -45,6 +45,7 @@
 #define ES_POLL_MS     1000u                   /* menu poll period */
 #define ES_POLL_SLOW_MS 10000u
 #define ES_POLL_FAILS     8u
+#define ES_BOOT_WAIT_MS   30000u            /* 2.6.0: = AE_BOOT_WAIT_MS of ldr_apps.h (ldr_esp_seen; ldr_mdraw.c checks the equality) */
 #define ES_COOLDOWN_MS 60000u                  /* no repeat of a refused question earlier than this */
 #define ES_PIECE_MAX   4064u                   /* largest ESP_FW_DATA piece */
 #define ES_REQ_CFG      108u                   /* ESP_NET_SET request length */
@@ -65,6 +66,7 @@ static struct {
 	u32 open;                                  /* no valid reply after the last transmission: the window may be open */
 	u32 last_tx;                               /* ms of the last transmission */
 	u32 poll_t, poll_on, poll_fails;
+	u32 poll_seen;                             /* 2.6.0: a menu poll was answered at least once since the loader started (ldr_esp_seen) */
 	u32 have_dsu;                              /* a valid DSU1 was read in this command (es_dsu) */
 	struct { u32 len, crc; u8 ver[32]; } decl[ES_DECL_MAX];   /* memory of refused images — until the loader restarts */
 	u32 decl_n, decl_next;
@@ -828,6 +830,7 @@ static void ldr_esp_poll(u32 now)
 			return;
 		}
 		es.poll_fails = 0;
+		es.poll_seen = 1;
 		es.dsf_due = 0;
 		es_dsf_seen();
 		return;
@@ -840,6 +843,7 @@ static void ldr_esp_poll(u32 now)
 		return;                                /* between unanswered polls NOR is free >= 1 s (10 s after 8 failures) */
 	}
 	es.poll_fails = 0;
+	es.poll_seen = 1;
 	es_cpy(es_dsu, (const u8 *)es_reply, ES_DSU1_LEN);
 	if (es_dw(4) != MS_READY || es_dw(18) != 2 || es_declined())
 		return;
@@ -856,6 +860,17 @@ static void ldr_esp_poll(u32 now)
 		if (ldr_q_esp_post(CH_WIFI, now))
 			es_cpy((u8 *)&eq, (const u8 *)&keep, sizeof eq);
 	}
+}
+
+/* 2.6.0 (menu design §8): the ESP module as the menu header shows it — only from the menu poll above, no frames of its own.
+ * -> ES_SEEN_WAIT ("ESP ..."), ES_SEEN_OK (the last poll was answered), ES_SEEN_ABSENT (ES_POLL_FAILS or more polls in a row
+ * unanswered — the threshold that slows the poll to 10 s — and more than AE_BOOT_WAIT_MS since power-on). Between an answer and
+ * the 8th failure in a row — "waiting" again: the module may be restarting. */
+static u32 ldr_esp_seen(u32 now)
+{
+	if (es.poll_fails >= ES_POLL_FAILS && now > ES_BOOT_WAIT_MS)
+		return ES_SEEN_ABSENT;
+	return es.poll_seen && !es.poll_fails ? ES_SEEN_OK : ES_SEEN_WAIT;
 }
 
 /* ---- dispatcher (from proto_cmd, before ldr_gate: own admission) ---- */
