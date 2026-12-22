@@ -1,0 +1,11 @@
+# BMP280 (Bosch BST-BMP280-DS001): T, P; the same compensation as BME280, no humidity
+chip BMP280
+bus i2c
+addr 0x76 0x77
+model reg8
+id 0xD0 0x56 0x57 0x58
+uses 0xF7 0xFA 0xF4 0x88
+hook bme280
+field T C 2 h(0)
+field P hPa 2 h(1)
+enum mode bits(u8(0xF4), 0, 2) : 0 sleep 1 forced 2 forced 3 normal

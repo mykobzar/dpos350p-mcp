@@ -1,0 +1,5 @@
+# GPS receivers (u-blox NEO-6M/7M/8M, ATGM336H, …): NMEA 0183 text, 9600 8N1; $xxGGA (fix, satellites, altitude, HDOP) and
+# $xxRMC (status, speed, course, date), XOR checksum after '*'
+chip GPS (NMEA)
+bus uart
+hook nmea

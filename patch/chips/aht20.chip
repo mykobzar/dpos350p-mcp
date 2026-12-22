@@ -1,0 +1,10 @@
+# AHT10 / AHT20 / AHT21 (Aosong): trigger 0xAC 0x33 0x00, answer status, RH 20 bits, T 20 bits (, CRC)
+chip AHT10/AHT20
+bus i2c
+addr 0x38 0x39
+model cmd
+match 0xAC
+field RH % 1 ((u8(1) << 12) | (u8(2) << 4) | (u8(3) >> 4)) * 100 / 1048576
+field T C 2 (((u8(3) & 15) << 16) | (u8(4) << 8) | u8(5)) * 200 / 1048576 - 50
+enum state bits(u8(0), 7, 1) : 0 ready 1 busy
+enum calibrated bits(u8(0), 3, 1) : 0 no 1 yes

@@ -1,0 +1,28 @@
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_8mb.csv"
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_QUAD=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_IGNORE_NOTFOUND=y
+# Buffers — the ones proven on this app (TCP 3.3 MB/s at 5 GHz). The full iperf/sdkconfig.defaults.esp32c5 set did not fit:
+# too little internal memory was left, large packets stopped going out (0.8.0, 2026-11-07).
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=10
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=32
+CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=24
+CONFIG_ESP_WIFI_TX_BA_WIN=16
+CONFIG_ESP_WIFI_RX_BA_WIN=20
+CONFIG_LWIP_TCP_SND_BUF_DEFAULT=23040
+# 0.13.11 (T-042): TCP receive window 64 KB → 16 segments (16 × MSS 1440 = 23040; CONFIG_LWIP_TCP_MSS=1440). Data received but not yet read by the app sits in
+# internal Wi-Fi buffers (one frame per buffer, ~1.7 KB, up to DYNAMIC_RX_BUFFER_NUM = 32 → ~54 KB): while receiving an FPGA design over HTTP
+# internal_min dropped 17156 → 840. The window limits this to ~16 buffers (~27 KB). The device → PC stream (ESP transmit) does not
+# depend on its own receive window; PC → ESP receive (OTA, FPGA design, commands) at RTT ~5 ms — up to ~4.5 MB/s, more than flash writes.
+# build.sh checks sdkconfig.c5 against the defaults and refuses on a mismatch (delete the old file, idf.py will create a new one).
+CONFIG_LWIP_TCP_WND_DEFAULT=23040
+CONFIG_LWIP_TCP_RECVMBOX_SIZE=32
+CONFIG_LWIP_TCPIP_RECVMBOX_SIZE=64
+# 0.10.0 (2026-11-08): Espressif rule SND_BUF (KB) ≈ number of TX buffers: 24 buffers (+12.8 KB at peak) and 23040 (22.5 KB).
+# Room in internal memory was freed by moving app buffers to PSRAM (log 8 KB, /api/speed 4 KB, PC→device ring 8 KB).
+# From the iperf set: lwIP core locking (send runs in the caller task, no switch to tcpip), Wi-Fi transmit counters (~1.4 KB).
+CONFIG_LWIP_TCPIP_CORE_LOCKING=y
+CONFIG_LWIP_TCPIP_CORE_LOCKING_INPUT=y
+CONFIG_ESP_WIFI_ENABLE_WIFI_TX_STATS=y

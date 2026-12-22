@@ -1,0 +1,1 @@
+RADIO BUILD (0xF603, variant 3, BUILD_DATE 261224, audio: rad_audio.v, pin file scope_eq176_d24.cst: 24 mA on the ADC clocks, RF-10, LOC=1). PC only: goes to the device only after an independent re-check of the pin gate (S0 §5.1).

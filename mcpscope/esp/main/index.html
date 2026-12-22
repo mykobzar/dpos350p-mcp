@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DPOS ESP</title>
+<style>
+:root{--bg:#f6f6f4;--fg:#1c1c1a;--mut:#6b6b66;--card:#fff;--line:#ddd;--acc:#2f6fb3;--bad:#b3402f;--ok:#2f8a4a}
+@media(prefers-color-scheme:dark){:root{--bg:#141413;--fg:#e8e8e4;--mut:#9a9a94;--card:#1d1d1b;--line:#333;--acc:#6aa5e0;--bad:#e07a6a;--ok:#6ac48a}}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:4px 0 12px}h2{font-size:16px;margin:0 0 8px}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:12px}
+table{border-collapse:collapse;width:100%}td{padding:3px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+td:first-child{color:var(--mut);width:40%}
+button{background:var(--acc);color:#fff;border:0;border-radius:6px;padding:8px 14px;font:inherit;cursor:pointer;margin:4px 6px 4px 0}
+button.sec{background:transparent;color:var(--acc);border:1px solid var(--acc)}
+input{font:inherit;padding:7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);width:100%;box-sizing:border-box;margin:4px 0}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.mut{color:var(--mut)}
+ul{list-style:none;padding:0;margin:6px 0}li{padding:6px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+li span{float:right;color:var(--mut)}
+code{font-size:13px}
+label{display:block;margin-top:8px;color:var(--mut);font-size:13px}
+p{margin:0 0 10px}summary{cursor:pointer;margin-top:10px}
+</style></head><body><main>
+<h1>DPOS350P service module</h1>
+
+<section><h2>Status</h2><table id="st"><tr><td>…</td></tr></table></section>
+
+<section><h2>Connect the module to your Wi-Fi network</h2>
+<p class="mut">1. Press "Find networks" and pick your network in the list (or type its name).<br>
+2. Enter the password <b>of your network</b> (of the router).<br>3. Press "Connect".</p>
+<button onclick="scan()">Find networks</button><span id="scanmsg" class="mut"></span>
+<ul id="nets"></ul>
+<label>Your network name<input id="ssid" placeholder="for example, MyHome" maxlength="32"></label>
+<label>Your network password<input id="pass" placeholder="router password" type="password" maxlength="64"></label>
+<button onclick="save()">Connect</button>
+<div id="wmsg" class="mut"></div>
+<details><summary class="mut">More</summary>
+<button class="sec" onclick="post('/api/forget','Forget the network? The module will turn on its own access point.')">Forget network</button></details>
+</section>
+
+<section><h2>Firmware</h2>
+<input type="file" id="fw" accept=".bin">
+<button onclick="upd()">Upload</button>
+<button id="confirm" style="display:none" onclick="post('/api/ota/confirm','Confirm the new firmware?')">Confirm</button>
+<button class="sec" onclick="post('/api/reboot','Restart the module?')">Restart</button>
+<div id="umsg" class="mut">New firmware must be confirmed within 5 minutes, otherwise the module returns to the previous one by itself.</div>
+</section>
+
+<section><h2>Log</h2>
+<button class="sec" onclick="showlog()">Show</button>
+<pre id="log" style="overflow:auto;max-height:320px;font-size:12px;white-space:pre-wrap"></pre>
+</section>
+
+<script>
+const $=id=>document.getElementById(id);
+function row(k,v){return `<tr><td>${k}</td><td>${v}</td></tr>`}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+async function status(){
+  try{
+    const s=await (await fetch('/api/status')).json();
+    const l=await (await fetch('/api/spi/stat')).json();
+    const sta=s.sta.connected?`<span class="ok">connected to "${esc(s.sta.ssid)}"</span>, ${s.sta.ip}, ${s.sta.ghz} GHz, ${s.sta.rssi} dBm`
+      :(s.sta.configured?`<span class="bad">no connection to "${esc(s.sta.ssid)}"</span>`:'<span class="mut">network not set</span>');
+    const ap=s.ap.on?`<b>${esc(s.ap.ssid)}</b>, connected: ${s.ap.clients}`:'off';
+    const pins=Object.entries(s.pins).map(([k,v])=>`${k}=${v}`).join(' ');
+    $('st').innerHTML=row('Network',sta)+row('Own access point',ap)+row('Version',`${esc(s.version)} (${esc(s.built)}), ${s.ota.partition}, ${s.ota.state}`)
+      +row('Uptime',`${Math.floor(s.uptime_s/60)} min ${s.uptime_s%60} s, start: ${esc(s.reset)}, memory ${s.heap} B`)
+      +row('Device',s.pins.reset?'on':`off${s.stay_s?`, sleep in ${s.stay_s} s`:', sleep soon'}`)
+      +row('Link to the device',l.running?`running, client: ${l.client?'yes':'no'}, requests ${l.reqs}, frames ${l.frames}, CRC errors ${l.bad_crc}, output leaks ${l.leaks}`:'<span class="mut">stopped</span>')
+      +row('Memory',`internal ${s.heap-s.psram_free} B, minimum ${s.internal_min} B; PSRAM ${s.psram_free} B`)
+      +row('Chip temperature',s.chip_temp_c===undefined?'—':`${s.chip_temp_c} °C`)
+      +row('Outputs to the device',s.pins_driven===0?'<span class="ok">none, all lines are inputs</span>':`<span class="bad">on: ${s.pins_driven}</span>`)
+      +row('Pins',`<code>${pins}</code>`)
+      +(s.coredump_size?row('Crash',`<span class="bad">core dump present, ${s.coredump_size} B</span>`):'');
+    $('confirm').style.display=s.ota.state==='pending'?'inline-block':'none';
+    if(s.ota.state==='pending')$('umsg').textContent=`New firmware is waiting for confirmation: rollback in ${s.ota.rollback_in_s} s.`;
+  }catch(e){$('st').innerHTML=row('Connection','<span class="bad">no answer</span>')}
+}
+async function scan(){
+  $('scanmsg').textContent=' searching…';$('nets').innerHTML='';
+  const r=await fetch('/api/scan');
+  if(!r.ok){$('scanmsg').textContent=' busy, try again';return}
+  const l=await r.json();$('scanmsg').textContent=` found: ${l.length}`;
+  $('nets').innerHTML=l.map(n=>`<li data-s="${esc(n.ssid)}">${esc(n.ssid)}${n.open?' (open)':''}<span>${n.rssi} dBm</span></li>`).join('');
+  for(const li of $('nets').children) li.onclick=()=>{$('ssid').value=li.dataset.s;$('pass').focus()};
+}
+async function save(){
+  const r=await fetch('/api/wifi',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ssid:$('ssid').value,pass:$('pass').value})});
+  $('wmsg').textContent=r.ok?'Connecting… If the page disappears, the module is already on the new network: look for dpos-esp.local or its address in the router.':await r.text();
+}
+async function post(u,q){if(!confirm(q))return;const r=await fetch(u,{method:'POST'});alert(await r.text())}
+// M0-B: /update only accepts the image (with CRC-32); applying it is done from the device, or as an exception over Wi-Fi (processor silent for >= 60 s).
+function crc32(b){let c,t=crc32.t;if(!t){t=crc32.t=new Uint32Array(256);for(let n=0;n<256;n++){c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}}
+  c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=t[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+async function upd(){
+  const f=$('fw').files[0];if(!f){alert('Choose a .bin file');return}
+  const c=crc32(new Uint8Array(await f.arrayBuffer())).toString(16).padStart(8,'0');
+  $('umsg').textContent=`Uploading ${f.size} B, CRC-32 ${c}…`;
+  const r=await fetch('/update?crc='+c,{method:'POST',body:f});
+  const t=await r.text();let j={};try{j=JSON.parse(t)}catch(e){}
+  if(!r.ok){$('umsg').textContent='Error: '+t;return}
+  if(j.wifi_apply_allowed&&confirm('Image accepted. The CPU does not answer: apply over Wi-Fi (development build exception)? The new firmware starts for a trial; without confirmation the previous one returns after 5 minutes.')){
+    const a=await fetch(`/api/ota/apply?len=${f.size}&crc=${c}`,{method:'POST'});
+    $('umsg').textContent=a.ok?'Applied, the module restarts for a trial.':'Refused: '+await a.text();
+  } else $('umsg').textContent='Image accepted, waiting to be applied on the device.';
+}
+async function showlog(){$('log').textContent=await (await fetch('/api/log')).text()}
+status();setInterval(status,3000);
+</script></main></body></html>

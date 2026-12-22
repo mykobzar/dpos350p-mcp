@@ -1,0 +1,26 @@
+# Manual resolution of the port-register writes where pincheck could not determine the changed bits from the listing.
+# Build of the C1 test app: APP.BIN 7016099b46af521bd9b11614ff4872e262beb5389d3273cb02585b3a6b4c9ba1,
+# listing mcpscope/ref/c1/b/build/listing.lst. Format (gate_c1.py): pio ADDRESS WORD PINS reason;
+# "PE16..PE31=r" — the bits are written as read (pins unchanged), "PE8=0" — a value.
+listing-sha256 c59c424033e3bacce3aa9f5e98fb04667624f5545340525858e7a5701dd7c345
+pio 43804088 e58418a0 PE16..PE31=r put (fpga_bus.c): r1 = ([PE_DAT] & ~0xff00) | (r5 << 8), r5 = argument b. All 14 call sites of put (listing): 43804398, 4380449c, 43804b98 — "lsr r1, rA, #8", where rA is the exchange address (rd_raw/wr_raw: u32 a from fpga_r16/fpga_w16 with u16 a — extended by the caller per AAPCS, and from fpga_id_read/fpga_bus_power_off — constants 0x0001, 0x006C, 0x0003): ≤ 0xFF; 438043ac, 438044a8, 43804ba4 — "uxtb r1"; 438044c8, 43804bc4 — "ldrb r1"; 43804728 (#0), 43804734 (#1), 43804e4c, 43804ea8 (#3), 43804e58, 43804eb4 (#1) — constants. So b ≤ 0xFF, b << 8 occupies only bits 8…15 (D0…D7); bits 16…31 (including PE20, PE21, PE22, PE24) are written as read. The source has the mask (put: "(b & 0xffu) << 8"); the compiler removed it after proving b ≤ 0xFF from the call sites; pincheck does not derive this across procedures.
+pio 43804ec0 e5834894 PE8..PE15=0 fpga_bus_power_off (fpga_bus.c, idle after stock_form_off): r4 = argument family (43804e00 "mov r4, r0"); the place is on the branch 43804e10 "cmp r4, #0" / 43804e14 "beq 43804ea0" — only when family = 0; r4 does not change before it (put preserves r4 per AAPCS; 43804eb0 "mov r0, r4" — the same zero). So PE_CFG1 ← 0: D0…D7 are inputs, as in every other idle state (rule E1). pincheck does not distinguish branches (the value of r4 is unknown to it).
+pio 43808de0 15853848 PC0=3,PC1=3,PC2=3,PC3=3,PC4..PC7=r spi_esp_open (spi_esp.c, unchanged from fw/core): 43808dc8 "ldr r3, [r5, #0x848]" (PC_CFG0), 43808dd8 "bfcne r3, #0, #16" (bits 0…15 = 0), 43808ddc "orrne r3, r3, #0x3333", write only if the field is not 0x3333 (43808dd4 "cmp r1, r2"). Result: PC0…PC3 = function 3 (SPI0: MISO input, CLK, CS, MOSI), bits 16…31 (fields PC4…PC7 — no such pins) are as read. pincheck does not decode the BFC instruction (pincheck.py:803-831 — BFC is not in the list).
+# ---- writes to an address that pincheck knows only as "from the peripheral area 0x01Cxxxxx", and instructions the analysis
+# did not reach: each place is resolved from the listing (gate_c1.py requires a line for each; otherwise "kind not recognised", refusal).
+# Format: nonpio ADDRESS WORD reason | unvisited FUNCTION COUNT reason. PIO = 0x01C20800…0x01C20BFF.
+nonpio 43806b94 e5832000 irq_init: r3 = 0x01C81180 (43806b84/43806b90: mov 0x1180, movt 0x1c8) stepping by 4 up to r0 — GICD_ICENABLER…ICACTIVER (GIC 0x01C81000), not PIO
+nonpio 43806b9c e58320fc irq_init: same, [r3 + 0xfc] — GICD (0x01C8127C…), not PIO
+nonpio 43806ba0 e58321fc irq_init: same, [r3 + 0x1fc] — GICD (0x01C8137C…), not PIO
+nonpio 43806bdc e580e000 irq_init: r0 = 0x01C80000 + r2 + 0x1400, r2 = 32…n_lines in steps of 4 (43806bc0-43806bd4) — GICD_IPRIORITY (0x01C81420…), not PIO
+nonpio 43806be0 e583c000 irq_init: r3 = 0x01C80000 + r2 + 0x1800 — GICD_ITARGETS (0x01C81820…), not PIO
+nonpio 4380b5e8 e5c02000 ep0_tx_next: r0 = 0x01C19000 (4380b5d4/4380b5d8) — endpoint 0 FIFO of the USB controller (0x01C19000…), not PIO
+nonpio 4380c650 15832810 usb_init: r3 = 0x01C1A000 (4380c640/4380c644), [r3 + 0x810] = 0x01C1A810 — USB PHY/controller (0x01C19000…0x01C1AFFF), not PIO
+nonpio 4380d270 e4c10001 usb_events: r1 = 0x43843804 (literal 4380e198) − (−4·lr) — app buffer in RAM (0x4384xxxx, BSS), bytes from the USB FIFO r4 = 0x01C19008; the address is RAM, not PIO
+nonpio 4380cff8 e4c32001 usb_events: on this branch (ls) r3 = sp + 36 (4380cfd0 "addls r3, sp, #36"); the hi branch leaves (4380cfdc "bhi"): stack, not PIO
+nonpio 4380dec0 05c23042 usb_events: r2 = 0x01C19000 (4380deb8/4380debc), [r2 + 0x42] — USB controller register, not PIO
+unvisited proto_cmd 42 esp_link.c proto_cmd: branches STREAM_START/STOP/STAT/SPI_CLOCK 0x0F40…0x0F43 behind the table "ldrsb r3, [r2, r3]; add pc, pc, r3, lsl #2" (4380230c), which pincheck does not decode; unreachable in the C1 app — c1_cmd answers E_UNSUPPORTED earlier (c1_cmds.c c1_cmd_allowed); writes in them go to the reply (r4), struct cmd_result (r6), the stream (r5) — RAM; no direct PIO addresses
+unvisited vectors 7 start.S: vector table "ldr pc, [pc, #24]" ×7 — jumps to handlers (exc_*), no writes
+unvisited fb_fill 1 43803c84 "andeq r0, r0, r0" (word 0) — alignment before literals, unreachable
+unvisited fb_init 1 43803dd4 "nop" — alignment before literals, unreachable
+unvisited usb_poll 1 4380f9b4 "nop" — alignment before literals, unreachable

@@ -1,0 +1,2 @@
+dependencies:
+  espressif/mdns: "==1.15.1"   # M0-S (M-5): exact version — reproducible build (was ^1.4.0, which resolved to 1.15.1)

@@ -1,0 +1,20 @@
+{
+  "gate": "pins",
+  "entries": [
+    {
+      "file": "dposesp.bin",
+      "sha256": "e830bfcd599bfc6cde68919983699706d8f95d0dedc553aa22354756b928701f",
+      "version": "0.15.0",
+      "pins_gate": "pass",
+      "discrepancies": 0,
+      "checked_by": [
+        "author (M1-S, merge of M1-A + M1-B)",
+        "independent pin re-check (repeated after return 1) — PASS"
+      ],
+      "report": "M1-S author pin check (return 1) and independent pin re-check; ref/m1/check_lines.txt, ref/m1/check_lines_insertions.txt, ref/m1/run_tests.txt, ref/m1/test_lines_0.15.0.txt",
+      "exception_model_test": true,
+      "note": "Record by the author of the merge, return 1 after the independent pin re-check (S-1, S-2, M-1…M-3). Built from source commit 547a5d9 (./build.sh c5, ESP-IDF 5.5.6); a rebuild from scratch gave the same checksums. Image 603a1204… (before the return) is replaced by this one and is not installed; its record was removed. Earlier branch records — ref/m1/a/, ref/m1/b/ (they do not apply to this image). The installer (tools/m0/gate.py) accepts only pins_gate == \"pass\": the mark is set not by the author but after the independent re-check.",
+      "pass_by": "pin check passed, independently re-checked, 2026-11-28"
+    }
+  ]
+}

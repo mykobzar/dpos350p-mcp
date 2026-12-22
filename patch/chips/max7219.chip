@@ -1,0 +1,6 @@
+# MAX7219 / MAX7221 (Maxim) LED driver: SPI mode 0, 16-bit words (register 1..8 digits, 9 decode, 10 intensity, 11 scan limit,
+# 12 shutdown), chains of up to 4; 7-segment digits (code B or raw segments) or an 8×8 matrix
+chip MAX7219
+bus spi
+mode 0
+hook max7219

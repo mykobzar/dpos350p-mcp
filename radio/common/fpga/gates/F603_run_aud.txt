@@ -1,0 +1,54 @@
+SDPB: ~/opt/fpga/gowin_std/IDE/simlib/gw1n/prim_sim.v; iverilog: ~/opt/fpga/oss-cad-suite/bin; 2026-12-19
+
+== scenarios (scenario:clocks)
+S1:A: PASS | ratio 260.42 | clk_dac clocks 26364 | mismatches 0 | largest |v| 0 | underruns 0, watchdog 0 | output window active 0 | step outside PLAY (target 0) 0 | beyond the target step 0 | ramp-down/off 0/0
+S1:B: PASS | ratio 32.55 | clk_dac clocks 28396 | mismatches 0 | largest |v| 0 | underruns 0, watchdog 0 | output window active 0 | step outside PLAY (target 0) 0 | beyond the target step 0 | ramp-down/off 0/0
+S2:A: PASS | ratio 260.42 | clk_dac clocks 10045 | mismatches 0 | largest |v| 2495 | underruns 0, watchdog 0 | output window active 0 | step outside PLAY (target 0) 1 | beyond the target step 0 | ramp-down/off 0/287
+S2:B: PASS | ratio 32.55 | clk_dac clocks 23763 | mismatches 0 | largest |v| 2495 | underruns 0, watchdog 0 | output window active 0 | step outside PLAY (target 0) 1 | beyond the target step 0 | ramp-down/off 0/125
+S2:C: PASS | ratio 10.50 | clk_dac clocks 24902 | mismatches 0 | largest |v| 2495 | underruns 0, watchdog 0 | output window active 0 | step outside PLAY (target 0) 1 | beyond the target step 0 | ramp-down/off 0/206
+S3:B: PASS | ratio 32.55 | clk_dac clocks 36916 | mismatches 0 | largest |v| 3000 | underruns 2, watchdog 0 | output window active 1566 | step outside PLAY (target 0) 12 | beyond the target step 12 | ramp-down/off 789/2527
+S3:C: PASS | ratio 10.50 | clk_dac clocks 36963 | mismatches 0 | largest |v| 3000 | underruns 2, watchdog 0 | output window active 1563 | step outside PLAY (target 0) 12 | beyond the target step 12 | ramp-down/off 789/1361
+S3:E: PASS | ratio 3.16 | clk_dac clocks 78973 | mismatches 0 | largest |v| 3000 | underruns 32, watchdog 0 | output window active 8623 | step outside PLAY (target 0) 12 | beyond the target step 12 | ramp-down/off 789/2527
+S4:B: PASS | ratio 32.55 | clk_dac clocks 34777 | mismatches 0 | largest |v| 3000 | underruns 2, watchdog 0 | output window active 20 | step outside PLAY (target 0) 6 | beyond the target step 5 | ramp-down/off 469/1679
+S4:C: PASS | ratio 10.50 | clk_dac clocks 36210 | mismatches 0 | largest |v| 3000 | underruns 2, watchdog 0 | output window active 39 | step outside PLAY (target 0) 7 | beyond the target step 7 | ramp-down/off 537/843
+S5:B: PASS | ratio 32.55 | clk_dac clocks 74547 | mismatches 0 | largest |v| 3000 | underruns 2, watchdog 2 | output window active 35 | step outside PLAY (target 0) 6 | beyond the target step 6 | ramp-down/off 609/1355
+S5:C: PASS | ratio 10.50 | clk_dac clocks 79339 | mismatches 0 | largest |v| 3000 | underruns 2, watchdog 2 | output window active 35 | step outside PLAY (target 0) 6 | beyond the target step 6 | ramp-down/off 609/1285
+S6:A: PASS | ratio 260.42 | clk_dac clocks 23884 | mismatches 0 | largest |v| 3000 | underruns 0, watchdog 0 | output window active 131 | step outside PLAY (target 0) 2 | beyond the target step 10 | ramp-down/off 0/2261
+S6:B: PASS | ratio 32.55 | clk_dac clocks 32636 | mismatches 0 | largest |v| 3000 | underruns 0, watchdog 0 | output window active 182 | step outside PLAY (target 0) 2 | beyond the target step 9 | ramp-down/off 0/2226
+S6:C: PASS | ratio 10.50 | clk_dac clocks 34762 | mismatches 0 | largest |v| 3000 | underruns 0, watchdog 0 | output window active 152 | step outside PLAY (target 0) 2 | beyond the target step 10 | ramp-down/off 0/2246
+S7:B: PASS | ratio 32.55 | clk_dac clocks 11040 | mismatches 0 | largest |v| 3000 | underruns 0, watchdog 0 | output window active 0 | step outside PLAY (target 0) 2 | beyond the target step 0 | ramp-down/off 0/2195
+S7:C: PASS | ratio 10.50 | clk_dac clocks 21808 | mismatches 0 | largest |v| 3000 | underruns 0, watchdog 0 | output window active 0 | step outside PLAY (target 0) 1 | beyond the target step 0 | ramp-down/off 0/1842
+S7:D: PASS | ratio 1.25 | clk_dac clocks 141517 | mismatches 0 | largest |v| 3000 | underruns 18, watchdog 0 | output window active 1041 | step outside PLAY (target 0) 12 | beyond the target step 12 | ramp-down/off 789/1
+S7:E: PASS | ratio 3.16 | clk_dac clocks 58341 | mismatches 0 | largest |v| 3000 | underruns 5, watchdog 0 | output window active 0 | step outside PLAY (target 0) 5 | beyond the target step 4 | ramp-down/off 420/128
+S8:B: PASS | ratio 32.55 | clk_dac clocks 114335 | mismatches 0 | largest |v| 3000 | underruns 3, watchdog 0 | output window active 286 | step outside PLAY (target 0) 12 | beyond the target step 12 | ramp-down/off 161/2339
+S8:C: PASS | ratio 10.50 | clk_dac clocks 156748 | mismatches 0 | largest |v| 3000 | underruns 6, watchdog 0 | output window active 322 | step outside PLAY (target 0) 5 | beyond the target step 12 | ramp-down/off 582/753
+S8:D: PASS | ratio 1.25 | clk_dac clocks 617204 | mismatches 0 | largest |v| 3000 | underruns 93, watchdog 0 | output window active 6471 | step outside PLAY (target 0) 12 | beyond the target step 12 | ramp-down/off 789/1444
+S8:E: PASS | ratio 3.16 | clk_dac clocks 301859 | mismatches 0 | largest |v| 3000 | underruns 37, watchdog 0 | output window active 2152 | step outside PLAY (target 0) 12 | beyond the target step 12 | ramp-down/off 789/1197
+S8:B2: PASS | ratio 32.55 | clk_dac clocks 103762 | mismatches 0 | largest |v| 3000 | underruns 2, watchdog 0 | output window active 55 | step outside PLAY (target 0) 5 | beyond the target step 11 | ramp-down/off 548/753
+S8:D2: PASS | ratio 1.25 | clk_dac clocks 654058 | mismatches 0 | largest |v| 3000 | underruns 104, watchdog 0 | output window active 7039 | step outside PLAY (target 0) 12 | beyond the target step 12 | ramp-down/off 789/2339
+
+== mutants (each must fail)
+M1 "input limit removed at the top": caught in S3:B S3:C S3:E S7:B S7:C S7:D S7:E S8:B S8:C S8:D S8:E S8:B2 S8:D2
+    first:   MISMATCH clock 259: DUT code 10529 state 1 rptr 5; reference 10520 1 5
+M2 "output window removed at the top": caught in S3:B S3:C S3:E S6:B S7:D S8:B S8:C S8:D S8:E S8:D2
+    first: ERROR [t=8543509 ns, DAC clock 16403, S3]: DAC code 11894 outside the window 0x2000 ± 3000
+M3 "slew skipped (jump on target change)": caught in S2:B S2:C S3:B S3:C S3:E S4:B S4:C S5:B S5:C S6:B S6:C S7:B S7:C S7:D S7:E S8:B S8:C S8:D S8:E S8:B2 S8:D2
+    first:   MISMATCH clock 23583: DUT code 8192 state 0 rptr 1666; reference 8314 3 1666
+M4 "watchdog does not clear the enable (neither the bit nor the inhibit)": caught in S5:B S5:C
+    first: ERROR [t=13410788 ns, DAC clock 25749, S5]: watchdog reset 0x0900: 0x0900 = 0x01, expected 0x00 (mask 0x01)
+M5 "watchdog does not reset bit 0 of 0x0900": caught in S5:B S5:C
+    first: ERROR [t=13410788 ns, DAC clock 25749, S5]: watchdog reset 0x0900: 0x0900 = 0x01, expected 0x00 (mask 0x01)
+M6 "pointers in binary instead of Gray code": caught in S1:B S2:B S2:C S3:B S3:C S3:E S4:B S4:C S5:B S5:C S6:B S6:C S7:C S7:D S7:E S8:B S8:C S8:D S8:E S8:B2 S8:D2
+    first: ERROR [t=2348378 ns, DAC clock 4507, S1]: DAC domain sees 2598 samples, 2596 written (failure…
+M7 "output enabled after load": caught in S1:B S8:B S8:C S8:D S8:E S8:B2 S8:D2
+    first: ERROR [t=4212 ns, DAC clock 8, S1]: after load: 0x0900 = 0x01, expected 0x00 (mask 0xff)
+M8 "k = 8 also when switching off": caught in S3:B S3:C S3:E S4:B S4:C S5:B S5:C S6:B S6:C S7:B S7:C S8:B S8:C S8:D S8:E S8:B2 S8:D2
+    first:   MISMATCH clock 34341: DUT code 11180 state 3 rptr 3749; reference 11190 3 3749
+M9 "no watchdog": caught in S5:B S5:C
+    first: ERROR [t=19904355 ns, DAC clock 38207, S5]: watchdog did not fire
+M10 "RESUME accepted and changed outside OFF": caught in S4:B S4:C S8:B S8:C S8:D S8:E S8:B2 S8:D2
+    first: ERROR [t=15199492 ns, DAC clock 29179, S4]: RESUME, write in PLAY: 0x090c = 500, expected 240
+
+== yosys synth_gowin (estimate): LUT 494 MUX2 70 ALU 281 FF 361 SDPB 2
+
+RESULT: all PASS, all mutants caught

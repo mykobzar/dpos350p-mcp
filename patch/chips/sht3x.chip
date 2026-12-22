@@ -1,0 +1,8 @@
+# SHT30/31/35 (Sensirion datasheet SHT3x-DIS): command 0x24xx / 0x2Cxx, answer T(2) CRC RH(2) CRC
+chip SHT3x
+bus i2c
+addr 0x44 0x45
+model cmd
+match 0x24
+field T C 2 -45 + 175 * u16(0) / 65535
+field RH % 1 100 * u16(3) / 65535

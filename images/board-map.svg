@@ -1,0 +1,189 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="900" viewBox="0 0 1000 900" font-family="Inter, DejaVu Sans, Arial, sans-serif" font-size="13">
+  <title>FNIRSI DPOS350P main board: schematic map (component side, BNC connectors at the top). Schematic illustration, not to scale.</title>
+  <defs>
+    <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="8" height="8" fill="#fde8e8"/><line x1="0" y1="0" x2="0" y2="8" stroke="#e0a0a0" stroke-width="3"/>
+    </pattern>
+  </defs>
+  <rect width="1000" height="900" fill="#ffffff"/>
+  <text x="500" y="30" text-anchor="middle" font-size="19" font-weight="bold">DPOS350P main board: where things are</text>
+  <text x="500" y="52" text-anchor="middle" font-size="13" fill="#555">Component side, BNC connectors at the top. Schematic illustration, not to scale.</text>
+
+  <!-- ===== board outline ===== -->
+  <rect x="40" y="112" width="920" height="608" rx="10" fill="#f6f7f6" stroke="#222" stroke-width="2"/>
+
+  <!-- ===== BNC connectors (top edge) ===== -->
+  <g stroke="#222" stroke-width="1.5">
+    <rect x="236" y="78" width="68" height="50" rx="4" fill="#d6d6d6"/>
+    <rect x="506" y="78" width="68" height="50" rx="4" fill="#d6d6d6"/>
+    <rect x="701" y="78" width="68" height="50" rx="4" fill="#d6d6d6"/>
+  </g>
+  <g text-anchor="middle" font-weight="bold">
+    <text x="270" y="108">BNC</text><text x="540" y="108">BNC</text><text x="735" y="108">BNC</text>
+  </g>
+
+  <!-- ===== power section (left) ===== -->
+  <rect x="52" y="124" width="180" height="584" rx="6" fill="#eceff1" stroke="#888"/>
+  <text x="142" y="270" text-anchor="middle" font-weight="bold">Power section</text>
+  <text x="142" y="290" text-anchor="middle" font-size="12" fill="#444">4 × linear regulators</text>
+  <text x="142" y="306" text-anchor="middle" font-size="12" fill="#444">(BCP5x-16 transistors)</text>
+  <text x="142" y="322" text-anchor="middle" font-size="12" fill="#444">DC-DC converters,</text>
+  <text x="142" y="338" text-anchor="middle" font-size="12" fill="#444">inductors 1R0 / 2R2 / 100</text>
+
+  <!-- power button pads K1 / K2 on the left edge -->
+  <text x="62" y="170" font-size="12" font-weight="bold">Power-button pads</text>
+  <rect x="32" y="180" width="22" height="20" fill="#e6e6e6" stroke="#222"/>
+  <rect x="32" y="206" width="22" height="20" fill="#dbe9f9" stroke="#222"/>
+  <text x="62" y="195" font-size="12"><tspan font-weight="bold">K1</tspan> = GND</text>
+  <text x="62" y="221" font-size="12"><tspan font-weight="bold">K2</tspan> (high-Z)</text>
+
+  <!-- USB-C on the left edge -->
+  <rect x="28" y="548" width="28" height="46" rx="5" fill="#cfcfcf" stroke="#222" stroke-width="1.5"/>
+  <text x="64" y="568" font-size="12" font-weight="bold">USB-C</text>
+  <text x="64" y="584" font-size="12" fill="#444">shunt R070 next to it</text>
+
+  <!-- ESP module position -->
+  <rect x="58" y="614" width="170" height="86" rx="6" fill="#ffffff" fill-opacity="0.7" stroke="#1565c0" stroke-width="2" stroke-dasharray="7,4"/>
+  <text x="143" y="640" text-anchor="middle" font-size="12" font-weight="bold" fill="#1565c0">ESP32 module (added)</text>
+  <text x="143" y="657" text-anchor="middle" font-size="12" fill="#1565c0">glued on the shield</text>
+  <text x="143" y="673" text-anchor="middle" font-size="12" fill="#1565c0">of the power section,</text>
+  <text x="143" y="689" text-anchor="middle" font-size="12" fill="#1565c0">lower-left corner</text>
+
+
+  <!-- ===== analog front end (shielded compartments) ===== -->
+  <rect x="244" y="160" width="128" height="250" rx="4" fill="#eef2f7" stroke="#8a99ad"/>
+  <rect x="382" y="160" width="258" height="250" rx="4" fill="#eef2f7" stroke="#8a99ad"/>
+  <rect x="650" y="160" width="298" height="250" rx="4" fill="#eef2f7" stroke="#8a99ad"/>
+  <g text-anchor="middle" font-size="12" fill="#333">
+    <text x="308" y="182">no input</text>
+    <text x="308" y="198">relays</text>
+    <text x="540" y="146">channel input</text>
+    <text x="735" y="146">channel input</text>
+  </g>  <text x="596" y="400" text-anchor="middle" font-weight="bold" fill="#3a4a60">Analog front end (shielded compartments)</text>
+
+  <!-- relays HFD4/3-S: 2 per channel, at the input and in the centre -->
+  <g stroke="#222" stroke-width="1.2" fill="#fff6e0">
+    <rect x="420" y="176" width="74" height="34" rx="3"/>
+    <rect x="530" y="290" width="74" height="34" rx="3"/>
+    <rect x="664" y="290" width="74" height="34" rx="3"/>
+    <rect x="782" y="176" width="74" height="34" rx="3"/>
+  </g>
+  <g text-anchor="middle" font-size="12">
+    <text x="457" y="198">relay</text><text x="567" y="312">relay</text><text x="701" y="312">relay</text><text x="819" y="198">relay</text>
+  </g>
+  <text x="596" y="350" text-anchor="middle" font-size="12" fill="#444">4 × HFD4/3-S signal relays, 2 per channel (input, centre)</text>
+
+  <!-- analog multiplexers, top right -->
+  <g stroke="#222" stroke-width="1.2" fill="#ffffff">
+    <rect x="872" y="226" width="64" height="26" rx="2"/>
+    <rect x="872" y="262" width="64" height="26" rx="2"/>
+  </g>
+  <text x="904" y="244" text-anchor="middle" font-size="12">HC4052</text>
+  <text x="904" y="280" text-anchor="middle" font-size="12">HC4052</text>
+  <text x="904" y="306" text-anchor="middle" font-size="12" fill="#444">analog mux</text>
+
+  <!-- ===== SPI/FEL header (above-left of the CPU) ===== -->
+  <text x="300" y="440" text-anchor="middle" font-size="12" font-weight="bold">SPI/FEL 4×2</text>
+  <g stroke="#222">
+    <rect x="250" y="448" width="50" height="22" fill="#e6e6e6"/><rect x="300" y="448" width="50" height="22" fill="#e6e6e6"/>
+    <rect x="250" y="470" width="50" height="22" fill="url(#hatch)" stroke="#b00000" stroke-width="1.5"/><rect x="300" y="470" width="50" height="22" fill="#dbe9f9"/>
+    <rect x="250" y="492" width="50" height="22" fill="#dbe9f9"/><rect x="300" y="492" width="50" height="22" fill="#dbe9f9"/>
+    <rect x="250" y="514" width="50" height="22" fill="#dbe9f9"/><rect x="300" y="514" width="50" height="22" fill="#dbe9f9"/>
+  </g>
+  <g text-anchor="middle" font-size="12">
+    <text x="275" y="464">GND</text><text x="325" y="464">GND</text>
+    <text x="275" y="486" fill="#b00000" font-weight="bold">3.3 V</text><text x="325" y="486">RESET</text>
+    <text x="275" y="508">CS</text><text x="325" y="508">CLK</text>
+    <text x="275" y="530">MISO</text><text x="325" y="530">MOSI</text>
+  </g>
+
+  <!-- SPI NOR -->
+  <rect x="362" y="432" width="96" height="28" rx="2" fill="#ffffff" stroke="#222" stroke-width="1.2"/>
+  <text x="410" y="451" text-anchor="middle" font-size="12" font-weight="bold">W25Q16JV</text>
+
+  <!-- CPU -->
+  <rect x="362" y="472" width="100" height="100" rx="3" fill="#ffffff" stroke="#222" stroke-width="2"/>
+  <text x="412" y="508" text-anchor="middle" font-size="12">Allwinner</text>
+  <text x="412" y="530" text-anchor="middle" font-size="17" font-weight="bold">R11</text>
+  <text x="412" y="550" text-anchor="middle" font-size="12">CPU</text>
+
+  <!-- SD-NAND -->
+  <rect x="362" y="586" width="100" height="40" rx="2" fill="#ffffff" stroke="#222" stroke-width="1.2"/>
+  <text x="412" y="603" text-anchor="middle" font-size="12" font-weight="bold">SD-NAND</text>
+  <text x="412" y="619" text-anchor="middle" font-size="12">128 MB</text>
+
+  <!-- DAC -->
+  <rect x="476" y="476" width="80" height="40" rx="2" fill="#ffffff" stroke="#222" stroke-width="1.2"/>
+  <text x="516" y="493" text-anchor="middle" font-size="12" font-weight="bold">MS9714</text>
+  <text x="516" y="509" text-anchor="middle" font-size="12">gen. DAC</text>
+
+  <!-- ADCs -->
+  <g stroke="#222" stroke-width="1.5" fill="#ffffff">
+    <rect x="570" y="430" width="72" height="54" rx="2"/>
+    <rect x="664" y="430" width="72" height="54" rx="2"/>
+    <rect x="758" y="430" width="72" height="54" rx="2"/>
+    <rect x="852" y="430" width="72" height="54" rx="2"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="606" y="455" font-weight="bold">ADC1</text><text x="700" y="455" font-weight="bold">ADC2</text>
+    <text x="794" y="455" font-weight="bold">ADC3</text><text x="888" y="455" font-weight="bold">ADC4</text>
+    <g font-size="12" fill="#444"><text x="606" y="473">"2445"</text><text x="700" y="473">"2445"</text><text x="794" y="473">"2445"</text><text x="888" y="473">"2445"</text></g>
+  </g>
+
+  <!-- FPGA -->
+  <rect x="652" y="514" width="150" height="150" rx="3" fill="#ffffff" stroke="#222" stroke-width="2"/>
+  <text x="727" y="570" text-anchor="middle" font-size="12">Gowin</text>
+  <text x="727" y="592" text-anchor="middle" font-size="17" font-weight="bold">GW1N-9</text>
+  <text x="727" y="612" text-anchor="middle" font-size="12">FPGA (EQ176)</text>
+  <circle cx="792" cy="654" r="4" fill="#222"/>
+  <text x="782" y="658" text-anchor="end" font-size="12">pin 1</text>
+
+  <!-- FPGA JTAG header (lower right of the FPGA, at the board edge) -->
+  <text x="882" y="562" text-anchor="middle" font-size="12" font-weight="bold">FPGA JTAG 4×2</text>
+  <g stroke="#222">
+    <rect x="832" y="570" width="50" height="22" fill="#e6e6e6"/><rect x="882" y="570" width="50" height="22" fill="#e6e6e6"/>
+    <rect x="832" y="592" width="50" height="22" fill="url(#hatch)" stroke="#b00000" stroke-width="1.5"/><rect x="882" y="592" width="50" height="22" fill="url(#hatch)" stroke="#b00000" stroke-width="1.5"/>
+    <rect x="832" y="614" width="50" height="22" fill="#dbe9f9"/><rect x="882" y="614" width="50" height="22" fill="#dbe9f9"/>
+    <rect x="832" y="636" width="50" height="22" fill="#dbe9f9"/><rect x="882" y="636" width="50" height="22" fill="#dbe9f9"/>
+  </g>
+  <g text-anchor="middle" font-size="12">
+    <text x="857" y="586">GND</text><text x="907" y="586">GND</text>
+    <text x="857" y="608" fill="#b00000" font-weight="bold">VCCO3</text><text x="907" y="608" fill="#b00000" font-weight="bold">VCC</text>
+    <text x="857" y="630">TCK</text><text x="907" y="630">TDI</text>
+    <text x="857" y="652">TDO</text><text x="907" y="652">TMS</text>
+  </g>
+
+  <!-- ===== approximate items (dashed, lighter) ===== -->
+  <g fill="#ffffff" stroke="#8c8c8c" stroke-width="1.3" stroke-dasharray="5,4">
+    <rect x="252" y="650" width="40" height="50" rx="3"/>
+    <rect x="304" y="634" width="44" height="66" rx="3"/>
+    <rect x="500" y="634" width="134" height="20" rx="2"/>
+  </g>
+  <g font-size="12" fill="#6a6a6a">
+    <text x="362" y="650">2 connectors:</text>
+    <text x="362" y="666">battery, fan</text>
+    <text x="362" y="682">(approx.; which is</text>
+    <text x="362" y="698">which: not recorded)</text>
+    <text x="567" y="672" text-anchor="middle">display / touch flex</text>
+    <text x="567" y="688" text-anchor="middle">connectors (approx.)</text>
+  </g>
+
+  <!-- ===== legend ===== -->
+  <line x1="40" y1="742" x2="960" y2="742" stroke="#cccccc"/>
+  <text x="40" y="766" font-weight="bold">Legend</text>
+  <rect x="40" y="778" width="30" height="18" fill="#ffffff" stroke="#222" stroke-width="1.5"/>
+  <text x="78" y="792" font-size="12">position from the project notes</text>
+  <rect x="40" y="804" width="30" height="18" fill="#ffffff" stroke="#8c8c8c" stroke-width="1.3" stroke-dasharray="5,4"/>
+  <text x="78" y="818" font-size="12" fill="#555">position approximate (not stated in the sources)</text>
+  <rect x="560" y="778" width="30" height="18" fill="#dbe9f9" stroke="#222"/>
+  <text x="598" y="792" font-size="12">header pin used by the ESP module</text>
+  <rect x="560" y="804" width="30" height="18" fill="url(#hatch)" stroke="#b00000" stroke-width="1.5"/>
+  <text x="598" y="818" font-size="12">never connect (supply pin)</text>
+  <rect x="560" y="830" width="30" height="18" fill="#e6e6e6" stroke="#222"/>
+  <text x="598" y="844" font-size="12">ground</text>
+  <g font-size="12" fill="#444">
+    <text x="40" y="846">Header rows are counted top to bottom, columns L / R; full pin-outs: c-headers.svg.</text>
+    <text x="40" y="864">JTAG row 2: VCCO3 = 3.0 V, VCC = FPGA core 1.2 V. SPI/FEL row 2 L: 3.3 V (3.09 V measured).</text>
+    <text x="40" y="882">Which BNC is CH1, CH2 or the generator output is not recorded in the project sources. Tested on one device.</text>
+  </g>
+</svg>

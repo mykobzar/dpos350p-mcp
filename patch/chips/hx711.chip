@@ -1,0 +1,6 @@
+# HX711 (Avia) 24-bit ADC for load cells: SCK + DOUT, data on the falling edge (SPI mode 1), 24 bits two's complement MSB first,
+# then 1 / 2 / 3 pulses: next conversion channel A gain 128 / B 32 / A 64. Weight needs the scale's calibration (raw only)
+chip HX711
+bus spi
+mode 1
+hook hx711

@@ -1,0 +1,38 @@
+dabL: first 512 outputs = dab_out.txt bit for bit
+dabL: words 98112, samples 12264 (8.01 blocks), saturated 0, R2 8 S 9 ftw 1931114541
+fmL: first 128 outputs = fm_out.txt bit for bit
+fmL: words 73600, samples 1533 (1.00 blocks), saturated 0, R2 48 S 20 ftw 928216375
+e4: words 36832, samples 9208 (6.01 blocks), saturated 6478, R2 4 S 0 ftw 2147483648
+dabG: words 36832, samples 4604 (3.01 blocks), saturated 0, R2 8 S 9 ftw 1931114541
+audio: radio/common/fpga/rad/rad_audio.v
+== previous layout CH2ODD = 0 (DAB stream, registers and snapshot): PASS
+== scenario 1 (DAB_stream_lane_corrections, dabG): PASS | frames 3 (checked against the reference 3, full repeats 0), numbers skipped 0, samples into the ring 6629, core starts 1
+     aborts: 0x060A = 0, aborted frames with bytes 0
+     peak fill 0x0606 = 508 words
+== scenario 1 (DAB_stream, dabL): PASS | frames 8 (checked against the reference 8, full repeats 0), numbers skipped 0, samples into the ring 14289, core starts 1
+     aborts: 0x060A = 0, aborted frames with bytes 0
+     peak fill 0x0606 = 508 words
+== scenario 1 (FM_stream, fmL): PASS | frames 1 (checked against the reference 1, full repeats 0), numbers skipped 0, samples into the ring 1870, core starts 1
+     aborts: 0x060A = 0, aborted frames with bytes 0
+     peak fill 0x0606 = 400 words
+== scenario 2 (PE1_falling_edges, dabL): PASS | frames 9 (checked against the reference 8, full repeats 0), numbers skipped 0, samples into the ring 15304, core starts 1
+     aborts: 0x060A = 9, aborted frames with bytes 9
+     peak fill 0x0606 = 585 words
+== scenario 3 (overflow, dabL): PASS | frames 7 (checked against the reference 6, full repeats 1), numbers skipped 3, samples into the ring 15145, core starts 1
+     aborts: 0x060A = 1, aborted frames with bytes 0
+     peak fill 0x0606 = 1920 words
+== scenario 4 (registers_edges_snapshot, e4): PASS | frames 12 (checked against the reference 3, full repeats 0), numbers skipped 0, samples into the ring 6515, core starts 3
+     saturated samples: design 10563 (0x0544), of them within the set per the reference 6478
+     raw CH2 snapshots received and checked: 2
+== mutant 1 (R2: upper bound 65): caught on: s4 ✅ | ERROR: read 0x0502 = 0x41, expected 0x40
+== mutant 2 (I and Q swapped in a sample): caught on: s1 ✅ | ERROR: sample 0: design 39 55 sat 0, reference 55 39 sat 0
+== mutant 3 (header XOR without byte 0): caught on: s1 ✅ | ERROR: header: XOR (t=248988000)
+== mutant 4 (a dropped block gets no number): caught on: s3 ✅ | ERROR: bit 6 (gap) = 1 at 5 after 4
+== mutant 5 (an abort frees the slot (the frame is not repeated)): caught on: s2 ✅ | ERROR: after the abort of frame 2, frame 3 arrived
+== mutant 6 (START does not change the epoch): caught on: s1 s4 ✅ | ERROR: read 0x0546 = 0x00, expected 0x01
+== mutant 7 (no tail: the slot is free right after the last pair): caught on: s2 ✅ | ERROR: bit 6 (gap) = 0 at 4 after 2
+== mutant 8 (CH2 snapshot: halves of the ring word swapped): caught on: s4 ✅ | ERROR: snapshot byte 16 = 24, input b5
+== mutant 9 (inhibit window after START 4 clocks longer (the first sample at R2 4 is lost)): caught on: s4 ✅ | ERROR: sample 2304: design -28433 0 sat 0, reference -32768 0 sat 1
+== mutant 10 (CH2 input as in 0xF602: bytes 8…15 of the word (slots 4…7 = CH1, CH2, CH1, CH2)): caught on: s1 s1 s4 ✅ | 
+
+RESULT run_rad: PASS (all scenarios bit for bit, mutants caught)

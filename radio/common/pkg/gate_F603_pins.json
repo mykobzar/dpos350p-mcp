@@ -1,0 +1,23 @@
+{
+ "gate": "pins",
+ "_note": "RADIO 0xF603: pin-gate record of the FPGA design in the base format (mcpscope/tools/c1/firstload/gate.py). Numbers are from the author's record common/fpga/gates/F603_best_pins.json (0 discrepancies, tool 95c1d5d5…) and from the independent re-check run (0 discrepancies, same tool, design checksum edd6b91d…). Compiled after the re-check PASS.",
+ "entries": [
+  {
+   "kind": "fpga",
+   "file": "s.bin",
+   "sha256": "edd6b91dca8ffd068601401bca7a5686540b6abf1c569f3d659ec124944aaf47",
+   "usercode": "0x0000F603",
+   "pins_gate": "pass",
+   "discrepancies": 0,
+   "author": {
+    "discrepancies": 0,
+    "tool_sha256": "95c1d5d5f5b06ff020b165578ebb324cab538d8f5e242e4425daa1046a0d92cd"
+   },
+   "review": {
+    "discrepancies": 0,
+    "tool_sha256": "95c1d5d5f5b06ff020b165578ebb324cab538d8f5e242e4425daa1046a0d92cd"
+   },
+   "report": "independent re-check PASS (PE0 window gate, SSRAM); common/fpga/gates/F603_*; author: F603_best_pins.json (0 discrepancies)"
+  }
+ ]
+}

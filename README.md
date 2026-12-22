@@ -1,0 +1,158 @@
+# Open firmware stack for the FNIRSI DPOS350P
+
+This project turns the **FNIRSI DPOS350P** handheld oscilloscope into a universal instrument. Each function is a
+separate app that you start from a menu on the device, and an app may bring its own FPGA design. The stock oscilloscope
+stays untouched and is always available from the menu ("Standard"). A small Wi-Fi module is added, and the device can be
+controlled from a PC and, through the Model Context Protocol (MCP), by AI agents.
+
+The device: Allwinner R11 CPU, Gowin GW1N-9 FPGA, 2 × 350 MHz inputs, built-in generator. Not affiliated with FNIRSI.
+Use at your own risk: read [Safety](#safety) first.
+
+## How the parts serve the goal
+
+- **Separate apps, stock mode kept.** Stage 0, a small addition to the official firmware (484 bytes of code), starts
+  the **loader** at power-on. The loader's menu offers "Standard" (the unchanged stock oscilloscope) and one item per
+  app folder. An app owns the device until you reboot; the stock oscilloscope keeps working as before, and its
+  calibration is never written.
+- **Own FPGA designs per app.** An app folder can carry FPGA designs. They are loaded into the FPGA's SRAM only, so
+  every power-off brings the stock design back.
+- **Wi-Fi.** The ESP module (a XIAO ESP32-C5 board inside the case) gives the Wi-Fi link and loads the FPGA designs
+  over JTAG.
+- **PC and AI agents.** A Python library talks to the apps over USB or Wi-Fi; an MCP server on top of it lets an AI
+  agent run the scope and read its data at full speed.
+
+![Block diagram of the stack: stage 0 in the stock firmware, the loader, app folders, FPGA designs, the ESP module and the PC side](images/architecture.svg)
+
+*The parts of the stack and how they connect (drawing, not to scale).*
+
+## What you get
+
+Two apps exist today: the scope app (driven from a PC or an AI agent) and RADIO (an FM/DAB+ receiver), each with its
+own FPGA design.
+
+| Part | What it does | Docs |
+|---|---|---|
+| **Stage 0** | a small addition to the official firmware, installed once with the device's own updater. At power-on: touch the screen → stock firmware; otherwise → the loader | [docs/02-install](docs/02-install/README.md) |
+| **Loader** (`/DPOSMCP.BIN`) | a menu on the device: **"Standard"** (the unchanged stock oscilloscope) and one item per app folder. Installs apps and updates itself over USB or Wi-Fi, with an on-screen confirmation for risky steps | [docs/03-loader](docs/03-loader/README.md) |
+| **Apps** (`/apps/<NAME>/`) | bare-metal programs for the CPU, each in its own folder with its FPGA designs and this device's calibration. A core library and an example app for your own | [docs/08-develop](docs/08-develop/README.md) |
+| **FPGA designs** | Verilog designs loaded into the FPGA's SRAM (never into its flash): **FAST** (full-rate frames, trigger, generator) and **RADIO** | [docs/08-develop/fpga-fast.md](docs/08-develop/fpga-fast.md) |
+| **ESP module** (hardware add-on) | a XIAO ESP32-C5 board fitted inside the case: Wi-Fi control and the JTAG loader for FPGA designs. **Needed for every app with its own FPGA design** | [docs/04-esp32](docs/04-esp32/README.md) |
+| **Scope app, PC library, MCP server** | an oscilloscope driven from a PC or an AI agent: series of up to 1 024 frames at 800–1000 MS/s, 2 151 frames/s, upload at about 45 MB/s | [docs/05-scope](docs/05-scope/README.md), [docs/06-mcp](docs/06-mcp/README.md) |
+| **RADIO app** | FM receiver with RDS and DAB+ receiver on the oscilloscope: antenna into CH2, sound from the generator output, touch control, no PC needed | [docs/07-radio](docs/07-radio/README.md) |
+
+![Loader menu on the device screen: "Standard", the scope app 0.2.0 and RADIO 0.1.0](images/loader-menu.png)
+
+*The loader 2.4.0 menu on the test unit (device screen capture, read from the frame buffer over USB).*
+
+## Status
+
+State as of 2026-12-22. Everything was verified on **one unit** (the test unit, stock firmware 2025-06-19).
+Full table with conditions: [docs/01-overview/status.md](docs/01-overview/status.md).
+
+| Part | State | Key numbers |
+|---|---|---|
+| Stage 0 + loader 2.4.0 | works | loader replaced over Wi-Fi and USB with on-screen confirmation; "Standard" starts the stock firmware |
+| ESP module firmware 0.15.0 | works | FPGA design load 2.8–3.8 s; Wi-Fi data 8.36–8.47 MB/s |
+| Scope app `C1TEST` 0.2.0 + FAST `0xF2FA` | works, CH1 only | 800–1000 MS/s, 8 bit; 2 151 full frames/s; up to 1 024 frames per series; USB upload 45.20 MB/s; trigger position right on 1 000 of 1 000 frames |
+| ADC quality vs stock firmware | works | at 950 MS/s not worse on 8 of 8 lanes, 0 missing codes; full-scale sine within limits on 8/8 lanes at 800 and 850 MS/s, 7/8 at 950, 4/8 at 1000 |
+| PC library + MCP server | works | settings and series of 500 frames over Wi-Fi and over USB, 0 doubtful frames; USB series upload through MCP 44.72–44.74 MB/s |
+| RADIO app 0.1.0 | works | FM: 20–23 stations, RDS, C/N up to 29.8 dB; DAB+: ensemble 7B with 12 services, AAC OK 100 % |
+| Not there | — | second channel, other trigger kinds, 6/4-bit modes, waveform screen on the device, design switch without a power cycle, continuous-stream design (STREAM) |
+
+## Safety
+
+- **Verified on one unit only.** Your unit may differ in board revision, ADC batch or firmware version.
+- **This can make your device unusable.** Most failures are undone by a power cycle, by touching the screen at
+  power-on (stock firmware), or by the stock firmware's "USB connect" mode. A hang in the code that runs right after
+  the boot ROM can only be fixed through the CPU's FEL mode, which needs the case opened.
+- **Never erase SPI NOR `0x1EB000`–`0x1FFFFF`.** It holds this unit's factory calibration and settings. Nothing in
+  this stack writes it, and nothing can restore it except your own backup.
+- The SPI NOR is written only by the **stock updater**, once, to install stage 0, and only after the stage-0
+  emulation passed on that exact `.iso`. The FPGA's configuration flash is never written. No FNIRSI file is shipped:
+  you supply your own official update file (`DPOS350P-FNIRSI-2025619.iso`).
+- Every FPGA design, CPU program and ESP firmware passes a **pin-and-direction check** (the pin check) before it goes
+  to the device. If you change them, keep doing it.
+- Fitting the ESP module means opening the case and soldering.
+
+What never to do, battery rules and remaining risks: [docs/01-overview/safety.md](docs/01-overview/safety.md).
+Every way back: [docs/01-overview/recovery.md](docs/01-overview/recovery.md).
+
+## Confidence marks
+
+The documentation marks how a statement is known:
+
+- ✅ verified on the test unit, or by a byte-exact check;
+- 🟡 from analysis, a model, simulation or a community source, not re-checked on hardware;
+- ❓ unknown or open.
+
+## Where to start
+
+| You want to … | Start at |
+|---|---|
+| install stage 0 and the loader, use "Standard" and apps, go back to stock | [docs/02-install](docs/02-install/README.md) |
+| fit the ESP module (parts, wiring, firmware, checks) | [docs/04-esp32](docs/04-esp32/README.md) |
+| capture data from a PC or an AI agent | [docs/05-scope](docs/05-scope/README.md), then [docs/06-mcp](docs/06-mcp/README.md) |
+| listen to FM or DAB+ on the scope | [docs/07-radio](docs/07-radio/README.md) |
+| write an app or an FPGA design | [docs/08-develop](docs/08-develop/README.md) |
+| install the prebuilt files without building them | [release/README.md](release/README.md) |
+| understand the parts first | [docs/01-overview](docs/01-overview/README.md) |
+| look up hardware, flash, disk and memory facts | [docs/09-reference](docs/09-reference/README.md) |
+
+The full map of the documentation, with a reading order for each reader: [docs/README.md](docs/README.md).
+
+## Repository layout
+
+Run every command from the repository root. The tools find each other by these paths (`python3 -m mcpscope.tools…`,
+the pin checks import `tools/armtc.py`, `tools/nor_backup.py` imports `host/dposlib`, and so on).
+
+| Folder | Content |
+|---|---|
+| `release/` | **prebuilt files**: stage-0 code, loader `DPOSMCP.BIN` 2.4.0, the `C1TEST` and `RADIO` app folders, `SHA256SUMS`; see [release/README.md](release/README.md) |
+| `patch/loader/` | stage 0 sources (the small addition to the stock firmware) |
+| `tools/` | `.iso` checker and patcher (`fnirsi_iso.py`, `mkpatch.py`), stage-0 emulation (`plugin_emu.py`), SPI NOR backup (`nor_backup.py`), app packer (`mkplugin.py`), toolchain helper (`armtc.py`), JTAG pin reader, MCP acceptance runner |
+| `mcpscope/loader/` | the loader: sources (`src/`), PC-side models (`host/`), tests, pin check (`check/`) |
+| `mcpscope/tools/c1/app/` | the app core library and the scope app `C1TEST`: core (`core/`), FatFs (`ff/`), the app (`apps/c1test/`), build, checks, tests |
+| `mcpscope/tools/` | PC tools: loader link and installers (`l0`–`l4`), Wi-Fi tool (`wifi`), ESP module tools (`l2`, `m0`), device scenarios and calibration (`c1/scen`), FPGA pin check and simulation (`c1/pins`, `c1/firstload`, `c1/sim`, `f1`, `f2`) |
+| `mcpscope/fpga/` | FPGA designs: shared base and FAST (`fast/`) |
+| `mcpscope/esp/` | ESP module firmware 0.15.0 |
+| `mcpscope/ref/` | reference records of the released builds (hashes, pin-check records) |
+| `patch/fpga/scope/` | FPGA pin constraint files |
+| `host/` | Python library (`dposlib`), protocol v2, native receiver and MCP server (`dpos2`), tests, `requirements.txt`, udev rule |
+| `dpos350p/` | the ESP wiring-sheet script and the FPGA package and boundary-scan fact tables used by the pin check |
+| `patch/plugin/`, `patch/doom/`, `patch/chips/`, `fw/`, `fpga/scope9/` | the archived **legacy line** (plugin inside the stock firmware, old launcher, DOOM port, decoder chip files) and small pieces the current code still imports; see [docs/10-legacy](docs/10-legacy/README.md) |
+| `radio/` | the RADIO app (separate licence, GPL-2.0) |
+| `third_party/` | licence texts of included third-party parts |
+| `docs/`, `images/` | documentation and its drawings and screen captures |
+
+## Licences
+
+- The project's own code and documentation: **MIT** (see [LICENSE](LICENSE)).
+- `radio/`: **GPL-2.0** (see [radio/LICENSE](radio/LICENSE)).
+- Third-party code included, each under its own licence: FatFs (ChaN), TJpgDec (ChaN), faad2 (GPL-2.0-or-later, in
+  `radio/`), the Terminus font (SIL OFL 1.1) as generated bitmaps. Full list with versions and sources:
+  [THIRD_PARTY.md](THIRD_PARTY.md).
+- Not included and never redistributed: FNIRSI firmware or update files, NOR dumps, the Gowin primitive simulation
+  models, datasheets.
+
+## Credits
+
+The project stands on public work by others. Used as sources of facts, algorithms or reference — no code copied
+unless stated:
+
+- **mkubi — [FNIRSI-DPOS350P-Hack](https://github.com/mkubi/FNIRSI-DPOS350P-Hack)** and its fork by **fk0815**:
+  hardware notes, the CPU↔FPGA bus on port E, the update-file checksum algorithm (used in the `.iso` checker), FEL
+  notes. mkubi's [FNIRSI-DPOS350P-Boot](https://github.com/mkubi/FNIRSI-DPOS350P-Boot) was studied as an
+  alternative boot approach.
+- **pecostm32 — [FNIRSI-1013D-1014D-Hack](https://github.com/pecostm32/FNIRSI-1013D-1014D-Hack)**: the FNIRSI
+  firmware architecture and the same checksum family.
+- **The EEVblog DPOS350P thread**, in particular **onefabis**, whose public NOR dump made the boot-chain analysis
+  possible (the dump is not redistributed), and the members who posted board photos and chip markings.
+- **mikljohansson — [fnirsi-1013d-mcp](https://github.com/mikljohansson/fnirsi-1013d-mcp)** (GPL-3): the idea and
+  architecture of an MCP server for a FNIRSI scope; no code taken.
+- **YosysHQ OSS CAD Suite, nextpnr and [Apicula](https://github.com/YosysHQ/apicula)**: early open-toolchain builds
+  for the GW1N-9C and reading of Gowin bitstreams in the project's checks.
+- **[openFPGALoader](https://github.com/trabucayre/openFPGALoader)**: reference for the Gowin JTAG SRAM
+  configuration sequence implemented in the ESP firmware.
+- **ChaN — [FatFs](https://elm-chan.org/fsw/ff/)**; **Terminus font**.
+- Linux, U-Boot and TinyUSB Allwinner drivers, as register references for the USB and camera interfaces.
+- `xfel` (FEL tool) is the community's recovery path; the project has not needed it.

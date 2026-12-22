@@ -1,0 +1,15 @@
+# Builds and temporary files (reproducible from sources)
+build/
+**/build/
+common/app/out/build/
+common/fpga/sim/**/out/
+common/fpga/sim/out/
+common/app/cal/test/out/
+# Downloaded third-party files (source, version, sha256 — in SOURCES/THIRD_PARTY)
+**/dl/
+# Python and tests
+__pycache__/
+*.pyc
+.pytest_cache/
+# Local environment
+.claude/settings.local.json

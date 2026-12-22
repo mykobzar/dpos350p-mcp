@@ -1,0 +1,15 @@
+# PZEM-004T v3 (Peacefair) energy meter: Modbus RTU 9600 8N1; answer to "addr 04 0000 000A": addr 04 14 + 10 registers, CRC-16
+# V (0.1 V), I (32 bit, 0.001 A, low word first), P (32 bit, 0.1 W), E (32 bit, Wh), F (0.1 Hz), PF (0.01), alarm
+chip PZEM-004T
+bus uart
+frame any 0x04 0x14
+length 25
+check crc16mb 0 23 23
+field U V 1 u16(3) / 10
+field I A 3 (u16(7) << 16 | u16(5)) / 1000
+field P W 1 (u16(11) << 16 | u16(9)) / 10
+field E Wh 0 u16(15) << 16 | u16(13)
+field f Hz 1 u16(17) / 10
+field PF - 2 u16(19) / 100
+enum alarm u16(21) : 0 off 65535 on
+field address - hex u8(0)

@@ -1,0 +1,20 @@
+{
+  "gate": "pins",
+  "entries": [
+    {
+      "file": "DPOSMCP.BIN",
+      "sha256": "89f94160ae6226d539bce75698ad43bf4d33fc6c18a45271bcfba2501dd9dd4a",
+      "size": 70852,
+      "version": "2.4.0",
+      "build": "mcpscope-ldr41",
+      "pins_gate": "pass-author",
+      "discrepancies": 0,
+      "checked_by": [
+        "author (L4.1-A, return 1 after the L4.1 re-check S-1, S-2, M-1…M-3): loader/check/gate.py check (wrapper ref/l41/gate41.py) — rebuild from 33 sources byte for byte (third build; two build.sh runs from scratch gave the same loader.bin, loader.syms, loader.nmS, ELF); port E test (pe_bus.c 5efe1879…e389 — pe_session_regw_stock added) 0 violations, 7 FALSEWR_PE1FALL warnings (as in L2–L4); port E test over paths (check/porte/ldrpaths.c): 892 scenarios, 0 violations, 0 warnings, 0 collisions on D, 0 calls to stock firmware FPGA exchange functions, 0 port writes in stock mode, power-off bytes with the stock FPGA design — A03 01 (= fpga_power_off); pincheck: listing = image, coverage 13528/13528, 0 discrepancies, 0 unparsed, 167 calls outside the listing; 18 PIO write sites — all port E in pe_bus.c (pe_acquire 9, pe_put 4, pe_idle 3, pe_strobe 2) — match the final L2 build by function+offset, register, kind, value, pins; peripheral bases — the same set",
+        "independent pin re-check of image 7210fdf5…c093 (before return 1): pass"
+      ],
+      "report": "L4.1 author pin check (gate_check.txt)",
+      "note": "Final L4.1 build, return 1. The author check of return 1 passed; the record stays pass-author until an independent re-check. Previous build: 7210fdf5…c093 — re-check pass, replaced."
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+# DS3231 (Maxim): time / date in BCD (registers 0..6, 24-hour), temperature 0x11 (signed) + 0x12 bits 7..6 (0.25 C)
+chip DS3231
+bus i2c
+addr 0x68
+model reg8
+uses 0x00 0x0E 0x0F 0x11
+field time - hms bcd(u8(2) & 0x3F), bcd(u8(1)), bcd(u8(0) & 0x7F)
+field date - dmy bcd(u8(4)), bcd(u8(5) & 0x1F), bcd(u8(6))
+field T C 2 s8(0x11) + (u8(0x12) >> 6) / 4

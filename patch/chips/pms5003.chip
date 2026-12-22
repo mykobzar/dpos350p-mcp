@@ -1,0 +1,12 @@
+# PMS5003 / PMS7003 (Plantower): 9600 8N1, frame 42 4D, length (be16) = 28, 13 data words, sum16 of bytes 0..29 in 30..31
+chip PMS5003
+bus uart
+frame 0x42 0x4D
+length be16 2 4
+check sum16be 0 30 30
+field PM1 ug/m3 0 u16(10)
+field PM2.5 ug/m3 0 u16(12)
+field PM10 ug/m3 0 u16(14)
+field n0.3 /0.1L 0 u16(16)
+field n2.5 /0.1L 0 u16(22)
+field PM2.5_cf1 ug/m3 0 u16(6)

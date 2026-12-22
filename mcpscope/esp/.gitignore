@@ -1,0 +1,8 @@
+build*/
+sdkconfig
+sdkconfig.old
+sdkconfig.c5*
+sdkconfig.s3*
+managed_components/
+dependencies.lock
+main/secrets.h

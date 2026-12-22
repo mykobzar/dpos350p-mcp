@@ -1,0 +1,4 @@
+INS_LOC "u/out/ff/pa_s0" R2C8[2][A];
+INS_LOC "u/out/ff/pb_s0" R2C8[0][A];
+INS_LOC "u/out/ff/ck_Z_s" R2C8[0][B];
+INS_LOC "u/out/ff/v1_s0" R2C8[2][B];

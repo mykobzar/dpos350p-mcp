@@ -1,0 +1,6 @@
+== OSC half-period 8000 ps: RESULT: PASS
+== OSC half-period 7619 ps: RESULT: PASS
+== OSC half-period 8421 ps: RESULT: PASS
+== mutant "PWM from SCLK": caught ✅ | ERROR after load: PWM2 2764 (expected 2626), PWM3 3984 (expected 3990)
+== mutant "no transition (OSC does not take the duty cycle)": caught ✅ | ERROR write 2780/3700: PWM2 2626 (expected 2780), PWM3 3990 (expected 3700)
+RESULT run_ana: PASS

@@ -1,0 +1,8 @@
+# MH-Z19B / MH-Z19C (Winsen): 9600 8N1, answer to 0x86: FF 86 CO2(2) T+40 …, checksum 0x100 - sum(1..7) in byte 8
+chip MH-Z19
+bus uart
+frame 0xFF 0x86
+length 9
+check neg8 1 8 8
+field CO2 ppm 0 u16(2)
+field T C 0 u8(4) - 40

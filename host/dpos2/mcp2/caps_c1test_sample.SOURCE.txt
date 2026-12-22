@@ -1,0 +1,2 @@
+Source: branch p10-z1 19105c03, mcpscope/tools/c1/app/tests/data/getcaps_p10.json (GET_CAPS C1TEST, protocol 2.4).
+sha256 8b1c2768a4f490e1b6b759fcf2bb40c2525a4c957e9a1b83d86c7c01629bd2d9

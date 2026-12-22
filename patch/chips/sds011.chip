@@ -1,0 +1,9 @@
+# SDS011 (Nova Fitness): 9600 8N1, frame AA C0 PM2.5(le16, x10) PM10(le16, x10) ID(2) sum8(2..7) AB
+chip SDS011
+bus uart
+frame 0xAA 0xC0
+length 10
+check sum8 2 8 8
+field PM2.5 ug/m3 1 u16le(2) / 10
+field PM10 ug/m3 1 u16le(4) / 10
+field id - hex u16le(6)

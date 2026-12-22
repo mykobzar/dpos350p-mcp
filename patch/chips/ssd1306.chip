@@ -1,0 +1,6 @@
+# SSD1306 OLED 128x64 / 128x32 (Solomon Systech): control byte 0x00 commands / 0x40 data; the picture in its memory
+chip SSD1306
+bus i2c
+addr 0x3C 0x3D
+model raw
+hook ssd1306

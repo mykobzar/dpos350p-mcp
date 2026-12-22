@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1090" height="700" viewBox="0 0 1090 700" font-family="DejaVu Sans, Arial, sans-serif" font-size="13">
+  <title>DPOS350P open firmware stack: architecture</title>
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#333"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1090" height="700" fill="#ffffff"/>
+
+  <!-- PC -->
+  <rect x="20" y="20" width="300" height="250" rx="8" fill="#eef4fb" stroke="#3a6ea5" stroke-width="1.5"/>
+  <text x="34" y="44" font-weight="bold" font-size="15">PC (Linux)</text>
+  <rect x="36" y="58" width="268" height="44" rx="5" fill="#fff" stroke="#3a6ea5"/>
+  <text x="48" y="78">MCP client (Claude Code or other)</text>
+  <text x="48" y="94" fill="#555" font-size="11">AI agent: tools, records, analysis</text>
+  <rect x="36" y="116" width="268" height="44" rx="5" fill="#fff" stroke="#3a6ea5"/>
+  <text x="48" y="136">MCP server  host/dpos2/mcp2</text>
+  <text x="48" y="152" fill="#555" font-size="11">tools built from the app's GET_CAPS</text>
+  <rect x="36" y="174" width="268" height="80" rx="5" fill="#fff" stroke="#3a6ea5"/>
+  <text x="48" y="194">Python library  host/dposlib, host/dpos2</text>
+  <text x="48" y="211" fill="#555" font-size="11">control frames (A5 35 ..., CRC)</text>
+  <text x="48" y="226" fill="#555" font-size="11">DPS2 data blocks, native C receiver</text>
+  <text x="48" y="241" fill="#555" font-size="11">series files .npy/.json + calibration</text>
+  <line x1="170" y1="102" x2="170" y2="116" stroke="#333" marker-end="url(#ar)"/>
+  <line x1="170" y1="160" x2="170" y2="174" stroke="#333" marker-end="url(#ar)"/>
+
+  <!-- links -->
+  <line x1="320" y1="200" x2="670" y2="200" stroke="#333" stroke-width="1.5" marker-start="url(#ar)" marker-end="url(#ar)"/>
+  <text x="340" y="190">USB 2.0 HS (VID:PID 8888:2222)</text>
+  <text x="340" y="218" fill="#555" font-size="11">EP 0x02/0x82 control, EP 0x81 data</text>
+  <path d="M170,270 L170,330 L380,330" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#ar)"/>
+  <text x="180" y="352">Wi-Fi (through the ESP):</text>
+  <text x="180" y="368" fill="#555" font-size="11">TCP 5350 control, UDP data</text>
+
+  <!-- ESP -->
+  <rect x="380" y="290" width="230" height="120" rx="8" fill="#fff6e8" stroke="#c07a12" stroke-width="1.5"/>
+  <text x="392" y="312" font-weight="bold">ESP32-C5 module</text>
+  <text x="392" y="330" font-size="11">added inside the case</text>
+  <text x="392" y="348" font-size="11">- Wi-Fi bridge to the CPU (SPI)</text>
+  <text x="392" y="364" font-size="11">- loads FPGA designs over JTAG</text>
+  <text x="392" y="380" font-size="11">- holds the power key while loading</text>
+  <text x="392" y="394" fill="#a33" font-size="11">needed for own FPGA designs</text>
+
+  <g transform="translate(110,0)">
+  <!-- Device -->
+  <rect x="560" y="20" width="400" height="660" rx="8" fill="#f6f6f6" stroke="#444" stroke-width="1.5"/>
+  <text x="574" y="44" font-weight="bold" font-size="15">FNIRSI DPOS350P</text>
+
+  <!-- NOR -->
+  <rect x="576" y="58" width="368" height="92" rx="5" fill="#fff" stroke="#666"/>
+  <text x="588" y="78" font-weight="bold">SPI NOR 2 MB (not written by this project)</text>
+  <text x="588" y="96" font-size="11">BT0 -> stock firmware with stage 0 (installed once</text>
+  <text x="588" y="111" font-size="11">with the stock updater from a checked .iso)</text>
+  <text x="588" y="128" font-size="11" fill="#a33">0x1EB000..0x1FFFFF calibration + settings: never erase</text>
+  <text x="588" y="143" font-size="11">touch the screen at power-on = stay in stock firmware</text>
+
+  <!-- SD-NAND -->
+  <rect x="576" y="164" width="368" height="190" rx="5" fill="#fff" stroke="#666"/>
+  <text x="588" y="184" font-weight="bold">SD-NAND 128 MB, FAT16 ("USB disk")</text>
+  <rect x="590" y="194" width="340" height="40" rx="4" fill="#eaf5ea" stroke="#3b8a3b"/>
+  <text x="600" y="212">/DPOSMCP.BIN  loader (menu)</text>
+  <text x="600" y="227" font-size="11" fill="#555">items: Standard + one per /apps folder</text>
+  <rect x="590" y="244" width="340" height="98" rx="4" fill="#eaf5ea" stroke="#3b8a3b"/>
+  <text x="600" y="262">/apps/&lt;NAME&gt;/  one folder per app</text>
+  <text x="612" y="279" font-size="11">APP.BIN, APP.INF, ICON.565</text>
+  <text x="612" y="294" font-size="11">FPGA/&lt;USERCODE&gt;.FPG  FPGA designs</text>
+  <text x="612" y="309" font-size="11">CAL/&lt;SID&gt;_&lt;build&gt;.cal  calibration</text>
+  <text x="612" y="326" font-size="11">e.g. C1TEST (scope), RADIO</text>
+  <line x1="760" y1="234" x2="760" y2="244" stroke="#333" marker-end="url(#ar)"/>
+
+  <!-- CPU -->
+  <rect x="576" y="370" width="368" height="80" rx="5" fill="#fff" stroke="#666"/>
+  <text x="588" y="390" font-weight="bold">CPU Allwinner R11 (V3s class, Cortex-A7)</text>
+  <text x="588" y="407" font-size="11">runs the app bare-metal from DRAM (64 MB)</text>
+  <text x="588" y="422" font-size="11">USB device, screen 1022x600, touch, battery (LRADC)</text>
+  <text x="588" y="437" font-size="11">SPI link to the ESP module</text>
+
+  <!-- FPGA -->
+  <rect x="576" y="490" width="368" height="90" rx="5" fill="#fff" stroke="#666"/>
+  <text x="588" y="510" font-weight="bold">FPGA Gowin GW1N-LV9EQ176</text>
+  <text x="588" y="527" font-size="11">stock design after power-on; own design loaded</text>
+  <text x="588" y="542" font-size="11">into SRAM by the ESP (lost at power-off)</text>
+  <text x="588" y="557" font-size="11">FAST design: frame memory, trigger, generator</text>
+  <text x="588" y="572" font-size="11">port E: register bus (16-bit address) + CSI samples</text>
+  <line x1="700" y1="450" x2="700" y2="490" stroke="#333" stroke-width="1.5" marker-start="url(#ar)" marker-end="url(#ar)"/>
+  <text x="708" y="474" font-size="11">port E bus / CSI</text>
+
+  <!-- analog -->
+  <rect x="576" y="600" width="176" height="66" rx="5" fill="#fff" stroke="#666"/>
+  <text x="586" y="620" font-size="12">4 ADC chips = 8 lanes</text>
+  <text x="586" y="636" font-size="11">800-1000 MS/s (1 ch)</text>
+  <text x="586" y="652" font-size="11">clock: MS5351M x10</text>
+  <rect x="768" y="600" width="176" height="66" rx="5" fill="#fff" stroke="#666"/>
+  <text x="778" y="620" font-size="12">14-bit DAC (MS9714)</text>
+  <text x="778" y="636" font-size="11">generator output</text>
+  <text x="778" y="652" font-size="11">relays, front end</text>
+  <line x1="664" y1="600" x2="664" y2="580" stroke="#333" marker-end="url(#ar)"/>
+  <line x1="856" y1="580" x2="856" y2="600" stroke="#333" marker-end="url(#ar)"/>
+
+  </g>
+  <!-- ESP to device -->
+  <path d="M610,420 L686,420" fill="none" stroke="#c07a12" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#ar)"/>
+  <text x="620" y="414" font-size="11" fill="#8a560c">SPI</text>
+  <path d="M560,410 L560,535 L686,535" fill="none" stroke="#c07a12" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#ar)"/>
+  <text x="568" y="470" font-size="11" fill="#8a560c">JTAG (load design),</text>
+  <text x="568" y="485" font-size="11" fill="#8a560c">power key, CPU reset</text>
+  <text x="20" y="560" font-size="12" fill="#333">Boot order:</text>
+  <text x="20" y="578" font-size="11" fill="#333">1. BT0 loads the stock firmware from NOR.</text>
+  <text x="20" y="594" font-size="11" fill="#333">2. Stage 0 inside it waits ~1.6 s (touch = stay stock),</text>
+  <text x="20" y="610" font-size="11" fill="#333">   then runs /DPOSMCP.BIN from the disk.</text>
+  <text x="20" y="626" font-size="11" fill="#333">3. The loader menu starts an app from /apps/&lt;NAME&gt;/;</text>
+  <text x="20" y="642" font-size="11" fill="#333">   the ESP loads the app's FPGA design first.</text>
+  <text x="20" y="658" font-size="11" fill="#333">4. The app talks to the PC over USB or Wi-Fi.</text>
+</svg>

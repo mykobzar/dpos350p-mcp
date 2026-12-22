@@ -1,0 +1,7 @@
+# BH1750 (ROHM): mode command (0x10 continuous high resolution), answer 2 bytes; lx = count / 1.2 (MTreg 69, mode H)
+chip BH1750
+bus i2c
+addr 0x23 0x5C
+model cmd
+match 0x10
+field light lx 1 u16(0) * 10 / 12

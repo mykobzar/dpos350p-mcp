@@ -1,0 +1,40 @@
+# build outputs
+build/
+build_*/
+!mcpscope/ref/*/*/build/
+!mcpscope/ref/*/build/
+out/build/
+*.o
+*.elf
+*.so
+*.so.*
+*.srchash
+*.map
+*.syms
+*.lst
+# the prebuilt files live only in release/
+*.BIN
+!release/**/*.BIN
+*.FPG
+!release/**/*.FPG
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+# vendor firmware and patched images are never committed
+*.iso
+# secrets (only secrets.h.example is published; the ESP line-test stub with fake passwords is allowed)
+secrets.h
+!mcpscope/esp/test/lines/secrets.h
+env.sh
+# ESP-IDF
+sdkconfig
+sdkconfig.old
+managed_components/
+dependencies.lock
+# local recordings and scratch
+recordings/
+*.cs16
+*.npz
+*.wav

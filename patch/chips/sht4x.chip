@@ -1,0 +1,8 @@
+# SHT40/41/45 (Sensirion datasheet SHT4x): command 0xFD (high precision), answer T(2) CRC RH(2) CRC
+chip SHT4x
+bus i2c
+addr 0x44 0x45 0x46
+model cmd
+match 0xFD
+field T C 2 -45 + 175 * u16(0) / 65535
+field RH % 1 -6 + 125 * u16(3) / 65535

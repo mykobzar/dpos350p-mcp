@@ -1,0 +1,11 @@
+report: ~/dpos-data/scratch/fnirsi-fm/radio_build/F603_best/impl/pnr/s_tr_content.html; setup paths 2989, hold 300
+  dac       worst  +19.0%  slack 3.195 ns of 20.000  r/aud/rptr_9_s1/Q → r/aud/ge_r_s0/D
+  m3s       worst   +9.6%  slack 0.441 ns of 5.053  u/out/ff/rs[6].gb_2_s0/Q → u/out/ff/d0r_2_s0/D
+  osc       worst  +20.7%  slack 2.610 ns of 15.200  u/po/ra_8_s0/Q → u/po/rq_1_s0/D
+  pclk      worst  +10.5%  slack 0.668 ns of 7.053  u/out/pld_4_s0/Q → u/out/srg.pd2_s0/D
+  ref       worst +118.3%  slack 5.704 ns of 10.526  u/ph_cnt_9_s0/Q → u/ph_stop_s0/D
+  sclk      worst  +10.4%  slack 1.593 ns of 16.842  r/ddc/tkt_0_s0/Q → r/ddc/z1_37_s0/D
+worst over all report paths: +9.6%; paths below 5%: 0
+bound for paths outside the report: slack ≥ 5.808 ns → ≥ 57.0% at 16 ns
+hold: smallest slack 0.476 ns
+Gowin Max Frequency Summary: : NO. Clock Name Constraint Actual Fmax Logic Level Entity 1 ref 95.003(MHz) 207.368(MHz) 2 TOP 2 dac 50.000(MHz) 59.504(MHz) 10 TOP 3 osc 65.789(MHz) 79.426(MHz) 6 TOP 4 m3s 158.328(MHz) 211.565(MHz) 2 TOP 5 pclk 118.754(MHz) 148.228(MHz) 4 TOP 6 sclk 59.377(MHz) 65.580(MHz) 6 TOP No timing paths to get frequency of fclk! No timing paths to get frequency of m3! No timing paths to get frequency of u/pll/CLKOUTP.default_gen_clk! No timing paths to get frequency of u/pll/CLKOUTD.default_gen_clk!

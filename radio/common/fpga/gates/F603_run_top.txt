@@ -1,0 +1,28 @@
+== vec950: RESULT: PASS
+   port E output condition violations: 0
+== noclk: RESULT: PASS
+   port E output condition violations: 0
+== noclk_p5: RESULT: PASS
+   port E output condition violations: 0
+== noclk_m5: RESULT: PASS
+   port E output condition violations: 0
+== offslow: RESULT: PASS
+   port E output condition violations: 0
+== offfast: RESULT: PASS
+   port E output condition violations: 0
+== clkchg: RESULT: PASS
+   port E output condition violations: 0
+== btn: RESULT: PASS
+   port E output condition violations: 0
+== btn_p5: RESULT: PASS
+   port E output condition violations: 0
+== btn_m5: RESULT: PASS
+   port E output condition violations: 0
+== btnclk: RESULT: PASS
+   port E output condition violations: 0
+== oscfast: RESULT: PASS
+   port E output condition violations: 0
+== oscfast_mut: RESULT: ERRORS 15
+   mutant caught (as expected)
+   port E output condition violations: 0
+RESULT run_top: PASS

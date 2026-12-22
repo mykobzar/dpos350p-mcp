@@ -1,0 +1,38 @@
+# Resolution of calls into the stock firmware code from the subproject's programs (basis of the `call` lines; mknotes.py adds to each
+# line the result of fwcalls.py over dpos_named.c). Format: address | name | what it does to the pins and why it is acceptable (source).
+# Confidence — from the decompilation dpos_named.c (🟡): this is not code; the closure is built from the call names in the text.
+# The fourth field "decision:" is for calls that break the pin rules (output contention): while it is empty after the colon,
+# mknotes writes a `pending` line and pincheck refuses ("waiting for a decision"). After the decision it holds a reference to
+# the decision record, and the line becomes `call` (one line changes).
+0x4002ce7c | gfx_draw_text | drawing into the frame buffer; no PIO constants and no gpio helpers in the closure (dpos_named.c:8268)
+0x4002d164 | gfx_text_width | text width calculation; no PIO constants
+0x4002ea38 | gfx_set_color | writes the colour into a global variable; no PIO constants
+0x4002ecc4 | gfx_fill_rect | fill in the frame buffer; no PIO constants
+0x400342dc | gfx_target_back | selects the back buffer; no PIO constants
+0x4003442c | gfx_present | frame output (screen; does not touch port D: no PIO constants; the screen registers are not PIO)
+0x4003cd44 | win_invalidate_from | marks windows for redraw; no PIO constants
+0x4004302c | spi_cs_low (FUN_4004302c) | SPI bus CS: when _DAT_42e68ccc = 0 — SPI controller register 0x01C68008 (not PIO); otherwise gpio_clr from the table 0x42e68c20 in RAM — which pin is not visible from the decompilation ❓ (pin table: CS — PC2, output); dpos_named.c:29307
+0x40043088 | spi_cs_high (FUN_40043088) | same, gpio_set from the table 0x42e68c20 ❓; dpos_named.c:29329
+0x40043360 | spi_xfer (FUN_40043360) | exchange through the SPI controller; no PIO constants and no gpio helpers in the closure
+0x40049a9c | touch_poll | software I2C of the touch panel: PG_CFG0 0x01C208D8 (PG6, PG7 — input/output, as in the pin table "as in the stock firmware"), gpio_set/get; PE22/PE24 are not touched in the closure (their setup is GT911_Init, not here; touch.md §1.3); the only write to the touch chip is reset 0x814E (fw/core/touch.c:1-4) 🟡
+0x4004a1b4 | fpga_power_off | OUTPUT CONTENTION ON D0…D7 through fpga_write_cmd: (stock instructions not quoted) (0x4004a1b8-0x4004a1c8), then an endless loop 0x4004a1cc; contention when [0x42e68d18] = 0; with the new exchange design it does not power off; dpos_named.c:33064; reviewed | decision: accepted 2026-11-26 (output contention on D in the stock FPGA-bus functions)
+0x4004a278 | fpga_read_charge_flag | OUTPUT CONTENTION ON D0…D7 through fpga_write_cmd: (stock instructions not quoted) (0x4004a27c-0x4004a284), then fpga_read_byte 0x400491b8; contention when [0x42e68d18] = 0 (after fpga_bus_dir_in); dpos_named.c:33109; reviewed | decision: accepted 2026-11-26 (output contention on D in the stock FPGA-bus functions)
+0x40059b8c | f_open (FUN_40059b8c) | file system; the closure contains disk init FUN_40068918(0) → FUN_400675b0(0): PF0…PF5 → function 2 (SDC0), as at the stock firmware start (dpos_named.c:58275, 32668); PC only with parameter 1/2, there are no such calls (FUN_40068918 is called only with 0: dpos_named.c:32668, 32682)
+0x40059f7c | f_read | file system; no PIO constants
+0x4005a1d4 | f_write | file system; no PIO constants
+0x4005a694 | f_close | file system; no PIO constants
+0x4005a6cc | f_lseek | file system; no PIO constants
+0x4005aa2c | f_opendir | like f_open: possible disk init — PF0…PF5 function 2 (SDC0)
+0x4005ab20 | f_closedir | file system; no PIO constants
+0x4005ab48 | f_readdir | file system; no PIO constants
+0x4005abc0 | f_getfree (FUN_4005abc0, dpos_named.c:46794; name from loader/src/sigs.h:63) | like f_open: possible disk init — PF0…PF5 function 2 (SDC0)
+0x4005ad8c | f_unlink | like f_open: possible disk init — PF0…PF5 function 2 (SDC0)
+0x4005aed4 | f_mkdir | like f_open: possible disk init — PF0…PF5 function 2 (SDC0)
+0x40067574 | Sys_WatchdogReset | watchdog 0x01C20CA0 (TIMER, not PIO; R11 datasheet:2956); no PIO constants
+0x4006a550 | dcache_clean_all | cache; no PIO constants
+0x4006ab30 | usb_write | USB; no PIO constants
+0x4006b6a4 | usb_init | USB (CCU clocks 0x01C2006C — not PIO); no PIO constants
+0x4006b728 | usb_device_exit | USB (CCU — not PIO); no PIO constants
+0x400490dc | fpga_bus_dir_in | PE_CFG1 = 0 (D0…D7 — inputs) and the stock bus direction flag (dpos_named.c:31946); rule E1 allows it ("D as inputs" is always safe)
+0x40049214 | fpga_write_data | OUTPUT CONTENTION ON D0…D7 (stock firmware machine code): if the direction byte [0x42e68d18] = 0 — (stock instructions not quoted) (fpga_bus_dir_out: PE_CFG1 0x01C20894 = 0x11111111, D — outputs, instruction 0x40049108) and only then (stock instructions not quoted) — PE2 = 1 (0x40049238-0x40049240). Between the two writes PE1 = PE2 = PE3 = 0 and the FPGA drives D — violates rules E1/E2; decompilation — dpos_named.c:31958-31966, 32020-32038; reviewed | decision: accepted 2026-11-26 (output contention on D in the stock FPGA-bus functions)
+0x4004927c | fpga_write_cmd | OUTPUT CONTENTION ON D0…D7: same as fpga_write_data — (stock instructions not quoted) (D — outputs) at 0x40049298 before `gpio_set(0x01C20890, 2)` (PE2 = 1) at 0x400492a0-0x400492a8, if [0x42e68d18] = 0; dpos_named.c:32040-32058; reviewed | decision: accepted 2026-11-26 (output contention on D in the stock FPGA-bus functions)

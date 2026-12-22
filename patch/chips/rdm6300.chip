@@ -1,0 +1,9 @@
+# RDM6300 125 kHz RFID reader: 9600 8N1, 02, 10 ASCII hex digits (version 2 + tag 8), 2 digits XOR, 03
+chip RDM6300
+bus uart
+frame 0x02
+length 14
+tail 0x03
+check xorahex 1 11 11
+field card - 0 ahex(3, 8)
+field tag - hex ahex(1, 10)

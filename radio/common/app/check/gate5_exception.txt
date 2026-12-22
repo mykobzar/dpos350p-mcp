@@ -1,0 +1,13 @@
+# RADIO — documented exception to item 5 of the pin gate (accepted by the independent re-check). Bound to ONE build:
+# with any other listing checksum or another line address the exception is void — check again (the address moves).
+listing-sha256 940b7fe74de64fc012216544d9a81d708aed9c4f007653fb768dc65f21d26ae0
+APP.BIN-sha256 f7696dc5d72ffbc6762937af38b94b11bec2a82606f6bb3f91ecc6d272ab355d
+listing line 98624: «4386c6dc: 3838 3838 3838 3838 3838 3838 3838 3838     8888888888888888»
+what: DATA, not code — symbol font_m_rows (local OBJECT, 0x43866540, 32 768 B, input section .rodata.font_m_rows from ui_ui.c.o,
+     app.map:2823; core/app.ld merges .rodata into .text); image bytes 0x4386C6DC…0x4386C6EB = 0x38 × 16 (glyph rows 0x3838).
+references: the address of font_m_rows appears only in the constant table fonts (0x4385EC44, 60 B, .rodata.fonts), which is only read;
+     branches (b/bl/blx/b<cc>) into 0x43866540…0x4386E540 among the listing's 11994 branches — 0 (checked by a script on this build).
+why the tool does not resolve it: RX_LINE of pincheck (mcpscope/loader/check/pincheck/pincheck.py:152) «([0-9a-f ]+?)\s*(?:\t(.*))?$» —
+     the objdump character column is separated by spaces and consists entirely of hex digits («8888…») → it falls into the byte group: 48 characters =
+     «24 bytes». An instruction has a tab and a mnemonic after its bytes: code cannot end up like this. The base tool is not changed; the build is not
+     changed (moving the fonts out of .text would need its own app.ld instead of the base copy — disproportionate).

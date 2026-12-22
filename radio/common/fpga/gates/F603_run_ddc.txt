@@ -1,0 +1,35 @@
+table: rad_lut_init.vh, rad_lut.hex = gen_lut.py ✅
+DPX9B: ~/opt/fpga/gowin_std/IDE/simlib/gw1n/prim_sim.v
+== fm (gw): PASS | latency (edges from word to value): y1 8, v 9, sample output t=R2-1: 21 (from t=0: 68) | saturated samples: 0
+== fm (beh): PASS | latency (edges from word to value): y1 8, v 9, sample output t=R2-1: 21 (from t=0: 68) | saturated samples: 0
+== dab (gw): PASS | latency (edges from word to value): y1 8, v 9, sample output t=R2-1: 21 (from t=0: 28) | saturated samples: 0
+== dab (beh): PASS | latency (edges from word to value): y1 8, v 9, sample output t=R2-1: 21 (from t=0: 28) | saturated samples: 0
+== edge0 (gw): PASS | latency (edges from word to value): y1 8, v 9, sample output t=R2-1: 21 (from t=0: 84) | saturated samples: 24
+== edge0 (beh): PASS | latency (edges from word to value): y1 8, v 9, sample output t=R2-1: 21 (from t=0: 84) | saturated samples: 24
+== edge1 (gw): PASS | latency (edges from word to value): y1 8, v 9, sample output t=R2-1: 21 (from t=0: 24) | saturated samples: 362
+== edge1 (beh): PASS | latency (edges from word to value): y1 8, v 9, sample output t=R2-1: 21 (from t=0: 24) | saturated samples: 362
+== edge2 (gw): PASS | latency (edges from word to value): y1 8, v 9, sample output t=R2-1: 21 (from t=0: 33) | saturated samples: 48
+== edge2 (beh): PASS | latency (edges from word to value): y1 8, v 9, sample output t=R2-1: 21 (from t=0: 33) | saturated samples: 48
+== edge3 (gw): PASS | latency (edges from word to value): y1 8, v 9, sample output t=R2-1: 21 (from t=0: 84) | saturated samples: 0
+== edge3 (beh): PASS | latency (edges from word to value): y1 8, v 9, sample output t=R2-1: 21 (from t=0: 84) | saturated samples: 0
+== p16fm (gw): PASS | latency (edges from word to value): y1 9, v 10, sample output t=R2-1: 22 (from t=0: 69)
+== p16e0 (gw): PASS | latency (edges from word to value): y1 9, v 10, sample output t=R2-1: 22 (from t=0: 34)
+== p16e1 (gw): PASS | latency (edges from word to value): y1 9, v 10, sample output t=R2-1: 22 (from t=0: 85)
+rgdab: words 4096, outputs 512, x samples changed by the correction 8750, saturated x' 0
+rgedge2: words 1024, outputs 78, x samples changed by the correction 3144, saturated x' -2056
+rgedge: words 1024, outputs 256, x samples changed by the correction 1968, saturated x' -1001
+rgzero: d = 0 → output = fm_out.txt (variant R) bit for bit
+rgzero: words 6144, outputs 128, x samples changed by the correction 0, saturated x' 0
+== rgdab (gw, GAIN 1): PASS | latency (edges from word to value): y1 8, v 9, sample output t=R2-1: 21 (from t=0: 28)
+== rgedge (gw, GAIN 1): PASS | latency (edges from word to value): y1 8, v 9, sample output t=R2-1: 21 (from t=0: 24)
+== rgedge2 (gw, GAIN 1): PASS | latency (edges from word to value): y1 8, v 9, sample output t=R2-1: 21 (from t=0: 33)
+== rgzero (gw, GAIN 1): PASS | latency (edges from word to value): y1 8, v 9, sample output t=R2-1: 21 (from t=0: 68)
+== mutant G (correction rounding +2047): caught on: rgdab rgedge ✅
+== mutant 1 (S5 rounding: +127 instead of +128): caught on: fm dab edge1 edge2 ✅ | MISMATCH v (S5) # 105 (pass 1): design -56 517, reference -56 518
+== mutant 2 (R2 one larger): caught on: fm dab edge0 edge1 edge2 edge3 ✅ | MISMATCH output # 0 (pass 1): design -28 53, reference -25 50
+== mutant 3 (NSIN sign): caught on: fm dab edge2 ✅ | MISMATCH y1 (CIC1) # 0 (pass 1): design -343 -70933, reference -343 70933
+== mutant 4 (output rounding: without +1 (truncation)): caught on: fm dab edge0 edge2 edge3 ✅ | MISMATCH output # 0 (pass 1): design -26 50, reference -25 50
+== mutant 5 (start does not clear the CIC1 (I) memory): caught on: fm dab edge0 edge1 edge2 edge3 ✅ | MISMATCH y1 (CIC1) # 0 (pass 1): design 77353 70933, reference -343 70933
+== mutant 6 (start does not clear comb 1 memory): caught on: fm dab edge0 edge1 edge2 edge3 ✅ | MISMATCH output # 0 (pass 2): design 32767 50, reference -25 50
+
+RESULT run_ddc: PASS (all sets bit for bit, mutants caught)

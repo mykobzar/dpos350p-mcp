@@ -1,0 +1,39 @@
+direct address DR_REG_GPIO_BASE+0x38                        FAIL (code 1)
+      SOURCE: NEW place, not in the list: main.c: app_main: REG_WRITE ×1
+      OBJECT: NEW pin reference, not in the list: app_main → address 0x60091xxx
+      FORBIDDEN: DR_REG_*_BASE in main.c: app_main ×1 — not in the allowed table (with a reason)
+((volatile uint32_t*)&IO_MUX)[n] |= BIT(8)                   FAIL (code 1)
+      OBJECT: NEW pin reference, not in the list: app_main → IO_MUX
+      FORBIDDEN: &GPIO/&IO_MUX/&LP_* in main.c: app_main ×1 — not in the allowed table (with a reason)
+      FORBIDDEN: (T *) cast to a pointer in main.c: app_main ×1 — not in the allowed table (with a reason)
+      FORBIDDEN: (volatile … *) in main.c: app_main ×1 — not in the allowed table (with a reason)
+inline-asm sw                                                FAIL (code 1)
+      FORBIDDEN: asm in main.c: app_main ×1 — not in the allowed table (with a reason)
+address 0x60091000u|0x38u                                    FAIL (code 1)
+      SOURCE: NEW place, not in the list: main.c: app_main: 0x60091000u (address) ×1
+      OBJECT: NEW pin reference, not in the list: app_main → address 0x60091xxx
+      FORBIDDEN: (T *) cast to a pointer in main.c: app_main ×1 — not in the allowed table (with a reason)
+      FORBIDDEN: address 0x60xxxxxx in main.c: app_main ×1 — not in the allowed table (with a reason)
+macro                                                        FAIL (code 1)
+      SOURCE: NEW place, not in the list: main.c: app_main: gpio_set_pull_mode ×1
+      OBJECT: NEW pin reference, not in the list: app_main → gpio_set_pull_mode
+function pointer                                             FAIL (code 1)
+      SOURCE: NEW place, not in the list: main.c: app_main: gpio_set_level (name without a call) ×1
+      OBJECT: NEW pin reference, not in the list: app_main → gpio_set_level
+second call in the function (sl_window_close)                FAIL (code 1)
+      SOURCE: count: spilink.c: sl_window_close: gpio_set_direction — 2 in the code, 1 in the list
+gpio_ll_* (gpio_ll_pullup_en on CS)                          FAIL (code 1)
+      SOURCE: NEW place, not in the list: main.c: app_main: gpio_ll_pullup_en ×1
+      OBJECT: NEW pin reference, not in the list: app_main → IO_MUX
+      FORBIDDEN: &GPIO/&IO_MUX/&LP_* in main.c: app_main ×1 — not in the allowed table (with a reason)
+new IDF function without a pin name (external symbol list only) FAIL (code 1)
+      EXTERNAL SYMBOL: new esp_wifi_set_max_tx_power — not in the frozen list (list review)
+new pin function gpio_hold_en                                FAIL (code 1)
+      SOURCE: NEW place, not in the list: main.c: app_main: gpio_hold_en ×1
+      OBJECT: NEW pin reference, not in the list: app_main → gpio_hold_en
+      EXTERNAL SYMBOL: new gpio_hold_en — not in the frozen list (list review)
+integer computed at run time → pointer, __atomic_store_n    FAIL (code 1)
+      FORBIDDEN: (T *) cast to a pointer in main.c: app_main ×1 — not in the allowed table (with a reason)
+typeof(GPIO)                                                 FAIL (code 1)
+      FORBIDDEN: typeof(GPIO|IO_MUX|LP_*) in main.c: app_main ×1 — not in the allowed table (with a reason)
+failure on 12 of 12 insertions

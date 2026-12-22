@@ -1,0 +1,83 @@
+# Install stage 0 and the loader
+
+This route is for anyone with a DPOS350P who wants the loader menu on the device. It takes you from the stock
+firmware to a device that starts the loader, and shows how to go back. The loader is the base of the project's goal,
+one device whose functions are separate apps: it adds the app menu and keeps the stock mode "Standard" available.
+
+**Needs:** a Linux PC, the device with at least 40 % battery, a USB-C data cable, your own copy of the official update
+file. No ARM or FPGA knowledge.
+
+> **Warning.** Everything here was verified on one unit only (the test unit, stock firmware 2025-06-19). Step 3 writes
+> the SPI NOR flash through the stock updater. Read the safety block below before you start.
+
+![Boot chain: boot ROM, BT0, stock firmware with stage 0, the loader, apps](../../images/boot-flow.svg)
+
+*Boot chain of the device after the install. Drawing, schematic.*
+
+## What you will have at the end
+
+1. The SoC boot ROM starts **BT0** from the SPI NOR flash. BT0 starts the **stock firmware** (or, if the firmware header
+   is missing, the **stock updater**).
+2. The stock firmware carries a small patch, **stage 0**: 484 bytes of code in a 4 KB all-zero gap of the stock
+   image. It replaces one call in the firmware main loop. You install it once, with a patched copy of the official
+   update file and the stock updater.
+3. For the first 60 frames after power-on (about 1.6 s) stage 0 only watches the touch screen. If you touch the screen,
+   it does nothing and you have the plain stock oscilloscope. If you do not touch, it reads `/DPOSMCP.BIN` from the
+   internal disk, checks it and runs it.
+4. `/DPOSMCP.BIN` is **the loader**. It draws a menu with **"Standard"** (the stock oscilloscope) and one row per app
+   folder `/apps/<NAME>/`. It talks to a PC over USB and, with the ESP module, over Wi-Fi.
+5. An **app** is a bare-metal program that takes over the whole device. Before it starts, the loader can have the ESP
+   module load the app's own FPGA design. To leave an app, reboot or power off.
+
+The loader never writes the SPI NOR flash. Only the stock updater writes it, and only when you give it an `.iso`.
+
+## The route
+
+| Step | Page | What it changes on the device | Way back |
+|---|---|---|---|
+| 1 | [1-pc-setup.md](1-pc-setup.md) | nothing | — |
+| 2 | [2-backup.md](2-backup.md) | nothing (reads only) | — |
+| 3 | [3-stage0.md](3-stage0.md) | firmware area of the SPI NOR (stage 0 added) | stock update with the original file ([5-uninstall.md](5-uninstall.md)) |
+| 4 | [4-loader.md](4-loader.md) | one file on the internal disk, `/DPOSMCP.BIN` | delete the file through "USB connect" |
+| 5 | [5-uninstall.md](5-uninstall.md) | only if you want to go back | — |
+
+After step 4, continue with [the loader pages](../03-loader/README.md).
+
+## What needs the ESP module
+
+Without the ESP module the loader works over USB only. Apps without their own FPGA design still start. Wi-Fi, and
+loading an app's own FPGA design (the scope app `C1TEST` and `RADIO` both have one), need the module. See
+[../04-esp32/README.md](../04-esp32/README.md).
+
+## Safety
+
+- **Verified on one unit only.** Nothing was tried on a second device or another firmware version.
+- **Never erase or write SPI NOR `0x1EB000`–`0x1FFFFF`.** It holds this unit's factory calibration and settings. Nothing
+  in this project writes NOR; the stock updater writes only `0x58000`–`0x13E855`
+  ([../09-reference/boot-and-flash.md](../09-reference/boot-and-flash.md)).
+- **Flash an `.iso` only after the stage-0 emulation passed on that exact file** ([3-stage0.md](3-stage0.md)). The
+  worst case is a stage 0 that hangs on every start; that can only be fixed in FEL mode, with the case open.
+- **The way back for everything above stage 0** (a bad loader file, a bad app, a bad FPGA design file):
+  1. Power on while touching the screen. You get the stock firmware.
+  2. Open **System → "USB connect"**. The disk appears on the PC.
+  3. Fix or delete the file.
+- **Battery:** at least 40 % to install anything, 50 % to load an FPGA design, stop at 10 %.
+- **One USB port:** it charges or carries data, not both. While the PC link is on, the device does not charge properly
+  from a QC charger.
+- **Before any modified build goes to the device**, it passes the pin-and-direction check
+  ([../08-develop/README.md](../08-develop/README.md)). The prebuilt files in `release/` passed it.
+- Do not use the stock calibration procedures while experimenting. Nothing here needs them.
+- Nothing in `release/` is a FNIRSI file. Stage 0 applied to the official file and the patched `.iso` are never shipped:
+  you need your own official update file.
+
+The full lists: [../01-overview/safety.md](../01-overview/safety.md) and
+[../01-overview/recovery.md](../01-overview/recovery.md).
+
+## Checklist before flashing
+
+- [ ] Disk backup done ([2-backup.md](2-backup.md)).
+- [ ] `host/tests/test_stage0_emu.py` passed on **this** patched `.iso` ([3-stage0.md](3-stage0.md)).
+- [ ] The loader file passes `tools/mkplugin.py check` and has the reference sha256 ([4-loader.md](4-loader.md)).
+- [ ] Battery at least 40 %. The device must not power off while the updater writes NOR.
+
+Next: [1-pc-setup.md](1-pc-setup.md)

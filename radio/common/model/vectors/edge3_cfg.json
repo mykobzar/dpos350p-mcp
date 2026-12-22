@@ -1,0 +1,36 @@
+{
+ "note": "edges: full scale, square wave, random codes, silence; output saturation, R2 at the edges, special ftw",
+ "P": 8,
+ "ftw": 4294967295,
+ "phi0": 2097152,
+ "K": [
+  0,
+  65535,
+  65535,
+  65535,
+  65535,
+  65535,
+  65535,
+  65535
+ ],
+ "abits": 10,
+ "amp": 255,
+ "D1": 0,
+ "N1": 2,
+ "D2": 8,
+ "bias1": 0,
+ "N2": 4,
+ "R2": 64,
+ "S": 30,
+ "OB": 16,
+ "widths": {
+  "prod": 16,
+  "cic1_in": 16,
+  "cic1_out": 22,
+  "cic2_in": 14,
+  "cic2_acc": 38,
+  "out": 16
+ },
+ "nwords": 1024,
+ "nout": 16
+}

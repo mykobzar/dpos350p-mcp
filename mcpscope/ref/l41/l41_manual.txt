@@ -1,0 +1,9 @@
+# Places in the final build of loader L4.1 (branch mcpscope/L41, loader 2.4.0 "mcpscope-ldr41", rollback 1 — image 89f94160…dd4a) that the listing check cannot resolve by itself.
+# Resolved from the listing and the source; it is the same place as in 2.3.2 (ref/l4/int/l4int_manual.txt, 431075a8); in 2.4.0 the start is built into
+# apps_launch.isra.0, so the place moved.
+# 4310b4e0 blx r4: r4 = [r3+0x148] + [r3+0x150] (4310b4b0…4310b4b8; r3 = apps + 0x658·index, 4310b4a4…4310b4a8) — fields fw_load and
+# fw_entry of the apps[] record (struct app_info), i.e. load_addr + entry of the app firmware header, checked by ap_check_fw
+# (src/ldr_apps.c) and placed in memory (loader spec §3.1 step 7; src/ldr_apps_dev.c ah_jump). Before it: ldr_mode = LDR_APP (4310b4bc…4310b4c0),
+# data cache clean (call at 4310b764, dcache_clean_all), instruction cache invalidation (mcr c7,c5,0 / c7,c5,6), dsb, isb (4310b4cc…4310b4dc);
+# after it: a call to the address from 4310b768 (0x40067574 Sys_WatchdogReset) if the app returns. After that it is app code, outside the build.
+call 4310b4e0 hand-over to the app: ah_jump calls the entry point load_addr + entry from the header of the app firmware /apps/<NAME>/<firmware> (src/ldr_apps_dev.c ah_jump; src/ldr_apps.c apps_launch step 7); after that it is app code, outside this build

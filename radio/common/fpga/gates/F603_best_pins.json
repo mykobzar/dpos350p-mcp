@@ -1,0 +1,22 @@
+{
+ "kind": "fpga-build",
+ "discrepancies": 0,
+ "items": [],
+ "design_sha256": "edd6b91dca8ffd068601401bca7a5686540b6abf1c569f3d659ec124944aaf47",
+ "cst_sha256": "e74c06e3abf54698f5392b4443886690bbf5c0ae559e666a59b3c2d6f4a6ccc1",
+ "cst_added": [],
+ "cst_drive12": false,
+ "cst_drive24": true,
+ "cst_drive": 24,
+ "loc_sha256": "71464117573800faa0325ba9bec78ed211fa65907767997fe917fa00f05506c2",
+ "loc_lines": [
+  "INS_LOC \"u/out/ff/pa_s0\" R2C8[2][A];",
+  "INS_LOC \"u/out/ff/pb_s0\" R2C8[0][A];",
+  "INS_LOC \"u/out/ff/ck_Z_s\" R2C8[0][B];",
+  "INS_LOC \"u/out/ff/v1_s0\" R2C8[2][B];"
+ ],
+ "user_code": "0x0000F603",
+ "user_code_cfg": "0x0x0000F603",
+ "report": "~/dpos-data/scratch/fnirsi-fm/radio_build/F603_best/impl/pnr/s.rpt.txt",
+ "tool_sha256": "95c1d5d5f5b06ff020b165578ebb324cab538d8f5e242e4425daa1046a0d92cd"
+}

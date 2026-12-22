@@ -1,0 +1,10 @@
+s.bin of the full sample = s.bin of the build
+s.bin of the full sample = s.bin of the build
+flip-flops in s.vo: 5491; with a placement: 5491; without a placement: 0; with two placements: 0
+distributed memory cells (RAM16*/ROM16) in s.vo: 0
+CFUs in SSRAM mode (0): 
+('IO', 'DFF') 16
+('regular', 'matched') 5475
+
+flip-flops in SSRAM blocks: 0; RESET bit vs INIT mismatches: 0
+rc=0

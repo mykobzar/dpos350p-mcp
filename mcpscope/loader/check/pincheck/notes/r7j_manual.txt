@@ -1,0 +1,12 @@
+# Places in launcher8 r7j (patch/build/launcher8-r7j.lst) that the listing check cannot resolve by itself. Resolved from the listing and the source.
+# c4_put: the source writes (b & 0xff) << 8 (patch/plugin/loader_c4.c:144), the build has no mask (4310101c); every call
+# site of c4_put passes b ≤ 0xFF: 43101078 (r1 = 1 or 0x6C from c4_regr.constprop, calls 4310115c, 4310126c, 43101364,
+# 431013a0), 431012bc (0), 431012c8 (2), 431014e0 (0x6C), 431014ec (0), 43102214 (0x6C), 43102220 (r7 = r0 = 1:
+# `cmp r0, #1; bne` 43102208, `mov r7, r0` 431021e8). Confirmed by an independent re-check.
+store 4310101c 0xffff0000 every call site of c4_put passes b <= 0xFF (see the comment); the mask of loader_c4.c:144 was removed by the compiler
+call 4310273c hand-over to the app: start_app calls the app's init at load_addr + entry from the file header (patch/plugin/launcher.c:421); after that it is app code, outside this build
+call 43104970 call of the app's poll: app_poll (global 0x43106ef0, launcher.c:131, 532-533) is the function returned by the app's init; app code, outside this build
+call 43104d50 gfx_fill_rect 0x4002ecc4 via the stack: ip = [sp, #12], where r9 was stored (43104cc4) = literal 0x4002ecc4 (43104c88, word 43105034); gfx_fill_rect has no PIO constants (fw_reasons.txt)
+call 43104df4 gfx_fill_rect 0x4002ecc4 via the stack: ip = [sp, #12] (43104cc4 ← r9 = 0x4002ecc4); same as 43104d50
+call 43104f3c gfx_fill_rect 0x4002ecc4 via the stack: ip = [sp, #12] (43104cc4 ← r9 = 0x4002ecc4); same as 43104d50
+call 43104f78 gfx_fill_rect 0x4002ecc4 via the stack: ip = [sp, #12] (43104cc4 ← r9 = 0x4002ecc4); same as 43104d50

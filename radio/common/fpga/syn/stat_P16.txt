@@ -1,0 +1,34 @@
+
+5. Printing statistics.
+
+=== rad_ddc ===
+
+        +----------Local Count, excluding submodules.
+        | 
+     5618 wires
+    11207 wire bits
+     5618 public wires
+    11207 public wire bits
+       21 ports
+      580 port bits
+     7210 cells
+        8   $scopeinfo
+     1598   ALU
+     2181   DFF
+      304   DFFE
+      503   DFFR
+      313   DFFRE
+        2   DFFS
+        8   DPX9B
+        1   GND
+      178   LUT1
+       91   LUT2
+     1370   LUT3
+      323   LUT4
+       32   MULT9X9
+      174   MUX2_LUT5
+       77   MUX2_LUT6
+       31   MUX2_LUT7
+       15   MUX2_LUT8
+        1   VCC
+

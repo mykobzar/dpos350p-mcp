@@ -1,0 +1,18 @@
+PE0 falling edge (m3s edge), build PCK 60: min 7.810 / typ 10.011 / max 12.212 ns
+  PE0 path:    u/dcs/CLKOUT → u/out/ff/pa_s0/CLK → u/out/ff/pa_s0/Q → u/out/ff/ck_Z_s/I0 → u/out/ff/ck_Z_s/F → u/out/pe0_dly/DI → u/out/pe0_dly/DO → pe0_iobuf/I → pe0_iobuf/IO
+  data path:   u/dcs/CLKOUT → u/out/pq_0_s0/CLK → u/out/pq_0_s0/Q → u/odl[0].d/DI → u/odl[0].d/DO → pe_d_0_iobuf/I → pe_d_0_iobuf/IO
+  IODELAY PE0 per SDF = 0,456/0,570/0,684 + PCK × 0,024/0,030/0,036: min 1.896 = 1.896, typ 2.370 = 2.370, max 2.844 = 2.844
+  all PE0 paths: u/dcs/CLKOUT → u/out/ff/pa_s0/CLK → u/out/ff/pa_s0/Q → u/out/ff/ck_Z_s/I0 → u/out/ff/ck_Z_s/F → u/out/pe0_dly/DI → u/out/pe0_dly/DO → pe0_iobuf/I → pe0_iobuf/IO  (7.810:10.011:12.212)
+  all PE0 paths: u/dcs/CLKOUT → u/out/ff/n3673_s2/I → u/out/ff/n3673_s2/O → u/out/ff/pb_s0/CLK → u/out/ff/pb_s0/Q → u/out/ff/ck_Z_s/I1 → u/out/ff/ck_Z_s/F → u/out/pe0_dly/DI → u/out/pe0_dly/DO → pe0_iobuf/I → pe0_iobuf/IO  (7.794:10.014:12.233)
+  corner min: data/flags 5.452…5.452 ns → Δ0 (r = 0) = +0.918…+0.918 ns
+  corner typ: data/flags 7.000…7.000 ns → Δ0 (r = 0) = +1.211…+1.211 ns
+  corner max: data/flags 8.546…8.546 ns → Δ0 (r = 0) = +1.506…+1.506 ns
+calibration against the F1.1 build (mcpscope/ref/f12/a/b1/s.sdf.gz, PCK 20): Δ per SDF (nominal, with 20 steps) 2.579 ns, Δ0 (r = 0) 1.979 ns
+  device step 23 ps: device Δ0 (850, middle of the error zone r ≈ 29) 2.862 ns → ε = +0.883 ns
+  device step 30 ps: device Δ0 (850, middle of the error zone r ≈ 29) 2.659 ns → ε = +0.680 ns
+  device step 31 ps: device Δ0 (850, middle of the error zone r ≈ 29) 2.630 ns → ε = +0.651 ns
+  850 MS/s (T = 7.059 ns):  min 0…127 (-23…204) [PCK 60: margin to the edges]  typ 0…127 (-28…153) [PCK 60: margin to the edges]  max 0…119 (-32…119) (for reference)
+  950 MS/s (T = 6.316 ns):  min 0…127 (-23…173) [PCK 60: margin to the edges]  typ 0…127 (-28…128) [PCK 60: margin to the edges]  max 0…98 (-32…99) (for reference)
+  998 MS/s (T = 6.012 ns):  min 0…127 (-23…160) [PCK 60: margin to the edges]  typ 0…118 (-28…118) [PCK 60: margin 58]  max 0…90 (-32…90) (for reference)
+common window 850…1000 (nominal and fast corner): r = 0…127; middle (proposed PCK_DLY) = 63
+WINDOW RESULT: OK

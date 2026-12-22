@@ -1,0 +1,95 @@
+# How do I update the module firmware?
+
+This page explains how a new module firmware is installed with a trial boot and an automatic way back, through the
+loader over the device's USB (the main path) or over Wi-Fi. It is for the module fitter.
+
+**Needs:** the loader in the device's menu ([Install the loader](../02-install/4-loader.md)); battery at least 40 %; a
+new image that passed the pin check, with its record ([Check the module](8-verification.md)).
+
+> **Warning.** Before any modified module firmware goes to the device, it must pass the pin check: the installers refuse
+> an image whose SHA-256 is not in a pin-check record marked `pass`. Keep the battery at 40 % or more. The device has
+> one USB port: it either charges or carries data.
+
+## How an update protects you
+
+- Every replacement ends with a **trial boot** and a **confirmation**. Without confirmation within **5 minutes** the
+  module returns to the previous firmware by itself (bench test: rollback after 5 min 19 s).
+- An image for another project or chip is refused before anything is erased.
+- While a new image is on trial, a further update is refused (`409`).
+- A new image is confirmed only after the CPU↔ESP path is shown to work, because that path is the way back.
+- The update replaces only the app slot; the ESP boot loader and the partition table are not touched
+  ([flash layout](5-firmware.md#flash-layout-8-mb)).
+
+## Through the loader over USB
+
+This is the main path. Verified once on the test unit (1 196 448 bytes: question on the screen, trial boot, probe,
+confirmation). Run from the repository root.
+
+1. Dry run, checks on the PC only:
+   ```sh
+   python3 -m mcpscope.tools.l2.esp_installer --image mcpscope/esp/build_c5/dposesp.bin \
+           --gate-record /abs/gate_pins.json --rollback-dir /abs/rollback
+   ```
+   Expected: the image facts, the pin-check record found, and the list of actions. The device is not accessed.
+2. Install:
+   ```sh
+   DPOS_ROLLOUT_OK=1 python3 -m mcpscope.tools.l2.esp_installer --image mcpscope/esp/build_c5/dposesp.bin \
+           --gate-record /abs/gate_pins.json --rollback-dir /abs/rollback --go
+   ```
+3. What happens:
+   1. The tool checks that the loader offers the module update, the battery is at least 40 %, and the module is idle
+      (not on trial, no design load, key not pressed, no line driven, RESET = 1).
+   2. The image is sent in pieces and checked by CRC-32. It is received but not applied.
+   3. **A question appears on the device screen**: `MODULE FIRMWARE UPDATE`, with the running and the new version,
+      length and CRC-32. Hold **UPDATE** for 2 s to accept. With no answer in 60 s the update is refused.
+   4. The module restarts into the new firmware on trial.
+   5. The tool checks that the running version and CRC are the ones sent, and that the CPU↔ESP path works (a
+      probe upload that is cancelled; nothing is written).
+   6. The tool confirms. If any check fails, it does not confirm and waits for the automatic return.
+4. Check: `python3 -m mcpscope.tools.l2.esp_ctl state` shows the new version.
+
+Exit codes of `esp_installer`:
+
+| Code | Meaning |
+|---|---|
+| 0 | done and confirmed |
+| 1 | refused or link lost before the "apply" request; the previous firmware runs, nothing replaced |
+| 2 | outcome unknown after the "apply" request: read `esp_ctl state` |
+| 3 | the question on the screen was refused or not answered; nothing replaced |
+| 4 | not started (arguments, or no `DPOS_ROLLOUT_OK=1`); the device was not accessed |
+
+Related `esp_ctl` commands (each needs `--rollback-dir … --go` and `DPOS_ROLLOUT_OK=1`): `fw-cancel` discards an image
+the module has received but not applied; `probe` checks the update path without sending "apply"; `restart` restarts the
+module. `esp_ctl fw-stat` (read only) shows the update state.
+
+## Over Wi-Fi
+
+> **Known limit.** With loader 2.4.0 the PC tool for this path refuses to run (details at the end of this section). Use
+> the USB path above. The HTTP sequence itself is what the module's web page uses.
+
+Over Wi-Fi the device cannot ask its on-screen question. The module therefore applies an image received over Wi-Fi only
+when it was built with `UPD_WIFI_APPLY=1` (the default) **and** the CPU has not sent it a valid frame for at least
+60 s; otherwise it answers `409 NEED_DEVICE`, and you use the USB path.
+
+HTTP sequence ([HTTP API](http-api.md)):
+
+1. `POST /update?crc=XXXXXXXX` with the image: the image is received and checked, **not** applied.
+2. `POST /api/ota/apply?len=N&crc=XXXXXXXX`: applied only under the condition above; otherwise `409 NEED_DEVICE`.
+3. The module restarts into the new image on trial. Check `GET /api/status` (version, ELF hash).
+4. `POST /api/ota/confirm`. Without it the module returns to the previous image within 5 minutes.
+
+The module's web page (`http://dpos-esp/`) has an upload button that runs the same sequence.
+
+The PC tool for this path is `mcpscope/tools/m0/installer.py`:
+
+```sh
+python3 -m mcpscope.tools.m0.installer --image mcpscope/esp/build_c5/dposesp.bin --gate-record /abs/gate_pins.json \
+        --host dpos-esp --rollback-dir /abs/rollback [--pass-file /abs/admin-pass.txt]   # dry run
+```
+
+**Known limit.** This tool does not work with loader 2.4.0. It also reads the loader over the device's USB (battery and
+`GET_INFO`) and accepts only one loader build string, which is not `mcpscope-ldr41`. With loader 2.4.0 it stops at its
+first step with exit code 1, and nothing is changed. With the current loader, update the module through the loader over
+USB (above).
+
+Next: [Check the module](8-verification.md)

@@ -1,0 +1,161 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="800" viewBox="0 0 1100 800" font-family="DejaVu Sans, Arial, sans-serif" font-size="12">
+  <title>XIAO ESP32-C5 to FNIRSI DPOS350P: connections (firmware 0.15.0, as built)</title>
+  <defs>
+    <marker id="toR" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#222"/></marker>
+    <marker id="toL" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" refX="1" refY="4" orient="auto"><path d="M8,0 L0,4 L8,8 z" fill="#222"/></marker>
+  </defs>
+  <rect width="1100" height="800" fill="#ffffff"/>
+  <text x="550" y="26" text-anchor="middle" font-size="17" font-weight="bold">XIAO ESP32-C5 → DPOS350P: every wire (as built)</text>
+  <text x="550" y="44" text-anchor="middle" font-size="11" fill="#555">Arrows show who drives the line. Header rows counted top to bottom with the BNC connectors at the top; L / R = left / right column.</text>
+
+  <!-- XIAO box -->
+  <rect x="30" y="60" width="250" height="700" rx="8" fill="#f3f6fb" stroke="#222" stroke-width="1.5"/>
+  <text x="155" y="82" text-anchor="middle" font-weight="bold" font-size="14">XIAO ESP32-C5</text>
+  <text x="155" y="98" text-anchor="middle" font-size="10.5" fill="#555">pad (GPIO)</text>
+
+  <!-- section labels -->
+  <text x="300" y="72" font-weight="bold" fill="#1d4e89">JTAG — to FPGA (SRAM load, read-only scan)</text>
+  <text x="300" y="300" font-weight="bold" fill="#1d4e89">SPI0 bus shared with the NOR — link to the processor</text>
+  <text x="300" y="525" font-weight="bold" fill="#1d4e89">Power-button key</text>
+  <text x="300" y="607" font-weight="bold" fill="#1d4e89">Fan</text>
+  <text x="300" y="690" font-weight="bold" fill="#1d4e89">Power</text>
+
+  <!-- ===== JTAG ===== -->
+  <rect x="820" y="60" width="250" height="215" rx="6" fill="#fafafa" stroke="#222"/>
+  <text x="945" y="80" text-anchor="middle" font-weight="bold">FPGA JTAG header (4×2)</text>
+  <text x="945" y="95" text-anchor="middle" font-size="10.5" fill="#555">near the FPGA; numbers = FPGA pins</text>
+
+  <!-- TCK y=120 -->
+  <text x="270" y="124" text-anchor="end">MTDO (GPIO5)</text>
+  <line x1="280" y1="120" x2="818" y2="120" stroke="#222" stroke-width="1.5" marker-end="url(#toR)"/>
+  <text x="830" y="124">row 3 L · TCK (17)</text>
+  <line x1="330" y1="120" x2="330" y2="104" stroke="#222"/>
+  <rect x="324" y="88" width="12" height="16" fill="#fff" stroke="#222"/>
+  <text x="342" y="100" font-size="10.5">4.7 kΩ to GND</text>
+  <text x="450" y="100" font-size="10.5" fill="#555">out only during a JTAG operation, only with scope on</text>
+
+  <!-- TMS y=150 -->
+  <text x="270" y="154" text-anchor="end">MTCK (GPIO4)</text>
+  <line x1="280" y1="150" x2="818" y2="150" stroke="#222" stroke-width="1.5" marker-end="url(#toR)"/>
+  <text x="830" y="154">row 4 R · TMS (16)</text>
+  <text x="340" y="144" font-size="10.5" fill="#555">wire; internal pull-up only while RESET = 1 (external 10 kΩ removed)</text>
+
+  <!-- TDI y=180 -->
+  <text x="270" y="184" text-anchor="end">D2 (GPIO25)</text>
+  <line x1="280" y1="180" x2="818" y2="180" stroke="#222" stroke-width="1.5" marker-end="url(#toR)"/>
+  <text x="830" y="184">row 3 R · TDI (19)</text>
+  <text x="340" y="174" font-size="10.5" fill="#555">wire</text>
+
+  <!-- TDO y=210 -->
+  <text x="270" y="214" text-anchor="end">D0 (GPIO1)</text>
+  <line x1="282" y1="210" x2="820" y2="210" stroke="#222" stroke-width="1.5" marker-start="url(#toL)"/>
+  <text x="830" y="214">row 4 L · TDO (20)</text>
+  <text x="340" y="204" font-size="10.5" fill="#a11">ESP: input only — never an output</text>
+
+  <!-- GND y=240 -->
+  <text x="270" y="244" text-anchor="end">GND</text>
+  <line x1="280" y1="240" x2="820" y2="240" stroke="#222" stroke-width="1.5"/>
+  <text x="830" y="244">row 1 · GND, GND</text>
+  <text x="340" y="234" font-size="10.5" fill="#555">ground wire run together with the JTAG wires</text>
+  <text x="830" y="266" fill="#b00000" font-weight="bold" font-size="11">row 2: VCCO3 / core VCC — NEVER</text>
+
+  <!-- ===== SPI/FEL ===== -->
+  <rect x="820" y="290" width="250" height="215" rx="6" fill="#fafafa" stroke="#222"/>
+  <text x="945" y="310" text-anchor="middle" font-weight="bold">SPI/FEL header (4×2)</text>
+  <text x="945" y="325" text-anchor="middle" font-size="10.5" fill="#555">above the processor; NOR W25Q16 pins</text>
+
+  <!-- CS y=345 -->
+  <text x="270" y="349" text-anchor="end">D7 (GPIO12)</text>
+  <line x1="282" y1="345" x2="820" y2="345" stroke="#222" stroke-width="2.5" marker-start="url(#toL)"/>
+  <text x="830" y="349">row 3 L · CS (NOR 1)</text>
+  <text x="340" y="339" font-size="10.5" fill="#a11" font-weight="bold">DIRECT, no resistor — input only, no pull-ups (most dangerous)</text>
+
+  <!-- CLK y=375 -->
+  <text x="270" y="379" text-anchor="end">D8 (GPIO8)</text>
+  <line x1="282" y1="375" x2="820" y2="375" stroke="#222" stroke-width="1.5" marker-start="url(#toL)"/>
+  <rect x="690" y="369" width="36" height="12" fill="#fff" stroke="#222"/>
+  <text x="708" y="364" text-anchor="middle" font-size="10.5">100 Ω</text>
+  <text x="830" y="379">row 3 R · CLK (NOR 6)</text>
+  <text x="340" y="369" font-size="10.5" fill="#555">input only</text>
+
+  <!-- MOSI y=405 -->
+  <text x="270" y="409" text-anchor="end">D10 (GPIO10)</text>
+  <line x1="282" y1="405" x2="820" y2="405" stroke="#222" stroke-width="1.5" marker-start="url(#toL)"/>
+  <rect x="690" y="399" width="36" height="12" fill="#fff" stroke="#222"/>
+  <text x="708" y="394" text-anchor="middle" font-size="10.5">100 Ω</text>
+  <text x="830" y="409">row 4 R · MOSI (NOR 5)</text>
+  <text x="340" y="399" font-size="10.5" fill="#555">input only</text>
+
+  <!-- MISO y=435 -->
+  <text x="270" y="439" text-anchor="end">D9 (GPIO9)</text>
+  <line x1="280" y1="435" x2="818" y2="435" stroke="#222" stroke-width="1.5" marker-end="url(#toR)"/>
+  <rect x="690" y="429" width="36" height="12" fill="#fff" stroke="#222"/>
+  <text x="708" y="424" text-anchor="middle" font-size="10.5">100 Ω (must)</text>
+  <text x="830" y="439">row 4 L · MISO (NOR 2)</text>
+  <text x="340" y="429" font-size="10.5" fill="#555">out only in reply window ≤ 20 ms, CS = 1</text>
+
+  <!-- RESET y=465 -->
+  <text x="270" y="469" text-anchor="end">D1 (GPIO0)</text>
+  <line x1="280" y1="465" x2="818" y2="465" stroke="#222" stroke-width="1.5" stroke-dasharray="7,4" marker-end="url(#toR)"/>
+  <rect x="690" y="459" width="36" height="12" fill="#fff" stroke="#222"/>
+  <text x="708" y="454" text-anchor="middle" font-size="10.5">1 kΩ</text>
+  <text x="830" y="469">row 2 R · RESET (processor)</text>
+  <text x="340" y="459" font-size="10.5" fill="#555">open drain to 0 only; read: 1 = scope on</text>
+  <text x="830" y="494" fill="#b00000" font-weight="bold" font-size="11">row 2 L: 3.3 V — NEVER · row 1: GND</text>
+
+  <!-- ===== KEY ===== -->
+  <text x="270" y="549" text-anchor="end">MTDI (GPIO3)</text>
+  <line x1="280" y1="545" x2="553" y2="545" stroke="#222" stroke-width="1.5" marker-end="url(#toR)"/>
+  <rect x="440" y="539" width="36" height="12" fill="#fff" stroke="#222"/>
+  <text x="458" y="534" text-anchor="middle" font-size="10.5">100 Ω</text>
+  <rect x="555" y="528" width="140" height="52" rx="4" fill="#fff" stroke="#222" stroke-width="1.5"/>
+  <text x="625" y="548" text-anchor="middle" font-weight="bold">Q1 AO3400A</text>
+  <text x="625" y="564" text-anchor="middle" font-size="10.5">100 kΩ gate–source</text>
+  <text x="560" y="576" font-size="10">G</text>
+  <line x1="695" y1="538" x2="820" y2="538" stroke="#222" stroke-width="1.5"/>
+  <text x="700" y="533" font-size="10">D</text>
+  <line x1="695" y1="572" x2="820" y2="572" stroke="#222" stroke-width="1.5"/>
+  <text x="700" y="586" font-size="10">S</text>
+  <rect x="820" y="522" width="250" height="62" rx="6" fill="#fafafa" stroke="#222"/>
+  <text x="830" y="542">button pad K2 (≈ 3.95 V, high-Z)</text>
+  <text x="830" y="576">button pad K1 = GND</text>
+  <text x="340" y="566" font-size="10.5" fill="#a11">any press turns a running scope OFF</text>
+
+  <!-- ===== FAN ===== -->
+  <text x="270" y="631" text-anchor="end">D3 (GPIO7)</text>
+  <line x1="280" y1="627" x2="553" y2="627" stroke="#222" stroke-width="1.5" marker-end="url(#toR)"/>
+  <rect x="440" y="621" width="36" height="12" fill="#fff" stroke="#222"/>
+  <text x="458" y="616" text-anchor="middle" font-size="10.5">100 Ω</text>
+  <rect x="555" y="610" width="140" height="52" rx="4" fill="#fff" stroke="#222" stroke-width="1.5"/>
+  <text x="625" y="630" text-anchor="middle" font-weight="bold">Q2 AO3400A</text>
+  <text x="625" y="646" text-anchor="middle" font-size="10">100 kΩ gate → XIAO 3V3</text>
+  <line x1="695" y1="620" x2="820" y2="620" stroke="#222" stroke-width="1.5"/>
+  <text x="700" y="615" font-size="10">D → fan black</text>
+  <line x1="695" y1="654" x2="820" y2="654" stroke="#222" stroke-width="1.5"/>
+  <text x="700" y="668" font-size="10">S → connector (−)</text>
+  <rect x="820" y="602" width="250" height="70" rx="6" fill="#fafafa" stroke="#222"/>
+  <text x="830" y="619">fan 5 V: black wire via Q2</text>
+  <text x="830" y="634" font-size="10.5">SS34 across the fan: cathode to red (+),</text>
+  <text x="830" y="648" font-size="10.5">anode to Q2 drain.</text>
+  <text x="830" y="662" font-size="10.5">No ESP signal = full speed.</text>
+
+  <!-- ===== POWER ===== -->
+  <text x="270" y="714" text-anchor="end">BAT+</text>
+  <line x1="280" y1="710" x2="820" y2="710" stroke="#c00" stroke-width="2"/>
+  <rect x="540" y="703" width="44" height="14" rx="7" fill="#fff" stroke="#222"/>
+  <text x="562" y="700" text-anchor="middle" font-size="10.5">fuse ≈1 A (fitted)</text>
+  <text x="270" y="744" text-anchor="end">BAT−</text>
+  <line x1="280" y1="740" x2="820" y2="740" stroke="#222" stroke-width="2"/>
+  <rect x="820" y="690" width="250" height="66" rx="6" fill="#fafafa" stroke="#222"/>
+  <text x="830" y="714">battery + (red), 3.7 V Li-Po</text>
+  <text x="830" y="744">battery − (black) = board GND (0 Ω)</text>
+  <text x="340" y="734" font-size="10.5" fill="#555">past the power switch; deep sleep ≈ 0.01 mA when the scope is off</text>
+
+  <!-- not connected list inside XIAO box -->
+  <text x="42" y="272" font-size="10.5" font-weight="bold" fill="#b00000">Not connected:</text>
+  <text x="42" y="287" font-size="10.5">VBUS, 3V3 (except pull-ups),</text>
+  <text x="42" y="301" font-size="10.5">EN, BOOT, MTMS, D6 (boot log),</text>
+  <text x="42" y="315" font-size="10.5">D4 / D5 (planned I²C, unused)</text>
+  <text x="42" y="500" font-size="10.5" fill="#555">Firmware pin map:</text>
+  <text x="42" y="514" font-size="10.5" fill="#555">esp/firmware/main/pins.h</text>
+</svg>

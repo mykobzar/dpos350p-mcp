@@ -1,0 +1,9 @@
+# DS18B20 (Maxim): Convert T 0x44, Read Scratchpad 0xBE: T (le16, 1/16 C), TH, TL, config (resolution bits 6..5), CRC
+chip DS18B20
+bus onewire
+family 0x28
+match 0xBE
+field T C 2 s16le(0) / 16
+enum resolution bits(u8(4), 5, 2) : 0 9bit 1 10bit 2 11bit 3 12bit
+field TH C 0 s8(2)
+field TL C 0 s8(3)

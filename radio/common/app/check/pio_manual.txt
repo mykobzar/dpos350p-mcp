@@ -1,0 +1,93 @@
+# RADIO: manual analysis for the gate_c1.py gate (via check/gate_radio.py); produced by check/mk_manual.py from the listing of THIS
+# build, every site checked against an instruction pattern (see mk_manual.py); any source change → redo the analysis.
+# Author run; the independent re-check list (S0 §5.2) is separate.
+listing-sha256 940b7fe74de64fc012216544d9a81d708aed9c4f007653fb768dc65f21d26ae0
+pio 438016cc e58218a0 PE16..PE31=r put (fpga_bus.c, unchanged): r1 = ([PE_DAT] & 0xff) | (b << 8). All 15 calls of put@43801678: 438019a8 «lsr r1, r6, #8»; 438019b4 «uxtb r1, r6»; 438019d4 «ldrb r1, [r4, #1]!»; 43801bb8 «mov r1, #0»; 43801bc4 «mov r1, #1»; 43801f80 «lsr r1, r8, #8»; 43801f90 «uxtb r1, r8»; 43802174 «mov r1, r4 (r4 = 0)»; 43802184 «mov r1, #1»; 43802270 «mov r1, #0»; 43802280 «mov r1, #108»; 4380240c «mov r1, #3»; 43802418 «mov r1, #1»; 4380248c «mov r1, #3»; 43802498 «mov r1, #1». «lsr …, #8» — high byte of a u16 address, «uxtb»/«ldrb» — a byte: b ≤ 0xFF → only bits 8…15 (D0…D7) are written, bits 16…31 (PE20, PE21, PE22, PE24) are written back as read
+pio 43802424 e5834894 PE8..PE15=0 fpga_bus_power_off: «mov r4, r0» (argument family), «cmp r4, #0; bne» — the site is only on the r4 = 0 branch (put preserves r4): PE_CFG1 ← 0, D0…D7 are inputs
+pio 43806950 15853848 PC0=3,PC1=3,PC2=3,PC3=3,PC4..PC7=r spi_esp_open (core/spi_esp.c:181-183, copy of the base; SPI0 to the ESP — link/): r5 = 0x01C20000 («mov r5, #0; movt r5, #0x1c2»), address r5 + 0x848 = PC_CFG0; «ldr; uxth; cmp 0x3333; bfcne #0, #16; orrne; strne» — PC0…PC3 → function 3 (SPI0), only if not already 0x3333; PC4…PC7 written back as read; MISO (PC0) in function 3 is an input
+piox 43805550 e58218a0 01c208a0 PE20=1 ms5351.c gpio_init (as clkgen_gpio_init of the stock firmware; base core file unchanged): «beq 43805540» (43805494) with the flag «gpio not configured» = 0 after «cmp r2, #0» — r2 = 0, then «movt r2, #0x1c2» → 0x01C20000; address + 0x8a0/0x898 (PE_DAT: only bits 20/21 «orr»; PE_CFG2: bic 0x770000, orr 0x110000 — PE20, PE21 outputs, the rest written back as read). The MS5351M clock chip pins are allowed by S0 (as in C1TEST/TB_SET)
+piox 4380555c e58218a0 01c208a0 PE21=1 ms5351.c gpio_init (as clkgen_gpio_init of the stock firmware; base core file unchanged): «beq 43805540» (43805494) with the flag «gpio not configured» = 0 after «cmp r2, #0» — r2 = 0, then «movt r2, #0x1c2» → 0x01C20000; address + 0x8a0/0x898 (PE_DAT: only bits 20/21 «orr»; PE_CFG2: bic 0x770000, orr 0x110000 — PE20, PE21 outputs, the rest written back as read). The MS5351M clock chip pins are allowed by S0 (as in C1TEST/TB_SET)
+piox 4380556c e5821898 01c20898 PE20=1,PE21=1 ms5351.c gpio_init (as clkgen_gpio_init of the stock firmware; base core file unchanged): «beq 43805540» (43805494) with the flag «gpio not configured» = 0 after «cmp r2, #0» — r2 = 0, then «movt r2, #0x1c2» → 0x01C20000; address + 0x8a0/0x898 (PE_DAT: only bits 20/21 «orr»; PE_CFG2: bic 0x770000, orr 0x110000 — PE20, PE21 outputs, the rest written back as read). The MS5351M clock chip pins are allowed by S0 (as in C1TEST/TB_SET)
+piox 4380599c e58218a0 01c208a0 PE20=1 ms5351.c gpio_init (as clkgen_gpio_init of the stock firmware; base core file unchanged): «beq 43805990» (43805914) with the flag «gpio not configured» = 0 after «cmp r2, #0» — r2 = 0, then «movt r2, #0x1c2» → 0x01C20000; address + 0x8a0/0x898 (PE_DAT: only bits 20/21 «orr»; PE_CFG2: bic 0x770000, orr 0x110000 — PE20, PE21 outputs, the rest written back as read). The MS5351M clock chip pins are allowed by S0 (as in C1TEST/TB_SET)
+piox 438059a8 e58218a0 01c208a0 PE21=1 ms5351.c gpio_init (as clkgen_gpio_init of the stock firmware; base core file unchanged): «beq 43805990» (43805914) with the flag «gpio not configured» = 0 after «cmp r2, #0» — r2 = 0, then «movt r2, #0x1c2» → 0x01C20000; address + 0x8a0/0x898 (PE_DAT: only bits 20/21 «orr»; PE_CFG2: bic 0x770000, orr 0x110000 — PE20, PE21 outputs, the rest written back as read). The MS5351M clock chip pins are allowed by S0 (as in C1TEST/TB_SET)
+piox 438059b8 e5821898 01c20898 PE20=1,PE21=1 ms5351.c gpio_init (as clkgen_gpio_init of the stock firmware; base core file unchanged): «beq 43805990» (43805914) with the flag «gpio not configured» = 0 after «cmp r2, #0» — r2 = 0, then «movt r2, #0x1c2» → 0x01C20000; address + 0x8a0/0x898 (PE_DAT: only bits 20/21 «orr»; PE_CFG2: bic 0x770000, orr 0x110000 — PE20, PE21 outputs, the rest written back as read). The MS5351M clock chip pins are allowed by S0 (as in C1TEST/TB_SET)
+nonpio 43804028 e580e000 irq_init (irq.c, copy of the base): GICD (0x01C81000…: ICENABLER/ICPENDR/ICACTIVER 0x01C81180 + 4i, +0xfc, +0x1fc; IPRIORITYR r2 + 0x01C81400, ITARGETSR r2 + 0x01C81800) — not PIO
+nonpio 4380402c e583c000 irq_init (irq.c, copy of the base): GICD (0x01C81000…: ICENABLER/ICPENDR/ICACTIVER 0x01C81180 + 4i, +0xfc, +0x1fc; IPRIORITYR r2 + 0x01C81400, ITARGETSR r2 + 0x01C81800) — not PIO
+nonpio 43803fe0 e5832000 irq_init (irq.c, copy of the base): GICD (0x01C81000…: ICENABLER/ICPENDR/ICACTIVER 0x01C81180 + 4i, +0xfc, +0x1fc; IPRIORITYR r2 + 0x01C81400, ITARGETSR r2 + 0x01C81800) — not PIO
+nonpio 43803fe8 e58320fc irq_init (irq.c, copy of the base): GICD (0x01C81000…: ICENABLER/ICPENDR/ICACTIVER 0x01C81180 + 4i, +0xfc, +0x1fc; IPRIORITYR r2 + 0x01C81400, ITARGETSR r2 + 0x01C81800) — not PIO
+nonpio 43803fec e58321fc irq_init (irq.c, copy of the base): GICD (0x01C81000…: ICENABLER/ICPENDR/ICACTIVER 0x01C81180 + 4i, +0xfc, +0x1fc; IPRIORITYR r2 + 0x01C81400, ITARGETSR r2 + 0x01C81800) — not PIO
+nonpio 43804220 8583218c csi_irq_line_off (irq.c, copy of the base): GICD ICENABLER3 0x01C8118C (line 116) — not PIO
+nonpio 43804248 8583218c csi_irq_detach (irq.c, copy of the base): GICD ICENABLER3 0x01C8118C (line 116) — not PIO
+unvisited vectors 7 start.S: vector table «ldr pc, [pc, #…]» ×7 — jumps to the handlers, no writes
+unvisited open_job 6 43851c5c «mov	r0, #0» — longjmp return point (the address is a .word literal of this function; aac_arena_set_jmp): write «str r3, [r2, #20]» into a job field (r2 from the stack frame «ldr r2, [fp, #-104]»), then «b» backwards; not PIO
+unvisited decode_job 6 43851cf0 «mov	r0, #0» — longjmp return point (the address is a .word literal of this function; aac_arena_set_jmp): write «str r3, [r2, #100]» into a job field (r2 from the stack frame «ldr r2, [fp, #-104]»), then «b» backwards; not PIO
+unvisited dab_ofdm_step 3 438549a4 «nop	{0}» and 7 «.word» words after the unconditional «pop {r4, r5, r6, r7, r8, r9, sl, fp, pc}» (438549a0) — alignment and literal pool, unreachable
+unvisited block_idct 2 4383345c «nop	{0}» and 4 «.word» words after the unconditional «b 43833470 <block_idct+0x480>» (43833458) — alignment and literal pool, unreachable
+unvisited fb_fill 1 438011cc «andeq	r0, r0, r0» after the unconditional «b 4380116c <fb_fill+0xf0>» (438011c8) — alignment before literals/the next function, unreachable
+unvisited fb_init 1 4380131c «nop	{0}» after the unconditional «b 43801254 <fb_init+0x84>» (43801318) — alignment before literals/the next function, unreachable
+unvisited stock_b.part.0 1 43804f54 «nop	{0}» after the unconditional «pop {r4, pc}» (43804f50) — alignment before literals/the next function, unreachable
+unvisited fmg_af 1 438156b4 «andeq	r0, r0, r0» after the unconditional «pop {r4, r5, r6, pc}» (438156b0) — alignment before literals/the next function, unreachable
+unvisited fp2_get_mode 1 4381597c «andeq	r0, r0, r0» after the unconditional «bx lr» (43815978) — alignment before literals/the next function, unreachable
+unvisited fp2_ni 1 43815dbc «nop	{0}» after the unconditional «b 43815b64 <fp2_ni+0x1e4>» (43815db8) — alignment before literals/the next function, unreachable
+unvisited fp2_rise_db10 1 43815eac «nop	{0}» after the unconditional «pop {pc}  @ (ldr pc, [sp], #4)» (43815ea8) — alignment before literals/the next function, unreachable
+unvisited fp2_at 1 438163ec «nop	{0}» after the unconditional «b 43816300 <fp2_at+0xc0>» (438163e8) — alignment before literals/the next function, unreachable
+unvisited fp2_meas_end 1 43816f1c «nop	{0}» after the unconditional «pop {r4, r5, r6, r7, r8, r9, sl, pc}» (43816f18) — alignment before literals/the next function, unreachable
+unvisited init.part.0 1 438170b4 «nop	{0}» after the unconditional «pop {r4, r5, r6, pc}» (438170b0) — alignment before literals/the next function, unreachable
+unvisited __aeabi_l2f 1 43818564 «nop	{0}» after the unconditional «pop {r4, r5, r6, r7, pc}» (43818560) — alignment before literals/the next function, unreachable
+unvisited __aeabi_ul2f 1 4381862c «nop	{0}» after the unconditional «b 438185fc <__aeabi_ul2f+0x8c>» (43818628) — alignment before literals/the next function, unreachable
+unvisited __aeabi_d2ulz 1 438186b4 «nop	{0}» after the unconditional «bx lr» (438186b0) — alignment before literals/the next function, unreachable
+unvisited __aeabi_d2lz 1 438187c4 «nop	{0}» after the unconditional «bx lr» (438187c0) — alignment before literals/the next function, unreachable
+unvisited ui_sched_step 1 4381c36c «andeq	r0, r0, r0» after the unconditional «b 4381c244 <ui_sched_step+0x110>» (4381c368) — alignment before literals/the next function, unreachable
+unvisited fm_resamp_run 1 4381d294 «andeq	r0, r0, r0» after the unconditional «b 4381ccd0 <fm_resamp_run+0x350>» (4381d290) — alignment before literals/the next function, unreachable
+unvisited fm_fir_run 1 4381e954 «andeq	r0, r0, r0» after the unconditional «b 4381dbc4 <fm_fir_run+0x158>» (4381e950) — alignment before literals/the next function, unreachable
+unvisited fm_front_decim 1 4381f09c «andeq	r0, r0, r0» after the unconditional «b 4381ef88 <fm_front_decim+0x90>» (4381f098) — alignment before literals/the next function, unreachable
+unvisited fm_front_mix_ch 1 4381f1dc «nop	{0}» after the unconditional «b 4381f0c8 <fm_front_mix_ch+0x28>» (4381f1d8) — alignment before literals/the next function, unreachable
+unvisited fm_sincos 1 4381f70c «nop	{0}» after the unconditional «pop {r4, r5, r6, r7, r8, pc}» (4381f708) — alignment before literals/the next function, unreachable
+unvisited fm_exp 1 4381fd34 «nop	{0}» after the unconditional «b 4381fce8 <fm_exp+0xb0>» (4381fd30) — alignment before literals/the next function, unreachable
+unvisited fm_log 1 4381fee4 «nop	{0}» after the unconditional «bx lr» (4381fee0) — alignment before literals/the next function, unreachable
+unvisited fm_firwin 1 438206bc «nop	{0}» after the unconditional «b 4382061c <fm_firwin+0x35c>» (438206b8) — alignment before literals/the next function, unreachable
+unvisited fm_firwin2 1 4382097c «nop	{0}» after the unconditional «b 43820728 <fm_firwin2+0x48>» (43820978) — alignment before literals/the next function, unreachable
+unvisited fm_q15 1 43820b24 «nop	{0}» after the unconditional «pop {r4, r5, r6, r7, r8, r9, sl, pc}» (43820b20) — alignment before literals/the next function, unreachable
+unvisited fm_meas_init 1 43820ec4 «nop	{0}» after the unconditional «b 43820ba8 <fm_meas_init+0x78>» (43820ec0) — alignment before literals/the next function, unreachable
+unvisited fm_meas_cn_m2m4 1 43821ea4 «nop	{0}» after the unconditional «bx lr» (43821ea0) — alignment before literals/the next function, unreachable
+unvisited fm_meas_cn_mpx 1 43821f1c «nop	{0}» after the unconditional «pop {r4, pc}» (43821f18) — alignment before literals/the next function, unreachable
+unvisited fm_pll_init 1 438223cc «nop	{0}» after the unconditional «bx lr» (438223c8) — alignment before literals/the next function, unreachable
+unvisited fm_pll_freq_hz 1 438227fc «nop	{0}» after the unconditional «bx lr» (438227f8) — alignment before literals/the next function, unreachable
+unvisited rtp_apply.part.0 1 43822ddc «andeq	r0, r0, r0» after the unconditional «b 43822ac8 <rtp_apply.part.0+0x23c>» (43822dd8) — alignment before literals/the next function, unreachable
+unvisited block.constprop.0 1 438238dc «nop	{0}» after the unconditional «b 43823610 <block.constprop.0+0x830>» (438238d8) — alignment before literals/the next function, unreachable
+unvisited fm_rds_bits 1 43824b34 «andeq	r0, r0, r0» after the unconditional «b 43824544 <fm_rds_bits+0x14c>» (43824b30) — alignment before literals/the next function, unreachable
+unvisited shape_h 1 43824c04 «nop	{0}» after the unconditional «pop {r4, pc}» (43824c00) — alignment before literals/the next function, unreachable
+unvisited fm_rdsdem_run 1 43825adc «andeq	r0, r0, r0» after the unconditional «b 438250e4 <fm_rdsdem_run+0x1b4>» (43825ad8) — alignment before literals/the next function, unreachable
+unvisited fm_rx_default 1 43825b54 «nop	{0}» after the unconditional «bx lr» (43825b50) — alignment before literals/the next function, unreachable
+unvisited fm_rx_init 1 43825ddc «nop	{0}» after the unconditional «b 43825d6c <fm_rx_init+0x1ec>» (43825dd8) — alignment before literals/the next function, unreachable
+unvisited skc_sincos_ 1 43826af4 «nop	{0}» after the unconditional «pop {r4, r5, r6, r7, r8, pc}» (43826af0) — alignment before literals/the next function, unreachable
+unvisited image_db10.constprop.0 1 43826f04 «nop	{0}» after the unconditional «b 43826fcc <image_db10.constprop.0+0x44c>» (43826f00) — alignment before literals/the next function, unreachable
+unvisited skc_fft2048_ 1 43829924 «andeq	r0, r0, r0» after the unconditional «pop {r4, r5, r6, r7, r8, r9, sl, fp, pc}» (43829920) — alignment before literals/the next function, unreachable
+unvisited dabm_step 1 4382e3b4 «nop	{0}» after the unconditional «b 4382d7a0 <dabm_step+0x310>» (4382e3b0) — alignment before literals/the next function, unreachable
+unvisited dabm_ui_set 1 438325ac «nop	{0}» after the unconditional «b 438318c0 <dabm_ui_set+0x730>» (438325a8) — alignment before literals/the next function, unreachable
+unvisited mcu_output 1 43833f94 «nop	{0}» after the unconditional «b 43833978 <mcu_output+0x390>» (43833f90) — alignment before literals/the next function, unreachable
+unvisited huffext.constprop.0 1 43834b1c «andeq	r0, r0, r0» after the unconditional «pop {r4, r5, r6, r7, r8, r9, sl, pc}» (43834b18) — alignment before literals/the next function, unreachable
+unvisited jd_prepare 1 4383539c «nop	{0}» after the unconditional «b 43834ef4 <jd_prepare+0x3d4>» (43835398) — alignment before literals/the next function, unreachable
+unvisited aac_frame_decode 1 43838e7c «nop	{0}» after the unconditional «b 43838b38 <aac_frame_decode+0x648>» (43838e78) — alignment before literals/the next function, unreachable
+unvisited ps_free 1 4383e87c «andeq	r0, r0, r0» after the unconditional «b 43838234 <faad_free>» (4383e878) — alignment before literals/the next function, unreachable
+unvisited sbr_process_channel.isra.0 1 43845a9c «andeq	r0, r0, r0» after the unconditional «b 43845a30 <sbr_process_channel.isra.0+0x2a4>» (43845a98) — alignment before literals/the next function, unreachable
+unvisited sbrDecodeEnd 1 43845d84 «andeq	r0, r0, r0» after the unconditional «b 43838234 <faad_free>» (43845d80) — alignment before literals/the next function, unreachable
+unvisited sbrReset 1 43845f84 «nop	{0}» after the unconditional «pop {r3, r4, r5, r6, r7, r8, r9, sl, fp, pc}» (43845f80) — alignment before literals/the next function, unreachable
+unvisited aac_dab_open 1 43851e74 «nop	{0}» after the unconditional «b 43851e1c <aac_dab_open+0x10c>» (43851e70) — alignment before literals/the next function, unreachable
+unvisited dab_sincos 1 438526a4 «nop	{0}» after the unconditional «pop {r4, r5, r6, r7, r8, pc}» (438526a0) — alignment before literals/the next function, unreachable
+unvisited dab_fft_init 1 43852a84 «nop	{0}» after the unconditional «pop {r4, r5, r6, r7, pc}» (43852a80) — alignment before literals/the next function, unreachable
+unvisited dab_conv_encode 1 43853264 «andeq	r0, r0, r0» after the unconditional «pop {r4, r5, r6, r7, r8, pc}» (43853260) — alignment before literals/the next function, unreachable
+unvisited dab_eep_profile 1 4385339c «nop	{0}» after the unconditional «bx lr» (43853398) — alignment before literals/the next function, unreachable
+unvisited dab_firecode_ok 1 43853494 «andeq	r0, r0, r0» after the unconditional «pop {r4, pc}» (43853490) — alignment before literals/the next function, unreachable
+unvisited correct 1 43854114 «nop	{0}» after the unconditional «pop {r4, r5, r6, r7, r8, r9, sl, pc}» (43854110) — alignment before literals/the next function, unreachable
+unvisited dab_ofdm_snr_db 1 438545fc «nop	{0}» after the unconditional «bx lr» (438545f8) — alignment before literals/the next function, unreachable
+unvisited dab_msc_symbol 1 438572cc «andeq	r0, r0, r0» after the unconditional «b 43857118 <dab_msc_symbol+0x70>» (438572c8) — alignment before literals/the next function, unreachable
+unvisited subfield 1 43857cbc «nop	{0}» after the unconditional «b 43857ba0 <subfield+0x8d0>» (43857cb8) — alignment before literals/the next function, unreachable
+unvisited dab_rx_select 1 43858234 «andeq	r0, r0, r0» after the unconditional «pop {r4, pc}» (43858230) — alignment before literals/the next function, unreachable
+unvisited dp_r2_for_fs 1 4385865c «andeq	r0, r0, r0» after the unconditional «bx lr» (43858658) — alignment before literals/the next function, unreachable
+unvisited dp_s_for_r2 1 438586bc «nop	{0}» after the unconditional «bx lr» (438586b8) — alignment before literals/the next function, unreachable
+unvisited dp_rs_reset 1 4385870c «andeq	r0, r0, r0» after the unconditional «bx lr» (43858708) — alignment before literals/the next function, unreachable
+unvisited dp_rs_init 1 43858aac «nop	{0}» after the unconditional «b 43858950 <dp_rs_init+0x1e8>» (43858aa8) — alignment before literals/the next function, unreachable
+unvisited dp_aud_init 1 43858f34 «andeq	r0, r0, r0» after the unconditional «bx lr» (43858f30) — alignment before literals/the next function, unreachable
+unvisited dp_aud_rate 1 43859264 «nop	{0}» after the unconditional «b 43858f70 <dp_aud_rate+0x38>» (43859260) — alignment before literals/the next function, unreachable
+unvisited dab_pipe_work 1 4385a49c «nop	{0}» after the unconditional «b 4385a360 <dab_pipe_work+0x608>» (4385a498) — alignment before literals/the next function, unreachable

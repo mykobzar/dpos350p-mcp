@@ -1,0 +1,12 @@
+# BME280 (Bosch BST-BME280-DS002): T, P, RH; compensation by the calibration read at start (0x88.., 0xE1..)
+chip BME280
+bus i2c
+addr 0x76 0x77
+model reg8
+id 0xD0 0x60
+uses 0xF7 0xFA 0xF4 0xF2 0x88 0xE1
+hook bme280
+field T C 2 h(0)
+field P hPa 2 h(1)
+field RH % 1 h(2)
+enum mode bits(u8(0xF4), 0, 2) : 0 sleep 1 forced 2 forced 3 normal

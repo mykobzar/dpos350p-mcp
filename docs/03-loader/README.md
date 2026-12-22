@@ -1,0 +1,71 @@
+# The loader
+
+The loader is the base of the project's goal: one device whose functions are separate apps, each with its own FPGA
+design if it needs one, while the stock oscilloscope stays untouched and always available as "Standard". It draws the
+app menu, starts apps, and lets a PC (and through it an AI agent) install, start and update them over USB or Wi-Fi.
+These pages are for anyone who uses the device after [the install](../02-install/README.md).
+
+## What it does
+
+- Shows a menu with **"Standard"** (the stock firmware) and one row per app folder `/apps/<NAME>/`.
+- Before starting an app: checks the battery, has the ESP module load the app's FPGA design, reads the app's
+  calibration from the disk and passes a boot-info block to the app.
+- Installs and removes apps and updates itself on request from the PC.
+- Asks for a confirmation on the device screen before a loader update, a module firmware update and an app delete.
+- Talks to the FPGA only through its own bus code. Before a design load it waits up to 30 s after power-on for the
+  ESP module to come up.
+
+What it never does:
+
+- It never writes the SPI NOR flash; it has no NOR write code.
+- It writes the internal disk only on a request from the PC while it is in the menu. Nothing is written when an app
+  starts. The full list of what it writes: [../09-reference/disk-and-memory.md](../09-reference/disk-and-memory.md).
+
+## Version
+
+| Item | Value |
+|---|---|
+| Version | 2.4.0 |
+| Build string (shown by `info`, used by `--expect-version`) | `mcpscope-ldr41` |
+| File | `release/loader/DPOSMCP.BIN`, installed as `/DPOSMCP.BIN` |
+| Size | 70 852 bytes |
+| sha256 | `89f94160ae6226d539bce75698ad43bf4d33fc6c18a45271bcfba2501dd9dd4a` |
+| Source | `mcpscope/loader/src/` |
+
+## Status
+
+Confidence marks are explained in the [root README](../../README.md#confidence-marks).
+
+| Part | State | Numbers | Verified on |
+|---|---|---|---|
+| Menu, two-tap start, "Standard" | works | stock screen about 1.6 s, then the menu | 1 unit |
+| Start an app with its own FPGA design | works | needs the ESP module and battery ≥ 50 % | 1 unit |
+| PC link over USB | works | `8888:2222`, vendor class | 1 unit |
+| PC link over Wi-Fi | works | TCP 5350 through the ESP module | 1 unit |
+| Install and delete apps | works | delete needs a 2 s hold on the screen | 1 unit |
+| Loader update over Wi-Fi | works | once | 1 unit |
+| Loader update over USB | works | twice | 1 unit |
+| Go back to an older loader by update | partly | normal update procedure | PC model only |
+| Install 2.4.0 by copying through "USB connect" | partly | done 6 times with earlier loader files | not verified for 2.4.0 |
+| Screenshot by memory read over USB | works | 1 226 400 bytes per frame | 1 unit |
+| Read the SPI NOR flash | not there | — | — |
+
+## Pages
+
+1. [menu.md](menu.md): the menu, "Standard", starting and leaving apps.
+2. [pc-tool.md](pc-tool.md): the PC link, the command-line tool, screenshots.
+3. [apps.md](apps.md): install, start, roll back and delete an app.
+4. [update.md](update.md): replace the loader with a newer (or older) file.
+
+## Known limits
+
+- No direct switch from one app to another: reboot or power off.
+- After an app ran with its own FPGA design, power the device off and on before "Standard"
+  ([menu.md](menu.md#standard)).
+- In "Standard" the PC link accepts only reads and REBOOT.
+- Over Wi-Fi there is no screenshot. Over USB the Wi-Fi tool cannot check which FPGA design is loaded, so it refuses
+  `start Standard` and `loader-update` there; a USB loader update uses `mcpscope/tools/l1/installer.py`
+  ([update.md](update.md#over-usb)).
+- A loader update has a short window in which a power cut leaves the device in the stock firmware
+  ([update.md](update.md#the-remaining-risk)).
+- Building the loader and its pin check: [../08-develop/loader-build.md](../08-develop/loader-build.md).

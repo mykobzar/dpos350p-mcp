@@ -1,0 +1,21 @@
+1 stream without heating: 40 → 75 → 40
+2 heating during the stream and cool-down: 75 → 100 → 75 (stream running)
+3 a temperature jump during the cool-down count resets the count
+4 end of stream with a hot chip: 100 holds until cooled → idle
+5 end of stream with a cold chip → idle at once
+6 stream restarted during cool-down: 100 until cooled → 75 → idle
+7 manual level during the stream
+8 stream=0: the stream does not raise it, overheating raises and lowers it
+9 stream bypassing the ESP (USB): wifi_stream = 0 → idle
+10 sensor not readable: overheating is not cleared without readings
+all scenarios passed
+key_logic: OK (28 groups)
+NET OK: scenarios 20, checks 2454482, failures 0
+UPD_WIFI_APPLY=1
+probe with a wrong checksum — FAILED CRC; more than 64 KB — SIZE
+M0.2 op 5: OK after a failure (FAILED), after a probe (PROBE_OK), an abandoned receive (60 s), a cancel
+OK: scenarios 49, checks 1342382, failures 0
+UPD_WIFI_APPLY=0
+probe with a wrong checksum — FAILED CRC; more than 64 KB — SIZE
+M0.2 op 5: OK after a failure (FAILED), after a probe (PROBE_OK), an abandoned receive (60 s), a cancel
+OK: scenarios 46, checks 1342369, failures 0

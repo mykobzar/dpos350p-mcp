@@ -1,0 +1,30 @@
+{
+ "gate": "pins",
+ "note": "Pin gate (S0 §5.1) FAST 0xF2FA: author run and independent re-check run - PASS. 24 mA on adc_clk[0..7] (2026-12-12). PE0 window OK (same numbers as 0xF2F9), SSRAM 0, f2h_paths --fast OK (author records).",
+ "entries": [
+  {
+   "kind": "fpga",
+   "file": "0000F2FA.bin",
+   "sha256": "746587504f02fe5d9e8f8341a603eab8249555fef813eed11238edfd07909144",
+   "usercode": "0x0000F2FA",
+   "discrepancies": 0,
+   "pins_gate": "pass",
+   "author": {
+    "discrepancies": 0,
+    "tool_sha256": "95c1d5d5f5b06ff020b165578ebb324cab538d8f5e242e4425daa1046a0d92cd",
+    "run": "mcpscope/ref/p6/int/pincheck.json (P-6 Z2, build p4r1m2d11; 148 pins; cst_drive 24)"
+   },
+   "review": {
+    "discrepancies": 0,
+    "pin_list": "base",
+    "tool_sha256": "95c1d5d5f5b06ff020b165578ebb324cab538d8f5e242e4425daa1046a0d92cd",
+    "run": "independent re-check — PASS: pincheck in its own run (s.bin = 0000F2FA.bin), 148 pins, 0 discrepancies, cst_drive 24 (pincheck_review.json); report pin tables versus 0xF2F9 — the only difference is Drive 12→24 on 8 clocks (16 lines); bits of all 148 I/O cells in the .bin (Apicula) versus 0xF2F9 — only the 8 clock cells differ, only in DRIVE group bits"
+   },
+   "report": "P-6 Z2 author pin check and independent pin re-check",
+   "checked_by": [
+    "author: P-6 Z2 (ref/p6/int/pincheck.json)",
+    "independent re-check — PASS on pins and on the gate tools"
+   ]
+  }
+ ]
+}

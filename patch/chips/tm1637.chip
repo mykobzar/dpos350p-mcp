@@ -1,0 +1,4 @@
+# TM1637 (Titan Micro) 4/6-digit 7-segment display driver: CLK + DIO, LSB first; 0x40 data, 0xC0+a address + segments, 0x88+b on
+chip TM1637
+bus tm1637
+hook tm1637

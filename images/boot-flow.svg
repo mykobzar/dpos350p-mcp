@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="860" viewBox="0 0 960 860" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#333"/>
+    </marker>
+    <style>
+      .box{fill:#ffffff;stroke:#333;stroke-width:1.4}
+      .nor{fill:#eef3fb;stroke:#3a5a8c;stroke-width:1.4}
+      .disk{fill:#eef8ee;stroke:#3a7a3a;stroke-width:1.4}
+      .ours{fill:#fff6e6;stroke:#b06a00;stroke-width:1.6}
+      .warn{fill:#fdecec;stroke:#a33;stroke-width:1.4}
+      .t{fill:#111}
+      .s{fill:#444;font-size:11.5px}
+      .h{font-weight:bold}
+      .ln{stroke:#333;stroke-width:1.3;fill:none;marker-end:url(#a)}
+      .lbl{fill:#333;font-size:11.5px}
+    </style>
+  </defs>
+  <rect x="0" y="0" width="960" height="860" fill="#ffffff"/>
+  <text x="20" y="28" class="t h" font-size="17">DPOS350P boot chain with the mcpscope loader</text>
+  <text x="20" y="48" class="s">Blue = SPI NOR (vendor code; changed only once, by the stock updater, when you install the patched .iso).</text>
+  <text x="20" y="64" class="s">Green = file on the internal disk (SD-NAND, FAT16). Orange = code from this project.</text>
+
+  <rect class="box" x="370" y="80" width="220" height="40" rx="6"/>
+  <text x="480" y="105" text-anchor="middle" class="t">Power on: SoC boot ROM</text>
+  <path class="ln" d="M480,120 L480,145"/>
+
+  <rect class="nor" x="330" y="145" width="300" height="56" rx="6"/>
+  <text x="480" y="167" text-anchor="middle" class="t h">BT0 / SPL (NOR 0x000000)</text>
+  <text x="480" y="186" text-anchor="middle" class="s">magic "eGON.EXE" at NOR 0xA8000 ?</text>
+
+  <path class="ln" d="M630,173 L700,173"/>
+  <text x="640" y="166" class="lbl">no</text>
+  <rect class="nor" x="700" y="140" width="240" height="78" rx="6"/>
+  <text x="820" y="160" text-anchor="middle" class="t h">Stock updater EXE1 (NOR 0x18000)</text>
+  <text x="820" y="178" text-anchor="middle" class="s">*.iso in disk root: write NOR 0x58000..,</text>
+  <text x="820" y="193" text-anchor="middle" class="s">verify, write magic last, delete .iso.</text>
+  <text x="820" y="208" text-anchor="middle" class="s">No .iso: shows up as a USB disk.</text>
+
+  <path class="ln" d="M480,201 L480,235"/>
+  <text x="488" y="222" class="lbl">yes</text>
+
+  <rect class="nor" x="250" y="235" width="460" height="80" rx="6"/>
+  <text x="480" y="256" text-anchor="middle" class="t h">Stock firmware 2025-06-19 (EXE2, NOR 0xA8000), patched</text>
+  <text x="480" y="275" text-anchor="middle" class="s">Valid *.iso in the disk root: zero the EXE2 header, reboot into the updater.</text>
+  <text x="480" y="291" text-anchor="middle" class="s">Otherwise the stock UI and main loop start.</text>
+  <text x="480" y="307" text-anchor="middle" class="s">Stage 0 (4 KB, in a zero gap of the image) replaces one call in the main loop.</text>
+  <path class="ln" d="M710,260 C760,260 800,240 812,220"/>
+
+  <path class="ln" d="M480,315 L480,345"/>
+  <rect class="ours" x="270" y="345" width="420" height="70" rx="6"/>
+  <text x="480" y="366" text-anchor="middle" class="t h">Stage 0 (patch/loader/loader.c)</text>
+  <text x="480" y="385" text-anchor="middle" class="s">first 60 frames (about 1.6 s): screen touched? -> stay in stock firmware</text>
+  <text x="480" y="402" text-anchor="middle" class="s">else read /DPOSMCP.BIN: magic, address, size, entry, word sum</text>
+
+  <path class="ln" d="M270,380 L150,380 L150,445"/>
+  <text x="160" y="372" class="lbl">touch, or file</text>
+  <text x="160" y="398" class="lbl">missing / rejected</text>
+  <rect class="nor" x="40" y="445" width="220" height="62" rx="6"/>
+  <text x="150" y="467" text-anchor="middle" class="t h">Stock oscilloscope</text>
+  <text x="150" y="485" text-anchor="middle" class="s">System -> "USB connect"</text>
+  <text x="150" y="500" text-anchor="middle" class="s">= recovery path (USB disk)</text>
+
+  <path class="ln" d="M480,415 L480,445"/>
+  <text x="488" y="436" class="lbl">file accepted</text>
+  <rect class="disk" x="370" y="445" width="220" height="30" rx="6"/>
+  <text x="480" y="465" text-anchor="middle" class="t">/DPOSMCP.BIN (disk root)</text>
+  <path class="ln" d="M480,475 L480,495"/>
+
+  <rect class="ours" x="250" y="495" width="460" height="96" rx="6"/>
+  <text x="480" y="516" text-anchor="middle" class="t h">mcpscope loader 2.4.0 (runs inside the stock firmware)</text>
+  <text x="480" y="535" text-anchor="middle" class="s">Top line: "LOADER 2.4.0   TAP TWICE TO START   BAT 80%"</text>
+  <text x="480" y="552" text-anchor="middle" class="s">First row "Standard", then one row per folder /apps/&lt;NAME&gt;/</text>
+  <text x="480" y="569" text-anchor="middle" class="s">PC link: USB (8888:2222, vendor class) and Wi-Fi (through the ESP32 mod, TCP 5350)</text>
+  <text x="480" y="584" text-anchor="middle" class="s">Loader update, app delete, ESP update: only after a question on the screen</text>
+
+  <path class="ln" d="M250,560 L150,560 L150,507"/>
+  <text x="160" y="578" class="lbl">"Standard"</text>
+
+  <path class="ln" d="M480,591 L480,625"/>
+  <text x="488" y="612" class="lbl">app row tapped twice (or APP_START from the PC)</text>
+  <rect class="ours" x="200" y="625" width="560" height="112" rx="6"/>
+  <text x="480" y="646" text-anchor="middle" class="t h">App start (loader)</text>
+  <text x="480" y="665" text-anchor="middle" class="s">1. APP.INF: length + CRC-32 of APP.BIN; header and word sum</text>
+  <text x="480" y="681" text-anchor="middle" class="s">2-4. FPGA design from /apps/&lt;NAME&gt;/FPGA/: the ESP32 loads it into FPGA SRAM over JTAG</text>
+  <text x="480" y="697" text-anchor="middle" class="s">(battery at least 50 %), then the loader identifies it on the bus (signature "S9")</text>
+  <text x="480" y="713" text-anchor="middle" class="s">5. calibration from CAL/   6. info block "DBI1" at 0x43700000   7. jump; never returns</text>
+  <text x="480" y="729" text-anchor="middle" class="s">Any failure: reason on the screen and to the PC; the menu stays</text>
+
+  <path class="ln" d="M480,737 L480,765"/>
+  <rect class="ours" x="300" y="765" width="360" height="56" rx="6"/>
+  <text x="480" y="786" text-anchor="middle" class="t h">App (bare metal, owns the whole device)</text>
+  <text x="480" y="805" text-anchor="middle" class="s">leave: REBOOT, watchdog, or power off -> back to the top</text>
+
+  <rect class="warn" x="700" y="765" width="240" height="56" rx="6"/>
+  <text x="820" y="786" text-anchor="middle" class="t">Never written by any part:</text>
+  <text x="820" y="805" text-anchor="middle" class="s">NOR 0x1EB000..0x1FFFFF (calibration)</text>
+</svg>

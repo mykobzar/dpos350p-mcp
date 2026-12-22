@@ -1,0 +1,13 @@
+# HLK-LD2410 (Hi-Link) presence radar: 256000 8N1, report F4 F3 F2 F1, length (le16), type 02 (basic) AA, state,
+# moving distance (cm) / energy, still distance / energy, detection distance, 55 00, F8 F7 F6 F5
+chip LD2410
+bus uart
+frame 0xF4 0xF3 0xF2 0xF1
+length le16 4 10
+check none
+enum target u8(8) : 0 none 1 moving 2 still 3 both
+field moving cm 0 u16le(9)
+field moving_en % 0 u8(11)
+field still cm 0 u16le(12)
+field still_en % 0 u8(14)
+field distance cm 0 u16le(15)

@@ -1,0 +1,6 @@
+# DS18S20 / DS1820 (Maxim): Read Scratchpad 0xBE: T (le16, 1/2 C), extended: T - 0.25 + (COUNT_PER_C - COUNT_REMAIN) / COUNT_PER_C
+chip DS18S20
+bus onewire
+family 0x10
+match 0xBE
+field T C 2 u8d(7, 0) ? (s16le(0) >> 1) - 0.25 + (u8(7) - u8(6)) / u8(7) : s16le(0) / 2

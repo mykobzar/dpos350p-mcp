@@ -1,0 +1,14 @@
+# MPU-6050 / 6500 / 9250 (InvenSense): WHO_AM_I 0x75; accel 0x3B.. (FS 0x1C bits 4..3), temperature 0x41, gyro 0x43.. (FS 0x1B)
+chip MPU6050
+bus i2c
+addr 0x68 0x69
+model reg8
+id 0x75 0x68 0x70 0x71 0x73
+uses 0x3B 0x43 0x6B 0x1B 0x1C
+field ax g 3 s16(0x3B) * pow2(bits(u8d(0x1C, 0), 3, 2)) / 16384
+field ay g 3 s16(0x3D) * pow2(bits(u8d(0x1C, 0), 3, 2)) / 16384
+field az g 3 s16(0x3F) * pow2(bits(u8d(0x1C, 0), 3, 2)) / 16384
+field T C 1 s16(0x41) / 340 + 36.53
+field gx dps 1 s16(0x43) * pow2(bits(u8d(0x1B, 0), 3, 2)) / 131
+field gy dps 1 s16(0x45) * pow2(bits(u8d(0x1B, 0), 3, 2)) / 131
+field gz dps 1 s16(0x47) * pow2(bits(u8d(0x1B, 0), 3, 2)) / 131

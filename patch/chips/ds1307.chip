@@ -1,0 +1,9 @@
+# DS1307 (Maxim): time / date in BCD (registers 0..6, 24-hour), control 0x07, RAM 0x08..0x3F
+chip DS1307
+bus i2c
+addr 0x68
+model reg8
+uses 0x00 0x07 0x08
+field time - hms bcd(u8(2) & 0x3F), bcd(u8(1)), bcd(u8(0) & 0x7F)
+field date - dmy bcd(u8(4)), bcd(u8(5) & 0x1F), bcd(u8(6))
+enum clock bits(u8(0), 7, 1) : 0 running 1 halted

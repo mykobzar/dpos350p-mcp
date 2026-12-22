@@ -1,0 +1,177 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="640" viewBox="0 0 1100 640" font-family="DejaVu Sans, Arial, sans-serif" font-size="12">
+  <title>DPOS350P headers and XIAO ESP32-C5 pads as seen in the scope (BNC connectors at the top)</title>
+  <defs>
+    <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="8" height="8" fill="#fde8e8"/><line x1="0" y1="0" x2="0" y2="8" stroke="#e0a0a0" stroke-width="3"/>
+    </pattern>
+  </defs>
+  <rect width="1100" height="640" fill="#ffffff"/>
+  <text x="550" y="26" text-anchor="middle" font-size="17" font-weight="bold">Headers and pads as seen on the board (component side, BNC connectors at the top)</text>
+  <text x="550" y="44" text-anchor="middle" font-size="11" fill="#555">Rows counted top to bottom. Blue = connected to the module · grey = ground · hatched red = never connect · white = not used</text>
+
+  <!-- ================= SPI/FEL ================= -->
+  <text x="175" y="78" text-anchor="middle" font-weight="bold" font-size="14">SPI/FEL header 4×2</text>
+  <text x="175" y="94" text-anchor="middle" font-size="10.5" fill="#555">above the processor · ↑ BNC side</text>
+  <text x="105" y="114" text-anchor="middle" font-size="11" fill="#555">L</text>
+  <text x="245" y="114" text-anchor="middle" font-size="11" fill="#555">R</text>
+  <g>
+    <!-- row 1 -->
+    <rect x="40" y="120" width="130" height="58" fill="#e6e6e6" stroke="#222"/>
+    <text x="105" y="145" text-anchor="middle" font-weight="bold">GND</text>
+    <rect x="180" y="120" width="130" height="58" fill="#e6e6e6" stroke="#222"/>
+    <text x="245" y="145" text-anchor="middle" font-weight="bold">GND</text>
+    <!-- row 2 -->
+    <rect x="40" y="188" width="130" height="58" fill="url(#hatch)" stroke="#b00000" stroke-width="1.5"/>
+    <text x="105" y="210" text-anchor="middle" font-weight="bold">3.3 V</text>
+    <text x="105" y="226" text-anchor="middle" font-size="10.5" fill="#b00000">NEVER (3.09 V)</text>
+    <rect x="180" y="188" width="130" height="58" fill="#dbe9f9" stroke="#222"/>
+    <text x="245" y="210" text-anchor="middle" font-weight="bold">RESET</text>
+    <text x="245" y="226" text-anchor="middle" font-size="10.5">→ D1, 1 kΩ</text>
+    <text x="245" y="240" text-anchor="middle" font-size="10">open drain</text>
+    <!-- row 3 -->
+    <rect x="40" y="256" width="130" height="58" fill="#dbe9f9" stroke="#222" stroke-width="2.5"/>
+    <text x="105" y="278" text-anchor="middle" font-weight="bold">CS (NOR 1)</text>
+    <text x="105" y="294" text-anchor="middle" font-size="10.5">→ D7, direct</text>
+    <text x="105" y="308" text-anchor="middle" font-size="10" fill="#b00000">input only!</text>
+    <rect x="180" y="256" width="130" height="58" fill="#dbe9f9" stroke="#222"/>
+    <text x="245" y="278" text-anchor="middle" font-weight="bold">CLK (NOR 6)</text>
+    <text x="245" y="294" text-anchor="middle" font-size="10.5">→ D8, 100 Ω</text>
+    <!-- row 4 -->
+    <rect x="40" y="324" width="130" height="58" fill="#dbe9f9" stroke="#222"/>
+    <text x="105" y="346" text-anchor="middle" font-weight="bold">MISO (NOR 2)</text>
+    <text x="105" y="362" text-anchor="middle" font-size="10.5">→ D9, 100 Ω</text>
+    <rect x="180" y="324" width="130" height="58" fill="#dbe9f9" stroke="#222"/>
+    <text x="245" y="346" text-anchor="middle" font-weight="bold">MOSI (NOR 5)</text>
+    <text x="245" y="362" text-anchor="middle" font-size="10.5">→ D10, 100 Ω</text>
+  </g>
+  <text x="30" y="406" font-size="10.5" fill="#555">Continuity to the W25Q16 NOR checked.</text>
+  <text x="30" y="420" font-size="10.5" fill="#555">3.3 V pin = NOR pins 8, 3, 7. RESET → R11 reset</text>
+  <text x="30" y="434" font-size="10.5" fill="#555">pin per datasheet (not checked by continuity).</text>
+  <text x="30" y="448" font-size="10.5" fill="#555">CS to GND at power-up = FEL mode (not used).</text>
+
+  <!-- ================= JTAG ================= -->
+  <text x="545" y="78" text-anchor="middle" font-weight="bold" font-size="14">FPGA JTAG header 4×2</text>
+  <text x="545" y="94" text-anchor="middle" font-size="10.5" fill="#555">lower right of the GW1N-9 · ↑ BNC side</text>
+  <text x="475" y="114" text-anchor="middle" font-size="11" fill="#555">L</text>
+  <text x="615" y="114" text-anchor="middle" font-size="11" fill="#555">R</text>
+  <g>
+    <rect x="410" y="120" width="130" height="58" fill="#e6e6e6" stroke="#222"/>
+    <text x="475" y="145" text-anchor="middle" font-weight="bold">GND</text>
+    <text x="475" y="161" text-anchor="middle" font-size="10">ground wire to module</text>
+    <rect x="550" y="120" width="130" height="58" fill="#e6e6e6" stroke="#222"/>
+    <text x="615" y="145" text-anchor="middle" font-weight="bold">GND</text>
+
+    <rect x="410" y="188" width="130" height="58" fill="url(#hatch)" stroke="#b00000" stroke-width="1.5"/>
+    <text x="475" y="210" text-anchor="middle" font-weight="bold">VCCO3</text>
+    <text x="475" y="226" text-anchor="middle" font-size="10.5" fill="#b00000">NEVER (3.0 V)</text>
+    <rect x="550" y="188" width="130" height="58" fill="url(#hatch)" stroke="#b00000" stroke-width="1.5"/>
+    <text x="615" y="210" text-anchor="middle" font-weight="bold">FPGA core VCC</text>
+    <text x="615" y="226" text-anchor="middle" font-size="10.5" fill="#b00000">NEVER (1.2 V)</text>
+
+    <rect x="410" y="256" width="130" height="58" fill="#dbe9f9" stroke="#222"/>
+    <text x="475" y="278" text-anchor="middle" font-weight="bold">TCK (pin 17)</text>
+    <text x="475" y="294" text-anchor="middle" font-size="10.5">→ MTDO</text>
+    <text x="475" y="308" text-anchor="middle" font-size="10">4.7 kΩ to GND</text>
+    <rect x="550" y="256" width="130" height="58" fill="#dbe9f9" stroke="#222"/>
+    <text x="615" y="278" text-anchor="middle" font-weight="bold">TDI (pin 19)</text>
+    <text x="615" y="294" text-anchor="middle" font-size="10.5">→ D2</text>
+
+    <rect x="410" y="324" width="130" height="58" fill="#dbe9f9" stroke="#222"/>
+    <text x="475" y="346" text-anchor="middle" font-weight="bold">TDO (pin 20)</text>
+    <text x="475" y="362" text-anchor="middle" font-size="10.5">→ D0</text>
+    <text x="475" y="376" text-anchor="middle" font-size="10" fill="#b00000">ESP input only</text>
+    <rect x="550" y="324" width="130" height="58" fill="#dbe9f9" stroke="#222"/>
+    <text x="615" y="346" text-anchor="middle" font-weight="bold">TMS (pin 16)</text>
+    <text x="615" y="362" text-anchor="middle" font-size="10.5">→ MTCK</text>
+  </g>
+  <text x="400" y="406" font-size="10.5" fill="#555">Pin numbers: GW1N-9 EQ176. Checked by continuity;</text>
+  <text x="400" y="420" font-size="10.5" fill="#555">IDCODE 0x1100481B read through it.</text>
+  <text x="400" y="434" font-size="10.5" fill="#555">JTAGSEL_N (9) and RECONFIG_N (21) are not</text>
+  <text x="400" y="448" font-size="10.5" fill="#555">on this header. Top row holes sit in the ground fill.</text>
+
+  <!-- ================= XIAO ================= -->
+  <text x="896" y="78" text-anchor="middle" font-weight="bold" font-size="14">XIAO ESP32-C5 as mounted</text>
+  <text x="896" y="94" text-anchor="middle" font-size="10.5" fill="#555">back side up, USB down, glued face-down on the shield</text>
+  <text x="764" y="114" text-anchor="middle" font-size="10.5" fill="#555">left edge</text>
+  <text x="896" y="114" text-anchor="middle" font-size="10.5" fill="#555">back pads (approx.)</text>
+  <text x="1028" y="114" text-anchor="middle" font-size="10.5" fill="#555">right edge</text>
+  <rect x="716" y="118" width="360" height="330" rx="10" fill="#f7f7f7" stroke="#222" stroke-width="1.5"/>
+  <g font-size="10.5">
+    <!-- columns: left edge x=720..808, pads 852..896 / 896..940 ... use cells -->
+    <!-- row 1 y=122 -->
+    <rect x="720" y="122" width="88" height="42" fill="#ffffff" stroke="#888"/>
+    <text x="764" y="140" text-anchor="middle" font-weight="bold">D6</text><text x="764" y="155" text-anchor="middle">free (boot log)</text>
+    <rect x="984" y="122" width="88" height="42" fill="#dbe9f9" stroke="#222"/>
+    <text x="1028" y="140" text-anchor="middle" font-weight="bold">D7 · G12</text><text x="1028" y="155" text-anchor="middle">CS</text>
+    <!-- row 2 y=168 -->
+    <rect x="720" y="168" width="88" height="42" fill="#ffffff" stroke="#888"/>
+    <text x="764" y="186" text-anchor="middle" font-weight="bold">D5 · G24</text><text x="764" y="201" text-anchor="middle">unused</text>
+    <rect x="984" y="168" width="88" height="42" fill="#dbe9f9" stroke="#222"/>
+    <text x="1028" y="186" text-anchor="middle" font-weight="bold">D8 · G8</text><text x="1028" y="201" text-anchor="middle">CLK</text>
+    <!-- row 3 y=214 -->
+    <rect x="720" y="214" width="88" height="42" fill="#ffffff" stroke="#888"/>
+    <text x="764" y="232" text-anchor="middle" font-weight="bold">D4 · G23</text><text x="764" y="247" text-anchor="middle">unused</text>
+    <rect x="852" y="214" width="44" height="42" fill="#ffe2c6" stroke="#222"/>
+    <text x="874" y="232" text-anchor="middle" font-weight="bold">BAT+</text><text x="874" y="247" text-anchor="middle" font-size="9">batt +</text>
+    <rect x="896" y="214" width="44" height="42" fill="#e6e6e6" stroke="#222"/>
+    <text x="918" y="232" text-anchor="middle" font-weight="bold">BAT−</text><text x="918" y="247" text-anchor="middle" font-size="9">batt −</text>
+    <rect x="984" y="214" width="88" height="42" fill="#dbe9f9" stroke="#222"/>
+    <text x="1028" y="232" text-anchor="middle" font-weight="bold">D9 · G9</text><text x="1028" y="247" text-anchor="middle">MISO</text>
+    <!-- row 4 y=260 -->
+    <rect x="720" y="260" width="88" height="42" fill="#dbe9f9" stroke="#222"/>
+    <text x="764" y="278" text-anchor="middle" font-weight="bold">D3 · G7</text><text x="764" y="293" text-anchor="middle">fan gate</text>
+    <rect x="830" y="260" width="66" height="42" fill="url(#hatch)" stroke="#b00000"/>
+    <text x="863" y="278" text-anchor="middle" font-weight="bold">BOOT</text><text x="863" y="293" text-anchor="middle" fill="#b00000">never</text>
+    <rect x="896" y="260" width="66" height="42" fill="#ffffff" stroke="#888"/>
+    <text x="929" y="278" text-anchor="middle" font-weight="bold">3V3</text><text x="929" y="293" text-anchor="middle" font-size="9">own pull-ups only</text>
+    <rect x="984" y="260" width="88" height="42" fill="#dbe9f9" stroke="#222"/>
+    <text x="1028" y="278" text-anchor="middle" font-weight="bold">D10 · G10</text><text x="1028" y="293" text-anchor="middle">MOSI</text>
+    <!-- row 5 y=306 -->
+    <rect x="720" y="306" width="88" height="42" fill="#dbe9f9" stroke="#222"/>
+    <text x="764" y="324" text-anchor="middle" font-weight="bold">D2 · G25</text><text x="764" y="339" text-anchor="middle">TDI</text>
+    <rect x="830" y="306" width="66" height="42" fill="url(#hatch)" stroke="#b00000"/>
+    <text x="863" y="324" text-anchor="middle" font-weight="bold">MTMS</text><text x="863" y="339" text-anchor="middle" fill="#b00000">free</text>
+    <rect x="896" y="306" width="66" height="42" fill="#dbe9f9" stroke="#222"/>
+    <text x="929" y="324" text-anchor="middle" font-weight="bold">MTCK · G4</text><text x="929" y="339" text-anchor="middle">TMS</text>
+    <rect x="984" y="306" width="88" height="42" fill="url(#hatch)" stroke="#b00000"/>
+    <text x="1028" y="324" text-anchor="middle" font-weight="bold">3V3</text><text x="1028" y="339" text-anchor="middle" fill="#b00000">not to scope</text>
+    <!-- row 6 y=352 -->
+    <rect x="720" y="352" width="88" height="42" fill="#dbe9f9" stroke="#222"/>
+    <text x="764" y="370" text-anchor="middle" font-weight="bold">D1 · G0</text><text x="764" y="385" text-anchor="middle">RESET</text>
+    <rect x="830" y="352" width="66" height="42" fill="url(#hatch)" stroke="#b00000"/>
+    <text x="863" y="370" text-anchor="middle" font-weight="bold">EN</text><text x="863" y="385" text-anchor="middle" fill="#b00000">never</text>
+    <rect x="896" y="352" width="66" height="42" fill="#e6e6e6" stroke="#222"/>
+    <text x="929" y="370" text-anchor="middle" font-weight="bold">GND</text><text x="929" y="385" text-anchor="middle" font-size="9">4.7 kΩ to TCK</text>
+    <rect x="984" y="352" width="88" height="42" fill="#e6e6e6" stroke="#222"/>
+    <text x="1028" y="370" text-anchor="middle" font-weight="bold">GND</text>
+    <!-- row 7 y=398 -->
+    <rect x="720" y="398" width="88" height="42" fill="#dbe9f9" stroke="#222"/>
+    <text x="764" y="416" text-anchor="middle" font-weight="bold">D0 · G1</text><text x="764" y="431" text-anchor="middle">TDO</text>
+    <rect x="830" y="398" width="66" height="42" fill="#dbe9f9" stroke="#222"/>
+    <text x="863" y="416" text-anchor="middle" font-weight="bold">MTDI · G3</text><text x="863" y="431" text-anchor="middle">key gate</text>
+    <rect x="896" y="398" width="66" height="42" fill="#dbe9f9" stroke="#222"/>
+    <text x="929" y="416" text-anchor="middle" font-weight="bold">MTDO · G5</text><text x="929" y="431" text-anchor="middle">TCK</text>
+    <rect x="984" y="398" width="88" height="42" fill="url(#hatch)" stroke="#b00000"/>
+    <text x="1028" y="416" text-anchor="middle" font-weight="bold">VBUS</text><text x="1028" y="431" text-anchor="middle" fill="#b00000">not connected</text>
+  </g>
+  <!-- USB connector at the bottom -->
+  <rect x="868" y="448" width="56" height="20" rx="4" fill="#cccccc" stroke="#222"/>
+  <text x="896" y="462" text-anchor="middle" font-size="10">USB-C</text>
+  <text x="716" y="490" font-size="10.5" fill="#555">Traps: GND is next to EN (a bridge holds the ESP in reset);</text>
+  <text x="716" y="504" font-size="10.5" fill="#555">MTCK (TMS) is next to MTMS. Back pads ≈ 2.5 mm pitch, 0805 parts.</text>
+  <text x="716" y="518" font-size="10.5" fill="#555">Pad positions between the edges are approximate.</text>
+
+  <!-- ================= power button ================= -->
+  <text x="30" y="500" font-weight="bold" font-size="14">Power button pads</text>
+  <rect x="30" y="512" width="90" height="46" fill="#e6e6e6" stroke="#222"/>
+  <text x="75" y="532" text-anchor="middle" font-weight="bold">K1</text>
+  <text x="75" y="548" text-anchor="middle" font-size="10.5">GND (0 Ω)</text>
+  <rect x="130" y="512" width="90" height="46" fill="#dbe9f9" stroke="#222"/>
+  <text x="175" y="532" text-anchor="middle" font-weight="bold">K2</text>
+  <text x="175" y="548" text-anchor="middle" font-size="10.5">≈ 3.95 V, high-Z</text>
+  <text x="240" y="526" font-size="10.5">AO3400A: drain → K2, source → K1, 100 kΩ gate–source,</text>
+  <text x="240" y="540" font-size="10.5">gate via 100 Ω ← MTDI (GPIO3). Never wire an ESP pin to K2 directly:</text>
+  <text x="240" y="554" font-size="10.5">touching K2 with a 1 MΩ probe switched the running scope off.</text>
+  <text x="30" y="590" font-size="10.5" fill="#555">Sources: continuity and voltages measured on the test unit; XIAO edge order from Seeed's pinout; mounted view from notes taken on the test unit.</text>
+  <text x="30" y="606" font-size="10.5" fill="#555">Tested on one device only.</text>
+</svg>

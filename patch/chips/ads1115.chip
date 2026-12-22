@@ -1,0 +1,10 @@
+# ADS1115 (TI SBAS444): conversion register 0 (signed), config register 1: PGA bits 11..9, MUX bits 14..12
+# (config not captured: the power-on default 0x8583, PGA 2.048 V)
+chip ADS1115
+bus i2c
+addr 0x48 0x49 0x4A 0x4B
+model reg16
+uses 0x00 0x01
+field U mV 3 sreg(0) * (bits(u8d(2, 0x85), 1, 3) == 0 ? 6144 : bits(u8d(2, 0x85), 1, 3) == 1 ? 4096 : bits(u8d(2, 0x85), 1, 3) == 2 ? 2048 : bits(u8d(2, 0x85), 1, 3) == 3 ? 1024 : bits(u8d(2, 0x85), 1, 3) == 4 ? 512 : 256) / 32768
+enum input bits(u8d(2, 0x85), 4, 3) : 0 A0-A1 1 A0-A3 2 A1-A3 3 A2-A3 4 A0 5 A1 6 A2 7 A3
+enum range bits(u8d(2, 0x85), 1, 3) : 0 6.144V 1 4.096V 2 2.048V 3 1.024V 4 0.512V 5 0.256V 6 0.256V 7 0.256V

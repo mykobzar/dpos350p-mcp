@@ -1,0 +1,7 @@
+{
+ "_doc": "FPGA design builds whose data-line step sign (port 0x0103) has been verified on the device (No. 252). Identification — by the image the loader recorded in the boot block (bootinfo +128 length, +132 CRC-32 of the file /fpga/<USERCODE>.bin); sha256 — the record of the same file in the firstload logs. Add a new build only after verifying the sign on the device (--lane-window on it at p0 = 0: the passes agree, and the sign is confirmed by a separate measurement).",
+ "designs": [
+  {"sha256": "52e99339202af0075ff362628ddb7298f4bc57031534e663fb7a01d2833449d8", "len": 444426, "crc32": "d2aee5be", "usercode": "0xF101",
+   "evidence": "No. 248, No. 264; F1.4 / F1.4b: passes at p0 = 0 agree"}
+ ]
+}

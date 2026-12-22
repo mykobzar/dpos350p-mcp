@@ -1,0 +1,185 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700" font-family="DejaVu Sans, Arial, Helvetica, sans-serif" font-size="12">
+  <title>RADIO app: signal chain on the FNIRSI DPOS350P</title>
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#333"/>
+    </marker>
+    <style>
+      .an { fill:#f3f3f3; stroke:#666; stroke-width:1.2 }
+      .fp { fill:#e7effa; stroke:#2f62a0; stroke-width:1.2 }
+      .cp { fill:#e9f5e9; stroke:#2f7d2f; stroke-width:1.2 }
+      .au { fill:#fdf0e1; stroke:#b86b1e; stroke-width:1.2 }
+      .grpF { fill:none; stroke:#2f62a0; stroke-width:1.5; stroke-dasharray:6 4 }
+      .grpC { fill:none; stroke:#2f7d2f; stroke-width:1.5; stroke-dasharray:6 4 }
+      .t  { fill:#111 }
+      .b  { font-weight:bold }
+      .s  { font-size:11px; fill:#333 }
+      .gl { font-size:13px; font-weight:bold }
+      .ln { stroke:#333; stroke-width:1.4; fill:none; marker-end:url(#ar) }
+      .ld { stroke:#333; stroke-width:1.2; fill:none; stroke-dasharray:4 3; marker-end:url(#ar) }
+    </style>
+  </defs>
+  <rect width="1200" height="700" fill="#ffffff"/>
+  <text x="20" y="24" class="t" font-size="16" font-weight="bold">RADIO on the DPOS350P: antenna in CH2 → audio from the generator output (no PC needed)</text>
+
+  <!-- FPGA group -->
+  <rect x="452" y="40" width="742" height="140" rx="6" class="grpF"/>
+  <text x="462" y="56" class="gl" fill="#2f62a0">FPGA GW1N-9 · RADIO design 0xF603 (SCLK = fs/16)</text>
+
+  <!-- Row 1 -->
+  <rect x="20"  y="70" width="130" height="95" rx="5" class="an"/>
+  <text x="85" y="92" text-anchor="middle" class="t b">Antenna</text>
+  <text x="85" y="110" text-anchor="middle" class="s">type not specified</text>
+  <text x="85" y="125" text-anchor="middle" class="s">+ choke CH2→GND</text>
+  <text x="85" y="140" text-anchor="middle" class="s">(removes mains</text>
+  <text x="85" y="154" text-anchor="middle" class="s">interference)</text>
+
+  <rect x="168" y="70" width="130" height="95" rx="5" class="an"/>
+  <text x="233" y="92" text-anchor="middle" class="t b">CH2 input</text>
+  <text x="233" y="110" text-anchor="middle" class="s">1 MΩ / 14 pF, AC</text>
+  <text x="233" y="125" text-anchor="middle" class="s">150 MHz filter</text>
+  <text x="233" y="140" text-anchor="middle" class="s">(two-channel mode)</text>
+  <text x="233" y="155" text-anchor="middle" class="s">autorange → 5 mV/div</text>
+
+  <rect x="316" y="70" width="130" height="95" rx="5" class="an"/>
+  <text x="381" y="92" text-anchor="middle" class="t b">ADC, 8 bit</text>
+  <text x="381" y="110" text-anchor="middle" class="s">fs 800–850 or 950</text>
+  <text x="381" y="125" text-anchor="middle" class="s">MS/s; CH2 = 4 lanes</text>
+  <text x="381" y="140" text-anchor="middle" class="s">→ fs/2 = 400–475</text>
+  <text x="381" y="155" text-anchor="middle" class="s">MS/s, direct RF</text>
+
+  <rect x="464" y="70" width="130" height="95" rx="5" class="fp"/>
+  <text x="529" y="92" text-anchor="middle" class="t b">CH2 lanes</text>
+  <text x="529" y="110" text-anchor="middle" class="s">odd slots of the</text>
+  <text x="529" y="125" text-anchor="middle" class="s">16-sample word →</text>
+  <text x="529" y="140" text-anchor="middle" class="s">8 CH2 samples</text>
+  <text x="529" y="155" text-anchor="middle" class="s">per clock</text>
+
+  <rect x="612" y="70" width="130" height="95" rx="5" class="fp"/>
+  <text x="677" y="92" text-anchor="middle" class="t b">NCO + mixer</text>
+  <text x="677" y="110" text-anchor="middle" class="s">every input sample,</text>
+  <text x="677" y="125" text-anchor="middle" class="s">cos/sin table 1K×18</text>
+  <text x="677" y="140" text-anchor="middle" class="s">16 × MULT9X9</text>
+  <text x="677" y="155" text-anchor="middle" class="s">target moved to 0 Hz</text>
+
+  <rect x="760" y="70" width="130" height="95" rx="5" class="fp"/>
+  <text x="825" y="92" text-anchor="middle" class="t b">CIC1 ÷8</text>
+  <text x="825" y="110" text-anchor="middle" class="s">(1+z⁻¹)² ÷2, three</text>
+  <text x="825" y="125" text-anchor="middle" class="s">stages → one complex</text>
+  <text x="825" y="140" text-anchor="middle" class="s">sample per clock</text>
+  <text x="825" y="155" text-anchor="middle" class="s">(50–59 MS/s)</text>
+
+  <rect x="908" y="70" width="130" height="95" rx="5" class="fp"/>
+  <text x="973" y="92" text-anchor="middle" class="t b">CIC2 ÷R2</text>
+  <text x="973" y="110" text-anchor="middle" class="s">N = 4, 16-bit I/Q</text>
+  <text x="973" y="125" text-anchor="middle" class="s">FM: R2 = 48 →</text>
+  <text x="973" y="140" text-anchor="middle" class="s">1.04–1.24 MS/s;</text>
+  <text x="973" y="155" text-anchor="middle" class="s">DAB: 4.2–4.45 MS/s</text>
+
+  <rect x="1056" y="70" width="130" height="95" rx="5" class="fp"/>
+  <text x="1121" y="92" text-anchor="middle" class="t b">IQ frame ring</text>
+  <text x="1121" y="110" text-anchor="middle" class="s">5 frames × 6 144 B</text>
+  <text x="1121" y="125" text-anchor="middle" class="s">(1 532 IQ samples,</text>
+  <text x="1121" y="140" text-anchor="middle" class="s">numbered; resent if</text>
+  <text x="1121" y="155" text-anchor="middle" class="s">cut by a bus pause)</text>
+
+  <line x1="150" y1="117" x2="166" y2="117" class="ln"/>
+  <line x1="298" y1="117" x2="314" y2="117" class="ln"/>
+  <line x1="446" y1="117" x2="462" y2="117" class="ln"/>
+  <line x1="594" y1="117" x2="610" y2="117" class="ln"/>
+  <line x1="742" y1="117" x2="758" y2="117" class="ln"/>
+  <line x1="890" y1="117" x2="906" y2="117" class="ln"/>
+  <line x1="1038" y1="117" x2="1054" y2="117" class="ln"/>
+
+  <!-- CPU group -->
+  <rect x="10" y="205" width="1184" height="320" rx="6" class="grpC"/>
+  <text x="20" y="223" class="gl" fill="#2f7d2f">CPU Allwinner R11 (one Cortex-A7, NEON) · bare-metal app /apps/RADIO · everything in RAM, nothing written to disk</text>
+
+  <rect x="1056" y="240" width="130" height="180" rx="5" class="cp"/>
+  <text x="1121" y="268" text-anchor="middle" class="t b">CSI port</text>
+  <text x="1121" y="286" text-anchor="middle" class="s">8-bit parallel</text>
+  <text x="1121" y="301" text-anchor="middle" class="s">+ DMA ring</text>
+  <text x="1121" y="316" text-anchor="middle" class="s">(64 frames)</text>
+  <text x="1121" y="340" text-anchor="middle" class="s">frame number +</text>
+  <text x="1121" y="355" text-anchor="middle" class="s">time stamp →</text>
+  <text x="1121" y="370" text-anchor="middle" class="s">loss count</text>
+  <line x1="1121" y1="165" x2="1121" y2="238" class="ln"/>
+
+  <!-- FM lane -->
+  <rect x="760" y="240" width="278" height="80" rx="5" class="cp"/>
+  <text x="899" y="260" text-anchor="middle" class="t b">FM front end</text>
+  <text x="899" y="278" text-anchor="middle" class="s">half-band ÷4 → 260–309 kS/s, AFC mixer,</text>
+  <text x="899" y="293" text-anchor="middle" class="s">channel FIR, FM discriminator,</text>
+  <text x="899" y="308" text-anchor="middle" class="s">level, C/N, multipath, deviation</text>
+  <rect x="320" y="240" width="420" height="80" rx="5" class="cp"/>
+  <text x="530" y="260" text-anchor="middle" class="t b">FM baseband</text>
+  <text x="530" y="278" text-anchor="middle" class="s">19 kHz pilot PLL, stereo detection (audio output is mono, (L+R)/2),</text>
+  <text x="530" y="293" text-anchor="middle" class="s">RDS: 57 kHz demodulator + decoder (PI, PS, PTY, RT, RT+, CT, AF, TP/TA),</text>
+  <text x="530" y="308" text-anchor="middle" class="s">50 µs de-emphasis, resampler to 48 kHz with ppm trim</text>
+  <line x1="1056" y1="280" x2="1040" y2="280" class="ln"/>
+  <line x1="760" y1="280" x2="742" y2="280" class="ln"/>
+
+  <!-- DAB lane -->
+  <rect x="760" y="340" width="278" height="80" rx="5" class="cp"/>
+  <text x="899" y="360" text-anchor="middle" class="t b">DAB front end (Mode I)</text>
+  <text x="899" y="378" text-anchor="middle" class="s">resample to 2.048 MS/s, null-symbol and</text>
+  <text x="899" y="393" text-anchor="middle" class="s">frequency sync (±64 kHz search),</text>
+  <text x="899" y="408" text-anchor="middle" class="s">FFT only of the symbols that are needed</text>
+  <rect x="320" y="340" width="420" height="80" rx="5" class="cp"/>
+  <text x="530" y="360" text-anchor="middle" class="t b">DAB+ decoding</text>
+  <text x="530" y="378" text-anchor="middle" class="s">D-QPSK → FIC (Viterbi, NEON) → ensemble, services; MSC sub-channel:</text>
+  <text x="530" y="393" text-anchor="middle" class="s">time de-interleave, Viterbi, RS(120,110) → faad2 HE-AAC v2 decoder</text>
+  <text x="530" y="408" text-anchor="middle" class="s">PAD: DLS, DL Plus, slideshow (JPEG); time (FIG 0/10); TII</text>
+  <line x1="1056" y1="380" x2="1040" y2="380" class="ln"/>
+  <line x1="760" y1="380" x2="742" y2="380" class="ln"/>
+
+  <!-- Audio in CPU -->
+  <rect x="20" y="240" width="280" height="180" rx="5" class="au"/>
+  <text x="160" y="262" text-anchor="middle" class="t b">Audio path (CPU)</text>
+  <text x="160" y="282" text-anchor="middle" class="s">48 kS/s mono, int16</text>
+  <text x="160" y="298" text-anchor="middle" class="s">volume: starts at 10 %</text>
+  <text x="160" y="314" text-anchor="middle" class="s">output OFF at start; switched ON</text>
+  <text x="160" y="330" text-anchor="middle" class="s">only by the UNMUTE button on screen</text>
+  <text x="160" y="346" text-anchor="middle" class="s">50 ms ramp up, 20 ms ramp down</text>
+  <text x="160" y="362" text-anchor="middle" class="s">codes kept in 0x2000 ± 3000</text>
+  <text x="160" y="378" text-anchor="middle" class="s">queue kept 15–30 ms full</text>
+  <line x1="320" y1="280" x2="302" y2="280" class="ln"/>
+  <line x1="320" y1="380" x2="302" y2="380" class="ln"/>
+
+  <!-- Control strip -->
+  <rect x="320" y="438" width="866" height="72" rx="5" class="cp"/>
+  <text x="753" y="457" text-anchor="middle" class="t b">Control (CPU, over the FPGA register bus)</text>
+  <text x="753" y="475" text-anchor="middle" class="s">sample-rate plan from a measurement made on the device at start-up (no stored station tables) · autorange (V/div)</text>
+  <text x="753" y="490" text-anchor="middle" class="s">· ADC lane-delay calibration from the antenna signal · reference-clock correction measured from RDS / DAB (limit ±250 ppm)</text>
+  <text x="753" y="505" text-anchor="middle" class="s">applied to the DDC tuning word · scan · touch UI · battery guard · raw CH2 snapshot for the DIAG spectrum</text>
+
+  <!-- Output row -->
+  <rect x="20" y="560" width="280" height="110" rx="5" class="fp"/>
+  <text x="160" y="582" text-anchor="middle" class="t b">FPGA audio queue</text>
+  <text x="160" y="600" text-anchor="middle" class="s">2 048 samples, ×4 interpolation (CIC N=3)</text>
+  <text x="160" y="616" text-anchor="middle" class="s">clamp 0x2000 ± 3000 (in and out)</text>
+  <text x="160" y="632" text-anchor="middle" class="s">empty → fade to mid-scale;</text>
+  <text x="160" y="648" text-anchor="middle" class="s">no data 100 ms → fade, output off</text>
+  <rect x="330" y="560" width="280" height="110" rx="5" class="au"/>
+  <text x="470" y="582" text-anchor="middle" class="t b">Generator DAC</text>
+  <text x="470" y="600" text-anchor="middle" class="s">14 bit, clock CLK1 = 192 kHz</text>
+  <text x="470" y="616" text-anchor="middle" class="s">amplitude / offset PWM fixed</text>
+  <text x="470" y="632" text-anchor="middle" class="s">(2626 / 3990): ≲ 0.09 Vpp full scale</text>
+  <text x="470" y="648" text-anchor="middle" class="s">(estimate, high-impedance load)</text>
+  <rect x="640" y="560" width="300" height="110" rx="5" class="an"/>
+  <text x="790" y="582" text-anchor="middle" class="t b">Generator output BNC</text>
+  <text x="790" y="600" text-anchor="middle" class="s">DC-coupled, output resistance unknown,</text>
+  <text x="790" y="616" text-anchor="middle" class="s">no known short-circuit protection</text>
+  <text x="790" y="632" text-anchor="middle" class="s">→ amplifier / active speaker; connect</text>
+  <text x="790" y="648" text-anchor="middle" class="s">after the app has started</text>
+  <line x1="160" y1="420" x2="160" y2="558" class="ln"/>
+  <line x1="300" y1="615" x2="328" y2="615" class="ln"/>
+  <line x1="610" y1="615" x2="638" y2="615" class="ln"/>
+
+  <!-- Legend -->
+  <rect x="970" y="560" width="16" height="12" class="an"/><text x="992" y="570" class="s">analog / external</text>
+  <rect x="970" y="580" width="16" height="12" class="fp"/><text x="992" y="590" class="s">FPGA (Verilog)</text>
+  <rect x="970" y="600" width="16" height="12" class="cp"/><text x="992" y="610" class="s">CPU (C, bare metal)</text>
+  <rect x="970" y="620" width="16" height="12" class="au"/><text x="992" y="630" class="s">audio safety path</text>
+  <text x="970" y="655" class="s">Details: how-it-works.md</text>
+</svg>

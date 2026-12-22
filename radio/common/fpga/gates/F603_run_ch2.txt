@@ -1,0 +1,9 @@
+bus clocks of radio.v: CLK_PAT {8'h87, 8'h78, 8'h78, 8'hE1, 8'h0F, 8'h3C, 8'hF0, 8'hC3}, CLK_ODDR 8'h40, ODDR_A 1
+  slot order 0x0108…: 3 6 2 5 1 4 0 7
+  core input: 4000 clocks checked
+  snapshot 1: 6128 consecutive CH2 samples (from sample 32908) — correct
+  snapshot 2: 6128 consecutive CH2 samples (from sample 114604) — correct
+  RESULT: PASS
+== 0xF603 (CH2ODD = 1): PASS
+== mutant "as 0xF602" (CH2ODD = 0, bytes 8…15): caught ✅ | ERROR: core input: word is not 8 consecutive CH2 samples (t=1196000); RESULT: ERRORS (3)
+RESULT run_ch2: PASS
