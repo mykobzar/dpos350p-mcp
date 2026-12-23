@@ -28,7 +28,8 @@ Use at your own risk: read [Safety](#safety) first.
 ## What you get
 
 Two apps exist today: the scope app (driven from a PC or an AI agent) and RADIO (an FM/DAB+ receiver), each with its
-own FPGA design.
+own FPGA design. The menu also starts **patched builds of the factory firmware** without installing them: the
+changes are applied in RAM, the flash is never written, and a power cycle brings the menu back.
 
 | Part | What it does | Docs |
 |---|---|---|
@@ -39,10 +40,15 @@ own FPGA design.
 | **ESP module** (hardware add-on) | a XIAO ESP32-C5 board fitted inside the case: Wi-Fi control and the JTAG loader for FPGA designs. **Needed for every app with its own FPGA design** | [docs/04-esp32](docs/04-esp32/README.md) |
 | **Scope app, PC library, MCP server** | an oscilloscope driven from a PC or an AI agent: series of up to 1 024 frames at 800–1000 MS/s, 2 151 frames/s, upload at about 45 MB/s | [docs/05-scope](docs/05-scope/README.md), [docs/06-mcp](docs/06-mcp/README.md) |
 | **RADIO app** | FM receiver with RDS and DAB+ receiver on the oscilloscope: antenna into CH2, sound from the generator output, touch control, no PC needed | [docs/07-radio](docs/07-radio/README.md) |
+| **Patched factory firmware** | builds of the factory firmware with changes, started from the menu: patched in RAM, the flash never written, no ESP module needed. Two variants (Factory + MCP10: protocol analyzer and PC link; Factory + LCR meter) and a guide for your own builds | [docs/03-loader/patched-firmware.md](docs/03-loader/patched-firmware.md), [own-patched-build.md](docs/03-loader/own-patched-build.md) |
 
 ![Loader menu: "Standard", the scope app 0.2.0 and RADIO 0.1.0, each with its icon and type badge](images/loader-menu.png)
 
 *The loader 2.6.0 menu with the released apps (rendering of the loader's drawing code on a PC).*
+
+![Loader menu on the device with the scope app and two patched factory firmware variants](images/loader-menu-variants.png)
+
+*The same menu on the device, scrolled, with two patched factory firmware variants (screenshot).*
 
 ## Status
 

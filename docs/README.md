@@ -12,7 +12,9 @@ explained in the [root README](../README.md#confidence-marks).
 2. [01-overview/safety.md](01-overview/safety.md) — what never to do, battery rules, backups.
 3. [02-install/README.md](02-install/README.md) — the install route and the checklist, then its five pages in order.
 4. [03-loader/README.md](03-loader/README.md) — the menu, "Standard", apps, the PC tool, loader updates.
-5. [01-overview/recovery.md](01-overview/recovery.md) — every way back, from easiest to hardest.
+5. [03-loader/patched-firmware.md](03-loader/patched-firmware.md) — start patched builds of the factory firmware from
+   the menu (no ESP module needed); [03-loader/own-patched-build.md](03-loader/own-patched-build.md) for your own build.
+6. [01-overview/recovery.md](01-overview/recovery.md) — every way back, from easiest to hardest.
 
 ### Module fitter: add the ESP module
 
