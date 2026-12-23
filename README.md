@@ -44,8 +44,7 @@ changes are applied in RAM, the flash is never written, and a power cycle brings
 
 ![Loader 2.6.0 menu: "Standard", the scope app, two patched factory firmware variants and a third-party patched build, one entry selected](images/loader-menu-selected.png)
 
-*The loader 2.6.0 menu with apps and patched firmware builds; one entry selected, the second tap starts it (rendering
-of the loader's drawing code on a PC, the same frame as on the device).*
+*The loader 2.6.0 menu with apps and patched firmware builds; one entry selected, the second tap starts it.*
 
 ## Status
 
