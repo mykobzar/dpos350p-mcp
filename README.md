@@ -42,13 +42,10 @@ changes are applied in RAM, the flash is never written, and a power cycle brings
 | **RADIO app** | FM receiver with RDS and DAB+ receiver on the oscilloscope: antenna into CH2, sound from the generator output, touch control, no PC needed | [docs/07-radio](docs/07-radio/README.md) |
 | **Patched factory firmware** | builds of the factory firmware with changes, started from the menu: patched in RAM, the flash never written, no ESP module needed. Two variants (Factory + MCP10: protocol analyzer and PC link; Factory + LCR meter) and a guide for your own builds | [docs/03-loader/patched-firmware.md](docs/03-loader/patched-firmware.md), [own-patched-build.md](docs/03-loader/own-patched-build.md) |
 
-![Loader menu: "Standard", the scope app 0.2.0 and RADIO 0.1.0, each with its icon and type badge](images/loader-menu.png)
+![Loader 2.6.0 menu: "Standard", the scope app, two patched factory firmware variants and a third-party patched build, one entry selected](images/loader-menu-selected.png)
 
-*The loader 2.6.0 menu with the released apps (rendering of the loader's drawing code on a PC).*
-
-![Loader menu on the device with the scope app and two patched factory firmware variants](images/loader-menu-variants.png)
-
-*The same menu on the device, scrolled, with two patched factory firmware variants (screenshot).*
+*The loader 2.6.0 menu with apps and patched firmware builds; one entry selected, the second tap starts it (rendering
+of the loader's drawing code on a PC, the same frame as on the device).*
 
 ## Status
 
