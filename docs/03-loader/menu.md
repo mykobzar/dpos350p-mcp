@@ -9,7 +9,7 @@ Power on without touching the screen. The stock screen shows for about 1.6 s, th
 
 ![Loader 2.6.0 menu with "Standard", the scope app and RADIO, each with its icon and type badge](../../images/loader-menu.png)
 
-*The menu with the two released apps: a rendering of the loader's drawing code on a PC, not a device capture.*
+*The menu with the two released apps.*
 
 ![Top of the menu on the device: the scope app and the two factory variants, with a scroll mark above the list](../../images/loader-menu-variants.png)
 
