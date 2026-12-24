@@ -75,6 +75,18 @@ the generator are not checked.
 
 For the reason of a `FAIL`, save a report ([below](#save-a-report)).
 
+## Test the screen and the touch panel
+
+![Service: Screen test, the two buttons Test screen and Test touch](../../images/service-screen-test.png)
+
+*Screen test: the two tests.*
+
+- `Test screen` fills the whole screen with one colour after another. Look for bad pixels and tap to go on. After the
+  last colour the first screen comes back.
+- `Test touch` shows a grid. Draw over the whole screen with a finger: every touched cell turns blue. The result comes
+  when all cells are touched, or 10 seconds after the last touch. Cells that stay dark did not react to touch; tap
+  `Repeat` to try again.
+
 ## Back up the flash to the internal disk
 
 The backup holds the boot code, the firmware, your settings and the factory calibration of your unit.
@@ -87,6 +99,10 @@ The backup holds the boot code, the firmware, your settings and the factory cali
 
 The flash is read twice and compared, and the file is read back after it is written. The text file next to it
 (`FLASH001.TXT`) names the chip, its size and any doubts.
+
+![Service: Backup, the buttons Save to device and Copy to PC](../../images/service-backup.png)
+
+*Backup, with the last file on the disk and the free space.*
 
 | Message | What to do |
 |---|---|
@@ -137,6 +153,10 @@ before you post it.
 
 **Save.** Open `Calibration` and tap `Save`. The file `CAL001.BIN` holds the calibration area with a checksum and the
 serial number of the CPU. Copy it to the PC like a full backup.
+
+![Service: Calibration, the buttons Save and Restore](../../images/service-calibration.png)
+
+*Calibration, before anything is started.*
 
 **Restore.** Use it only when the calibration is damaged or was changed by mistake.
 
