@@ -10,10 +10,10 @@ Use at your own risk: read [Safety](#safety) first.
 
 ## How the parts serve the goal
 
-- **Separate apps, stock mode kept.** Stage 0, a small addition to the official firmware (484 bytes of code), starts
-  the **loader** at power-on. The loader's menu offers "Standard" (the unchanged stock oscilloscope) and one item per
-  app folder. An app owns the device until you reboot; the stock oscilloscope keeps working as before. Its
-  calibration is written only if you restore your own copy in the app Service.
+- **Separate apps, stock mode kept.** Stage 0, a small addition to the official firmware (484 bytes of code), starts the
+  **loader** at power-on. The loader's menu offers "Standard" (the unchanged stock oscilloscope) and one tile per app
+  folder; one touch starts it. An app owns the device until you reboot; the stock oscilloscope keeps working as before.
+  Its calibration is written only if you restore your own copy in the app Service.
 - **Own FPGA designs per app.** An app folder can carry FPGA designs. They are loaded into the FPGA's SRAM only, so
   every power-off brings the stock design back.
 - **Wi-Fi.** The ESP module (a XIAO ESP32-C5 board inside the case) gives the Wi-Fi link and loads the FPGA designs
@@ -35,7 +35,7 @@ changes are applied in RAM, the flash is never written, and a power cycle brings
 | Part | What it does | Docs |
 |---|---|---|
 | **Stage 0** | a small addition to the official firmware, installed once with the device's own updater. At power-on: touch the screen → stock firmware; otherwise → the loader | [docs/02-install](docs/02-install/README.md) |
-| **Loader** (`/DPOSMCP.BIN`) | a menu on the device: **"Standard"** (the unchanged stock oscilloscope) and one item per app folder. Installs apps and updates itself over USB or Wi-Fi, with an on-screen confirmation for risky steps | [docs/03-loader](docs/03-loader/README.md) |
+| **Loader** (`/DPOSMCP.BIN`) | a menu on the device: **"Standard"** (the unchanged stock oscilloscope) and one tile per app folder, with an "i" panel that describes the app. Installs apps and updates itself over USB or Wi-Fi, with an on-screen confirmation for risky steps | [docs/03-loader](docs/03-loader/README.md) |
 | **Apps** (`/apps/<NAME>/`) | bare-metal programs for the CPU, each in its own folder with its FPGA designs and this device's calibration. A core library and an example app for your own | [docs/08-develop](docs/08-develop/README.md) |
 | **FPGA designs** | Verilog designs loaded into the FPGA's SRAM (never into its flash): **FAST** (full-rate frames, trigger, generator) and **RADIO** | [docs/08-develop/fpga-fast.md](docs/08-develop/fpga-fast.md) |
 | **ESP module** (hardware add-on) | a XIAO ESP32-C5 board fitted inside the case: Wi-Fi control and the JTAG loader for FPGA designs. **Needed for every app with its own FPGA design** | [docs/04-esp32](docs/04-esp32/README.md) |
@@ -44,9 +44,10 @@ changes are applied in RAM, the flash is never written, and a power cycle brings
 | **Service app** | checks the device, backs up the firmware flash to the internal disk or the PC, saves and restores this unit's calibration, starts the CPU's USB recovery mode (FEL) without opening the case. No ESP module needed | [docs/03-loader/service.md](docs/03-loader/service.md) |
 | **Patched factory firmware** | builds of the factory firmware with changes, started from the menu: patched in RAM, the flash never written, no ESP module needed. Two variants (Factory + MCP10: protocol analyzer and PC link; Factory + LCR meter) and a guide for your own builds | [docs/03-loader/patched-firmware.md](docs/03-loader/patched-firmware.md), [own-patched-build.md](docs/03-loader/own-patched-build.md) |
 
-![Loader 2.6.0 menu: "Standard", the scope app, two patched factory firmware variants and a third-party patched build, one entry selected](images/loader-menu-selected.png)
+![Loader 3.0.0 menu with seven tiles: Standard, PC oscilloscope, Factory + LCR meter, Factory + MCP10, a third-party patched build, RADIO and Service](images/loader-menu.png)
 
-*The loader 2.6.0 menu with apps and patched firmware builds; one entry selected, the second tap starts it.*
+*The loader 3.0.0 menu with apps and patched firmware builds, screenshot from the device. One touch on a tile starts
+it.*
 
 ## Status
 
@@ -55,7 +56,7 @@ Full table with conditions: [docs/01-overview/status.md](docs/01-overview/status
 
 | Part | State | Key numbers |
 |---|---|---|
-| Stage 0 + loader 2.6.0 | works | loader replaced over Wi-Fi and USB with on-screen confirmation; "Standard" starts the stock firmware |
+| Stage 0 + loader 3.0.0 | works | 2.6.0 → 3.0.0 and back over Wi-Fi with on-screen confirmation; the update to 3.0.0 over USB is not verified; "Standard" starts the stock firmware |
 | Patched factory firmware from the menu | works | variants built on your PC, started from RAM, flash unchanged; [docs/03-loader](docs/03-loader/patched-firmware.md) |
 | Service app 1.0 | works | flash backup equal in two reads; calibration restored, the whole 2 MB flash equal to the backup afterwards; recovery mode entered and left twice |
 | ESP module firmware 0.15.0 | works | FPGA design load 2.8–3.8 s; Wi-Fi data 8.36–8.47 MB/s |
@@ -115,13 +116,13 @@ the pin checks import `tools/armtc.py`, `tools/nor_backup.py` imports `host/dpos
 
 | Folder | Content |
 |---|---|
-| `release/` | **prebuilt files**: stage-0 code, loader `DPOSMCP.BIN` 2.6.0, the `C1TEST`, `RADIO` and `SERVICE` app folders, `SHA256SUMS`; see [release/README.md](release/README.md) |
+| `release/` | **prebuilt files**: stage-0 code, loader `DPOSMCP.BIN` 3.0.0, the `C1TEST`, `RADIO` and `SERVICE` app folders, `SHA256SUMS`; see [release/README.md](release/README.md) |
 | `patch/loader/` | stage 0 sources (the small addition to the stock firmware) |
 | `tools/` | `.iso` checker and patcher (`fnirsi_iso.py`, `mkpatch.py`), stage-0 emulation (`plugin_emu.py`), SPI NOR backup (`nor_backup.py`), app packer (`mkplugin.py`), toolchain helper (`armtc.py`), JTAG pin reader, MCP acceptance runner |
 | `mcpscope/loader/` | the loader: sources (`src/`), PC-side models (`host/`), tests, pin check (`check/`) |
 | `mcpscope/tools/c1/app/` | the app core library and the scope app `C1TEST`: core (`core/`), FatFs (`ff/`), the app (`apps/c1test/`), build, checks, tests |
 | `mcpscope/tools/service/` | the Service app (`app/`) and its PC programs (`pc/`) |
-| `mcpscope/tools/` | PC tools: loader link and installers (`l0`–`l4`), Wi-Fi tool (`wifi`), ESP module tools (`l2`, `m0`), device scenarios and calibration (`c1/scen`), FPGA pin check and simulation (`c1/pins`, `c1/firstload`, `c1/sim`, `f1`, `f2`) |
+| `mcpscope/tools/` | PC tools: loader link and installers (`l0`–`l4`), menu icons and descriptions of the apps (`l3/appfolders`), Wi-Fi tool (`wifi`), ESP module tools (`l2`, `m0`), device scenarios and calibration (`c1/scen`), FPGA pin check and simulation (`c1/pins`, `c1/firstload`, `c1/sim`, `f1`, `f2`) |
 | `mcpscope/fpga/` | FPGA designs: shared base and FAST (`fast/`) |
 | `mcpscope/esp/` | ESP module firmware 0.15.0 |
 | `mcpscope/ref/` | reference records of the released builds (hashes, pin-check records) |

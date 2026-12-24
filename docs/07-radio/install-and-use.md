@@ -24,11 +24,13 @@ start RADIO. Read [hardware-setup.md](hardware-setup.md) and [known-issues.md](k
    | File | What | Size and sha256 |
    |---|---|---|
    | `APP.BIN` | the app (CPU), version 0.1.0 | 550 068 bytes, `f7696dc5d72ffbc6762937af38b94b11bec2a82606f6bb3f91ecc6d272ab355d` |
-   | `APP.INF` | app description: `design.RADIO=FPGA/0000F603.FPG`, sizes and CRCs | `fa8b173cb298e28226ea8cdc9b3e03260dc0cd411bad3d631c3cd181bb94978c` |
-   | `ICON.565` | 48×48 icon | 4 608 bytes, `1f59538c5841b3e64b78c6b0ca2a59e75017d9478de6104f759d9747cc14444b` |
+   | `APP.INF` | app description: `design.RADIO=FPGA/0000F603.FPG`, sizes and CRCs | `923e15d6c4e37793f4e97685a6abae4323f22f88b144e0b21c5725e01f4ccad3` |
+   | `ICON.A4` | 96×96 icon of the loader 3.0.0 menu | 4 608 bytes, `9359f3f3df92fadbfaee82408e4c6d1912320a2f0d38930722dfe69e2948b677` |
+   | `ABOUT.TXT` | description for the "i" panel of the menu | 730 bytes, `05d334962e4b3ca38949d172b0be2c5fe526d7cde9d682b19bc432a39e7a9922` |
+   | `ICON.565` | 48×48 icon of loader 2.6.0 and older | 4 608 bytes, `1f59538c5841b3e64b78c6b0ca2a59e75017d9478de6104f759d9747cc14444b` |
    | `FPGA/0000F603.FPG` | RADIO FPGA design `0xF603` | 444 426 bytes, `edd6b91dca8ffd068601401bca7a5686540b6abf1c569f3d659ec124944aaf47` |
 
-   The full list is `radio/common/pkg/FILES_FOR_DEVICE.sha256`. The released folder also carries the designs
+   The full list is `release/SHA256SUMS`. The released folder also carries the designs
    `0000F601.FPG` and `0000F602.FPG`; the app refuses them (they take the wrong ADC slots,
    [how-it-works.md](how-it-works.md) §2.1). They are listed in `APP.INF` so that the folder stays complete.
 5. **Battery at 50 % or more** for listening: the loader refuses to load an FPGA design below that. Unplug the charger
@@ -67,14 +69,14 @@ command again; it finishes the job.
    If it fails: exit code 1 means nothing was changed; exit code 2 means the write stopped halfway, so run the same
    command again. Other codes: [apps.md](../03-loader/apps.md).
 
-**Check:** the loader menu shows the RADIO icon, and `python3 -m mcpscope.tools.wifi apps` lists RADIO as whole.
+**Check:** the loader menu shows the RADIO tile, and `python3 -m mcpscope.tools.wifi apps` lists RADIO as whole.
 
 ## 2. Start
 
 1. Connect the antenna to CH2, with the choke ([hardware-setup.md](hardware-setup.md) §2). Do **not** connect the
    amplifier to the generator output yet.
-2. In the loader menu, tap **RADIO**. The loader loads `FPGA/0000F603.FPG` through the ESP module (2.8–3.8 s) and
-   starts the app.
+2. In the loader menu, touch the tile **RADIO** once (in loader 2.6.0: twice). The loader loads `FPGA/0000F603.FPG`
+   through the ESP module (2.8–3.8 s) and starts the app.
 3. The app checks the design: its identity, build `0xF603`, the capability table, CH2 present. With any other design it
    shows **`NO DESIGN`** and writes nothing to the FPGA.
 4. Set-up runs by itself: lane receive settings → autorange → level measurement at 950, 850 and 800 MS/s → lane-delay
@@ -131,8 +133,8 @@ and on a watchdog reset.
   ```sh
   DPOS_ROLLOUT_OK=1 python3 -m mcpscope.tools.wifi remove --name RADIO --rollback-dir /abs/rollback --yes
   ```
-  The device screen asks `DELETE APPLICATION`; hold **DELETE** for 2 s (you have 60 s to answer). Without an answer
-  nothing is deleted. Other app folders are not touched.
+  The device screen asks `Delete RADIO?`; hold the right key, `Delete: hold 2 s` (you have 60 s to answer). Without an
+  answer nothing is deleted. Other app folders are not touched.
 - **Roll back** to the previous version: install the copy from your rollback folder the same way (§1).
 - RADIO never writes to the internal disk, so there is nothing else to clean up.
 

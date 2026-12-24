@@ -87,8 +87,8 @@ Any order:
   ([Wi-Fi setup](6-wifi-setup.md)).
 - Setting the network through the loader, the rollback of an unconfirmed update on the device itself, and a failed
   design load are verified only on PC models 🟡 ([full list](8-verification.md#not-verified-on-hardware)).
-- Updating the module firmware over Wi-Fi with the PC tool does not work with loader 2.4.x; use the loader over USB
-  ([Update](7-update.md#over-wi-fi)).
+- Updating the module firmware over Wi-Fi with the PC tool does not work with loader 2.4.x and newer; use the loader
+  over USB ([Update](7-update.md#over-wi-fi)).
 - If a confirmed firmware breaks both Wi-Fi and the CPU link, the only way back is the XIAO's own USB inside the
   case ([Troubleshooting](9-troubleshooting.md)).
 

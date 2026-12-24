@@ -68,9 +68,9 @@
   <path class="ln" d="M480,475 L480,495"/>
 
   <rect class="ours" x="250" y="495" width="460" height="96" rx="6"/>
-  <text x="480" y="516" text-anchor="middle" class="t h">mcpscope loader 2.4.0 (runs inside the stock firmware)</text>
-  <text x="480" y="535" text-anchor="middle" class="s">Top line: "LOADER 2.4.0   TAP TWICE TO START   BAT 80%"</text>
-  <text x="480" y="552" text-anchor="middle" class="s">First row "Standard", then one row per folder /apps/&lt;NAME&gt;/</text>
+  <text x="480" y="516" text-anchor="middle" class="t h">mcpscope loader 3.0.0 (runs inside the stock firmware)</text>
+  <text x="480" y="535" text-anchor="middle" class="s">A menu of tiles: tap a tile to start it, tap "i" to read about it</text>
+  <text x="480" y="552" text-anchor="middle" class="s">First tile "Standard", then one tile per folder /apps/&lt;NAME&gt;/</text>
   <text x="480" y="569" text-anchor="middle" class="s">PC link: USB (8888:2222, vendor class) and Wi-Fi (through the ESP32 mod, TCP 5350)</text>
   <text x="480" y="584" text-anchor="middle" class="s">Loader update, app delete, ESP update: only after a question on the screen</text>
 
@@ -78,7 +78,7 @@
   <text x="160" y="578" class="lbl">"Standard"</text>
 
   <path class="ln" d="M480,591 L480,625"/>
-  <text x="488" y="612" class="lbl">app row tapped twice (or APP_START from the PC)</text>
+  <text x="488" y="612" class="lbl">app tile tapped (or APP_START from the PC)</text>
   <rect class="ours" x="200" y="625" width="560" height="112" rx="6"/>
   <text x="480" y="646" text-anchor="middle" class="t h">App start (loader)</text>
   <text x="480" y="665" text-anchor="middle" class="s">1. APP.INF: length + CRC-32 of APP.BIN; header and word sum</text>

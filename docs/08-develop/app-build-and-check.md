@@ -62,8 +62,7 @@ C1TEST/ICON.565
 C1TEST/FPGA/0000F2FA.FPG
 ```
 
-The tool prints the sha256 of each file. The released files (`release/SHA256SUMS`, also
-`mcpscope/ref/p10b/pkg/FILES_FOR_DEVICE.sha256`) are:
+The tool prints the sha256 of each file. Expected (`mcpscope/ref/p10b/pkg/FILES_FOR_DEVICE.sha256`):
 
 ```text
 86c2bafd47a6ceb54b6453c412239829a5fcae9e37e389b21294cd72389e9322  C1TEST/APP.BIN
@@ -74,6 +73,16 @@ The tool prints the sha256 of each file. The released files (`release/SHA256SUMS
 
 A rebuild of this repository's sources with Arm GNU Toolchain 14.2.Rel1 gives these four files byte for byte ✅. With
 another toolchain version the bytes will differ.
+
+The released folder has three more things for the menu of loader 3.0.0: `ICON.A4`, `ABOUT.TXT` and the
+[menu fields](app-folder.md#menu-fields) in `APP.INF`, with a new tile name and description. Add them to your build:
+
+```sh
+.venv/bin/python mcpscope/tools/l3/appfolders/build.py C1TEST /abs/out/scope/C1TEST --out /abs/out/menu
+```
+
+Expected: `/abs/out/menu/C1TEST/` equals `release/C1TEST/` byte for byte ✅ (hashes in `release/SHA256SUMS`). The pin
+check below runs on the folder without the menu fields; `APP.BIN` and the design are the same in both.
 
 `build.py` refuses a design file that has no passing pin-check record with the same sha256 (`--design-gate`), and
 `--design` and `--design-gate` only work together. `--design-kind` is `BASE` (default) or `FAST`.
@@ -106,8 +115,10 @@ of the file). For your own app, change those constants in a copy, or pack by han
    call damaged. Its full signature is `build(name, text, version, firmware, files, icon=None, designs=None,
    default=None, cal=None, tmp=None)`; `files` maps every path in the folder to its bytes.
 
-The same call with the released `C1TEST` files (including `ICON.565`), `icon='ICON.565'`,
-`designs={'FAST': 'FPGA/0000F2FA.FPG'}, default='FAST'` gives the released `APP.INF` byte for byte.
+The same call with the `C1TEST` files (including `ICON.565`), `icon='ICON.565'`,
+`designs={'FAST': 'FPGA/0000F2FA.FPG'}, default='FAST'` gives the `APP.INF` of `build.py` byte for byte.
+
+After that, add an icon, a colour and a description for the menu if you like: [menu fields](app-folder.md#menu-fields).
 
 The RADIO packers are a second, working example for an app that is not `C1TEST`: `radio/common/app/pack.py` (app without
 a design) and `radio/common/pkg/mk_pkg.py` (folder with designs and icon). See
@@ -115,19 +126,22 @@ a design) and `radio/common/pkg/mk_pkg.py` (folder with designs and icon). See
 
 ## Menu icons
 
-`tools/icons/mkicons.py` draws the project's two 48 × 48 menu icons: the one of the built-in "Standard" entry and the
-one of `C1TEST`. It needs `numpy` and `pillow` (`host/requirements.txt`).
+The 96 × 96 icons of the loader 3.0.0 menu are in `mcpscope/tools/l3/appfolders/icons/`, as drawings (`.svg`) and as
+arrays for `menufields.py` (`.npy`). Format and tool: [menu fields](app-folder.md#menu-fields). The icon of "Standard"
+is built into the loader.
+
+Loader 2.6.0 and older show the 48 × 48 `ICON.565`. `tools/icons/mkicons.py` draws the project's icons in this format.
+It needs `numpy` and `pillow` (`host/requirements.txt`).
 
 ```sh
 mkdir -p /abs/out/icons
-python3 tools/icons/mkicons.py /abs/out/icons --c-header /abs/out/icons/ldr_std_icon.h
+python3 tools/icons/mkicons.py /abs/out/icons
 ```
 
-Expected in `/abs/out/icons/`: `standard.565` and `c1test.565` (4608 bytes each, the `ICON.565` format), previews
-`standard_x1.png`, `c1test_x1.png` (1:1) and `standard_x5.png`, `c1test_x5.png` (5×), and with `--c-header` the
-"Standard" icon as a C constant. The outputs equal `mcpscope/tools/c1/app/ICON.565` and
-`mcpscope/loader/src/ldr_std_icon.h` byte for byte. The "Standard" icon is built into the loader; an app icon goes into
-the folder with `build.py --icon`. Your own icon can come from any tool that writes 4608 bytes of RGB565, low byte first.
+Expected in `/abs/out/icons/`: `standard.565`, `c1test.565`, `mcp10.565` and `lcr.565` (4608 bytes each), with previews
+`<name>_x1.png` (1:1) and `<name>_x5.png` (5×). `c1test.565` equals `mcpscope/tools/c1/app/ICON.565` byte for byte. An
+icon goes into the folder with `build.py --icon`. Your own icon can come from any tool that writes 4608 bytes of RGB565,
+low byte first.
 
 ## The pin check
 

@@ -75,7 +75,8 @@ module loads the FAST design ([04-esp32](../04-esp32/README.md)); the PC side in
    ```
    Expected: the plan of writes; run it again without `--dry-run`, with `--yes` and `DPOS_ROLLOUT_OK=1`. The full
    procedure, with its checks, is in [03-loader/apps.md](../03-loader/apps.md).
-3. Charge the device to at least 50 %, power on, tap **C1TEST** twice in the loader menu. The ESP module loads
+3. Charge the device to at least 50 %, power on, touch the tile **PC oscilloscope** once in the loader menu (in loader
+   2.6.0: twice). The ESP module loads
    `0000F2FA.FPG` in 2.8–3.8 s; the input relays click during the load, which is normal.
    Expected: the app's status screen ([app.md](app.md)) shows design `F2FA`.
 4. Run the receive calibration once per sample rate you use ([calibration.md](calibration.md)).

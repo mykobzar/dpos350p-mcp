@@ -5,7 +5,7 @@ flash, puts a saved calibration back, and can start the CPU's USB recovery mode 
 for every owner: it uses the stock FPGA design, so no ESP module is needed, and everything except Recovery mode works
 without a PC.
 
-**Needs:** loader 2.6.0 ([README.md](README.md)); battery at least 40 % to install.
+**Needs:** loader 2.6.0 or later ([README.md](README.md)); battery at least 40 % to install.
 
 > **Warning.** Verified on one unit only. **Restore** writes the calibration area of the SPI NOR flash, and
 > **Recovery mode** hands the device over to the PC. Both start only from a button that you hold on the screen, never
@@ -46,7 +46,7 @@ Service is installed like any other app; the exit codes and the rollback folder 
            --rollback-dir /abs/rollback --yes
    ```
    Expected: exit code 0.
-3. On the device tap **Service** in the menu, then tap it again.
+3. On the device touch the tile **Service** once (in loader 2.6.0: twice).
    Expected: `Device info`. Some rows show `Checking` for a few seconds.
 
 To leave, tap `Exit`: the device restarts to the loader menu. If the screen asks you to switch the device off instead,

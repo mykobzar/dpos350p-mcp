@@ -18,7 +18,9 @@ publish it.
 `tools/stockpatch.py` compares your build with the program in your device and writes the differences.
 
 1. Build. `name` is up to 31 characters, `text` up to 60, `version` up to 16; only letters, digits, space and
-   `! % ( ) * + , - . / : = ? _` (the glyphs of the device fonts). The icon is 48 × 48 RGB565, 4 608 bytes (optional).
+   `! % ( ) * + , - . / : = ? _` (the tool accepts no others). The icon is 48 × 48 RGB565, 4 608 bytes (optional; shown
+   by loader 2.6.0 and older). Icon, colour and description for loader 3.0.0: [menu
+   fields](../08-develop/app-folder.md#menu-fields).
    ```sh
    python3 tools/stockpatch.py build \
        --base  patch/build/DPOS350P-MCP-loader-v2.iso \

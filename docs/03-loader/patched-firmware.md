@@ -23,10 +23,11 @@ installing a modified firmware.
 
 | File | What |
 |---|---|
-| `APP.INF` | `kind=stock-patch`, `name`, `text`, `version`, `base=` (length and CRC-32 of the program the rows were built for), `patch=`, `blob.N=`, `icon=`, `sum.<file>=` |
+| `APP.INF` | `kind=stock-patch`, `name`, `text`, `version`, `base=` (length and CRC-32 of the program the rows were built for), `patch=`, `blob.N=`, `icon=`, `sum.<file>=`; optional [menu fields](../08-develop/app-folder.md#menu-fields) |
 | `PATCH.DAT` | the rows |
 | `BLOB0.DAT` … `BLOB3.DAT` | memory blocks (optional) |
-| `ICON.565` | menu icon, 48 × 48, RGB565 |
+| `ICON.565` | menu icon of loader 2.6.0 and older, 48 × 48, RGB565 |
+| `ICON.A4`, `ABOUT.TXT` | icon and description for loader 3.0.0 (optional) |
 | other data files | read by the started program (for example chip descriptions) |
 
 The data files are `.DAT`, not `.BIN`: the loader treats every `*.BIN` in an app folder as a program.
@@ -62,6 +63,16 @@ Expected: exit code 0, two folders `build/variants/MCP10` and `build/variants/LC
 `build/variants/work/*.log` hold the line `verify: result EQUALS the target EXE byte for byte`. If it fails, nothing on
 the device has changed; the message names what does not match.
 
+These folders work in every loader from 2.5.0 on, but the menu of loader 3.0.0 shows them with a "no icon" picture. Add
+the icon, the colour and the description:
+
+```sh
+.venv/bin/python mcpscope/tools/l3/appfolders/build.py MCP10 build/variants/MCP10 --out build/variants-menu
+.venv/bin/python mcpscope/tools/l3/appfolders/build.py LCR build/variants/LCR --out build/variants-menu
+```
+
+Then install from `build/variants-menu/` instead of `build/variants/`.
+
 ## Install a variant
 
 The same installer as for apps ([apps.md](apps.md#install-an-app)); it checks every file on the PC first.
@@ -76,8 +87,8 @@ Add `--port usb` without the ESP module. Remove a variant with `remove --name MC
 
 ## Start a variant
 
-1. Tap the row, then tap it again. From the PC: `python3 -m mcpscope.tools.wifi start MCP10`.
-2. The line `Starting <name>... power off to return` is shown; a few seconds later the variant runs.
+1. Touch the tile once. From the PC: `python3 -m mcpscope.tools.wifi start MCP10`.
+2. The tile shows `Starting`; a few seconds later the variant runs.
 
 The PC loses its link to the loader at that moment. The tool reports it as the expected result:
 `stock firmware variant started; the loader link is gone until power-off`.
@@ -89,17 +100,21 @@ work while a variant runs, because the loader is not there to answer.
 
 Every check runs before anything is stopped. A refusal changes nothing and the loader stays in its menu.
 
-| Screen message | What to do |
-|---|---|
-| `battery below 20 %`, `battery not measured yet` | charge / wait a few seconds after power-on |
-| `factory FPGA design needed: switch the device off and on` | an app with its own design ran since power-on; power cycle, then start the variant first |
-| `an .iso in the disk root would be installed by the factory program` | remove the `.iso` from the disk root |
-| `installed program is not the base this variant was built for` | your flash holds another program; rebuild the folder from the file you flashed |
-| `NOR program header differs`, `NOR read failed` | the flash could not be read as expected |
-| `... old bytes differ`, `result sum differs`, `unexpected device state` | folder and device do not match; rebuild or reinstall the folder |
+The message on the screen starts with the name of the variant; the PC gets a more exact text.
+
+| Screen message | Text for the PC | What to do |
+|---|---|---|
+| `... needs battery 20 %, it is at 10 %. Charge the instrument.` | `battery below 20 %` | charge |
+| `... the battery level is not known yet. Try again.` | `battery not measured yet` | wait a few seconds after power-on |
+| `... it needs the factory FPGA design. Turn the instrument off and on.` | `factory FPGA design needed: switch the device off and on` | an app with its own design ran since power-on; power cycle, then start the variant first |
+| `... a firmware file (.iso) on the disk would be installed. Delete it from the PC first.` | `an .iso in the disk root would be installed by the factory program` | remove the `.iso` from the disk root |
+| `... it was made for another factory firmware.` | `installed program is not the base this variant was built for`, `NOR program header differs` | your flash holds another program; rebuild the folder from the file you flashed |
+| `... the factory firmware cannot be read. Try again.` | `NOR read failed` | try again |
+| `... is damaged. Install it again from the PC.` | `... old bytes differ`, `result sum differs` | folder and device do not match; rebuild or reinstall the folder |
+| `... turn the instrument off and on, then try again.` | `unexpected device state` | power off and on |
 
 A folder with a wrong sum, a bad header, rows outside the program or a block outside the allowed area is shown as
-`Damaged:` and cannot be started. A start is also refused while the ESP module holds the power key, like "Standard".
+`Damaged` and cannot be started. A start is also refused while the ESP module holds the power key, like "Standard".
 
 ## Safety limits
 

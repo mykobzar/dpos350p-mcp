@@ -22,12 +22,12 @@ also work there.
 
 | Problem | Way back | Needs | Verified on |
 |---|---|---|---|
-| An app or its FPGA design misbehaves | switch off (hold the power button), switch on, pick another menu item. Power-off always restores the stock FPGA design from the FPGA's own flash | nothing | 1 unit |
+| An app or its FPGA design misbehaves | switch off (hold the power button), switch on, start another menu item. Power-off always restores the stock FPGA design from the FPGA's own flash | nothing | 1 unit |
 | An app hangs | its watchdog (16 s in the app core) resets the device to the loader; otherwise power off and on | nothing | 1 unit |
 | Bad calibration file | delete it or put the previous one back from the rollback folder; the app runs uncalibrated | PC | 1 unit |
 | The calibration in the SPI NOR is damaged or was changed by mistake | `Restore` in the app Service, from your own saved copy ([03-loader/service.md](../03-loader/service.md)) | a calibration file saved earlier, battery ≥ 40 % | 1 unit |
-| Bad app file or design file | the loader refuses to start it (reason on screen) and the menu stays; reinstall the old files from the rollback folder, or delete the app | PC | PC model only |
-| A newer loader works but you want the old one | install the old file with the normal loader update ([03-loader/update.md](../03-loader/update.md)) | the loader | PC model only |
+| Bad app file or design file | its tile in the menu is dimmed and shows the reason; the loader does not start it; reinstall the old files from the rollback folder, or delete the app | PC | PC model only |
+| A newer loader works but you want the old one | install the old file with the normal loader update ([03-loader/update.md](../03-loader/update.md#go-back-to-the-previous-loader)) | the loader | 1 unit (3.0.0 → 2.6.0 over Wi-Fi) |
 | Loader broken, hangs, or empty after a power cut; the menu does not appear | the main way back above: copy the old `DPOSMCP.BIN` from the rollback folder to the root, or delete it | working touch screen, PC | 1 unit |
 | You want to remove the loader but keep stage 0 | "USB connect" → delete `/DPOSMCP.BIN` (and `/apps` if you like). Stage 0 without the file behaves like stock firmware. Steps: [02-install/5-uninstall.md](../02-install/5-uninstall.md) | PC | 1 unit |
 | You want the original firmware back (remove stage 0) | "USB connect" → copy the **original** `DPOS350P-FNIRSI-2025619.iso` to the root (one dot, lower-case `iso`) → power off and on → the stock updater rewrites the firmware area, keeping the calibration. Steps: [02-install/5-uninstall.md](../02-install/5-uninstall.md) | original `.iso` | not verified 🟡 (the updater ran on the test unit only with the patched file) |

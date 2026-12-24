@@ -26,7 +26,7 @@ design (`radio/`, see [../07-radio/](../07-radio/README.md)).
 
 ## What an app is
 
-An app is a bare-metal ARM program. The loader shows it as a row in its menu and jumps to it. From the jump on, the app
+An app is a bare-metal ARM program. The loader shows it as a tile in its menu and jumps to it. From the jump on, the app
 owns the whole device:
 
 - its own vectors, stacks, MMU table and memory;
@@ -40,7 +40,7 @@ PC:     build.py / mk.sh ──► APP.BIN (+ FPGA/*.FPG, ICON.565) ──► AP
                                                                            │
             install over USB or Wi-Fi (the loader writes /apps/<NAME>/…, APP.INF last)
                                                                            ▼
-device: loader menu ── tap twice / APP_START ──► check APP.INF + APP.BIN ──► FPGA design via the ESP module (JTAG, SRAM)
+device: loader menu ── one touch / APP_START ──► check APP.INF + APP.BIN ──► FPGA design via the ESP module (JTAG, SRAM)
         ──► identify the design ("S9") ──► calibration from CAL/ ──► boot-info block "DBI1" at 0x43700000
         ──► jump to 0x43800000 ──► start.S ► core_start() ► app_main()  … until sys_reset() / power_off() / watchdog
 ```
@@ -50,7 +50,7 @@ device: loader menu ── tap twice / APP_START ──► check APP.INF + APP.B
 | You want to | Read |
 |---|---|
 | know what an app may and may not do on the device | [device-rules.md](device-rules.md) |
-| lay out an app folder: `APP.INF`, `APP.BIN`, `ICON.565`, designs, calibration | [app-folder.md](app-folder.md) |
+| lay out an app folder: `APP.INF`, `APP.BIN`, icons and description, designs, calibration | [app-folder.md](app-folder.md) |
 | know the memory, link script and CPU state your app starts with | [app-runtime.md](app-runtime.md) |
 | use the bare-metal core: screen, touch, battery, links, FPGA access | [core-library.md](core-library.md) |
 | build, pack and pin-check an app; ship an FPGA design with it | [app-build-and-check.md](app-build-and-check.md) |

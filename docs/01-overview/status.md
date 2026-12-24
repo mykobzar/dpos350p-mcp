@@ -13,7 +13,7 @@ verified** = not tested anywhere.
 | Part | State | Numbers | Verified on |
 |---|---|---|---|
 | Stage 0 in the stock firmware | works | waits about 1.6 s (60 frames) for a touch; touch keeps the stock firmware; missing, empty, truncated or wrong-sum loader file is skipped | 1 unit; file checks PC model only |
-| Loader 2.6.0 (menu with icons and type badges, app folders, firmware variants, PC link over USB and Wi-Fi, self-update with on-screen confirmation) | works | 90 772 bytes; self-update done 5 times over Wi-Fi (2.6.0 was installed this way) and twice over USB; "Standard" verified with 2.4.0 | 1 unit |
+| Loader 3.0.0 (menu with tiles, "i" panel and one-touch start, app folders, firmware variants, PC link over USB and Wi-Fi, self-update with on-screen confirmation) | works | 142 848 bytes; self-update done 8 times over Wi-Fi, among them 2.6.0 → 3.0.0 twice and 3.0.0 → 2.6.0 once; twice over USB with earlier versions; Service and the scope app started from the 3.0.0 menu; 2 s hold and `Cancel` checked; "Standard" verified with 2.4.0 | 1 unit |
 | Firmware variants from the menu ([03-loader](../03-loader/patched-firmware.md)) | works | the clean factory program, "Factory + MCP10", "Factory + LCR meter" started from RAM; NOR unchanged | 1 unit |
 | Service app 1.0 ([03-loader/service.md](../03-loader/service.md)) | works | 7 checks; flash backup to the disk and over USB, two equal reads in 1.8 s; calibration restore: the whole 2 MB flash equal to the backup afterwards; recovery mode (FEL) entered twice, left once by the PC program and once by the power button, flash unchanged | 1 unit; a power cut during a restore PC model only |
 | ESP module firmware 0.15.0 (Wi-Fi, FPGA design load over JTAG, power key, CPU reset, fan) | works | design load 2.8–3.8 s (444 426 bytes); Wi-Fi UDP data 8.36–8.47 MB/s with a good signal; SPI link to the CPU 3 min / 1.5 GB without CRC errors; after a CPU reset back in the loader in 8 s | 1 unit |
@@ -60,8 +60,10 @@ Details: [05-scope/performance.md](../05-scope/performance.md).
 |---|---|---|
 | Running stage 0, the loader and stock-design apps without the ESP module | design 🟡 | [architecture.md](architecture.md#5-the-esp-module-optional-hardware-add-on) |
 | A damaged loader file header after a power cut during a loader update | PC model 🟡 | [safety.md](safety.md#remaining-risks) |
-| Copying loader 2.6.0 itself through "USB connect" (earlier loader files: 6 times; files from 2.4.0 on arrived by the update command) | 🟡 | [02-install/4-loader.md](../02-install/4-loader.md) |
-| Going back to an older loader with the update command | PC model 🟡 | [recovery.md](recovery.md) |
+| Updating to loader 3.0.0 over USB (earlier versions: twice) | 🟡 | [03-loader/update.md](../03-loader/update.md#over-usb) |
+| Copying loader 3.0.0 itself through "USB connect" (earlier loader files: 6 times; files from 2.4.0 on arrived by the update command) | 🟡 | [02-install/4-loader.md](../02-install/4-loader.md) |
+| Menu pages, dimmed tiles with a reason, the key `Power off` after a failed design load (loader 3.0.0) | PC model 🟡 | [03-loader/menu.md](../03-loader/menu.md) |
+| The time the loader 3.0.0 menu needs to draw a screen | not measured ❓ | [03-loader/README.md](../03-loader/README.md#known-limits) |
 | Restoring the original firmware with the original `.iso` | updater analysis 🟡 | [recovery.md](recovery.md) |
 | The stock updater's behaviour with a broken `.iso` | updater analysis 🟡 | [recovery.md](recovery.md) |
 | `mcpscope/tools/l1/restore.py` | never run on the device ❓ | [recovery.md](recovery.md#the-restore-helper) |

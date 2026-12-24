@@ -7,7 +7,8 @@ These pages are for anyone who uses the device after [the install](../02-install
 
 ## What it does
 
-- Shows a menu with **"Standard"** (the stock firmware) and one row per app folder `/apps/<NAME>/`.
+- Shows a menu of tiles: **"Standard"** (the stock firmware) and one tile per app folder `/apps/<NAME>/`. One touch
+  starts an item; the "i" corner opens its description.
 - Starts a variant of the factory firmware from RAM, without installing it ([patched-firmware.md](patched-firmware.md)).
 - Before starting an app: checks the battery, has the ESP module load the app's FPGA design, reads the app's
   calibration from the disk and passes a boot-info block to the app.
@@ -26,11 +27,11 @@ What it never does:
 
 | Item | Value |
 |---|---|
-| Version | 2.6.0 (previous published: 2.4.1) |
-| Build string (shown by `info`, used by `--expect-version`) | `mcpscope-ldr60` |
+| Version | 3.0.0 (previous published: 2.6.0) |
+| Build string (shown by `info`, used by `--expect-version`) | `mcpscope-ldr70` |
 | File | `release/loader/DPOSMCP.BIN`, installed as `/DPOSMCP.BIN` |
-| Size | 90 772 bytes |
-| sha256 | `05b0195f9b685f89895306d426e6b47b5f543a488d79132100261f94f4e98855` |
+| Size | 142 848 bytes |
+| sha256 | `9d3e69cb4d8d68831f856606855769fa3036b826f0d69cf3aefa5d41b546f2a8` |
 | Source | `mcpscope/loader/src/` |
 
 ## Status
@@ -39,24 +40,25 @@ Confidence marks are explained in the [root README](../../README.md#confidence-m
 
 | Part | State | Numbers | Verified on |
 |---|---|---|---|
-| Menu, two-tap start, "Standard" | works | stock screen about 1.6 s, then the menu; 5 rows, finger scroll | 1 unit |
+| Menu, "i" panel, one-touch start, "Standard" | works | stock screen about 1.6 s, then the menu; 8 tiles on a page | 1 unit |
+| Pages (more than 8 items), reasons on dimmed tiles, `Power off` after a failed design load | works in the model | — | PC model only |
 | Firmware variants from the menu | works | NOR unchanged; no ESP module needed | 1 unit |
 | Start an app with its own FPGA design | works | needs the ESP module and battery ≥ 50 % | 1 unit |
 | PC link over USB | works | `8888:2222`, vendor class | 1 unit |
 | PC link over Wi-Fi | works | TCP 5350 through the ESP module | 1 unit |
 | Install and delete apps | works | delete needs a 2 s hold on the screen | 1 unit |
-| Loader update over Wi-Fi | works | 5 times | 1 unit |
-| Loader update over USB | works | twice | 1 unit |
-| Go back to an older loader by update | partly | normal update procedure | PC model only |
-| Install 2.6.0 by copying through "USB connect" | partly | done 6 times with earlier loader files | not verified for 2.6.0 |
+| Loader update over Wi-Fi | works | 8 times; 2.6.0 → 3.0.0 twice | 1 unit |
+| Loader update over USB | works | twice, with earlier versions | 1 unit; not verified for 3.0.0 |
+| Go back to an older loader by update | works | 3.0.0 → 2.6.0 once, over Wi-Fi | 1 unit |
+| Install 3.0.0 by copying through "USB connect" | partly | done 6 times with earlier loader files | not verified for 3.0.0 |
 | Screenshot by memory read over USB | works | 1 226 400 bytes per frame | 1 unit |
 | Read the SPI NOR flash | not there; the app [Service](service.md) does it | — | — |
 
 ## Pages
 
-1. [menu.md](menu.md): the menu, "Standard", starting and leaving apps.
+1. [menu.md](menu.md): the menu, the "i" panel, questions on the screen, "Standard", starting and leaving apps.
 2. [pc-tool.md](pc-tool.md): the PC link, the command-line tool, screenshots.
-3. [apps.md](apps.md): install, start, roll back and delete an app.
+3. [apps.md](apps.md): install, start, roll back and delete an app; what the menu shows for it.
 4. [service.md](service.md): check the device, back up its flash, restore its calibration, recovery mode.
 5. [patched-firmware.md](patched-firmware.md): start a variant of the factory firmware from the menu.
    Variants: [factory-mcp10.md](factory-mcp10.md), [factory-lcr.md](factory-lcr.md).
@@ -70,6 +72,7 @@ Confidence marks are explained in the [root README](../../README.md#confidence-m
 - After an app ran with its own FPGA design, power the device off and on before "Standard"
   ([menu.md](menu.md#standard)).
 - In "Standard" the PC link accepts only reads and REBOOT.
+- The time the menu needs to draw a screen was not measured ❓.
 - Over Wi-Fi there is no screenshot. Over USB the Wi-Fi tool cannot check which FPGA design is loaded, so it refuses
   `start Standard` and `loader-update` there; a USB loader update uses `mcpscope/tools/l1/installer.py`
   ([update.md](update.md#over-usb)).

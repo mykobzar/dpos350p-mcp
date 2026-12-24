@@ -24,7 +24,7 @@ file. No ARM or FPGA knowledge.
 3. For the first 60 frames after power-on (about 1.6 s) stage 0 only watches the touch screen. If you touch the screen,
    it does nothing and you have the plain stock oscilloscope. If you do not touch, it reads `/DPOSMCP.BIN` from the
    internal disk, checks it and runs it.
-4. `/DPOSMCP.BIN` is **the loader**. It draws a menu with **"Standard"** (the stock oscilloscope) and one row per app
+4. `/DPOSMCP.BIN` is **the loader**. It draws a menu with **"Standard"** (the stock oscilloscope) and one tile per app
    folder `/apps/<NAME>/`. It talks to a PC over USB and, with the ESP module, over Wi-Fi.
 5. An **app** is a bare-metal program that takes over the whole device. Before it starts, the loader can have the ESP
    module load the app's own FPGA design. To leave an app, reboot or power off.

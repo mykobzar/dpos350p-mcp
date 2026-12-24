@@ -90,13 +90,15 @@ bash radio/common/fpga/base_eq.sh
 
 Exit code 0: match; 1: differ; 2: no build (licence or error).
 
-**Packing the app folder.** `radio/common/pkg/mk_pkg.py` takes `out/RADIO/APP.BIN` and the design bitstreams, checks
-the pin-check record of each design, writes `APP.INF` and `ICON.565`, names the bitstream `FPGA/0000F603.FPG` and
-writes `FILES_FOR_DEVICE.sha256`; the folder goes to `radio/common/pkg/RADIO/`. It reproduces the released folder only:
-it requires the reference `APP.BIN` and the reference builds of `0xF603`, `0xF602` and `0xF601`, and stops on any other
-hash. To pack a changed build, use the general packer ([app build and check](../08-develop/app-build-and-check.md)).
-`radio/common/pkg/verify_loader.py` runs the folder through a model of the loader's app list and start logic
-(install, state "whole", choice of design, start, delete with the on-screen question).
+**Packing the app folder.** `radio/common/pkg/mk_pkg.py` takes `out/RADIO/APP.BIN` and the design bitstreams, checks the
+pin-check record of each design, writes `APP.INF` and `ICON.565`, names the bitstream `FPGA/0000F603.FPG` and writes
+`FILES_FOR_DEVICE.sha256`; the folder goes to `radio/common/pkg/RADIO/`. It reproduces the program, the designs and
+`ICON.565` of the released folder; the icon and description for the loader 3.0.0 menu are added afterwards with
+`mcpscope/tools/l3/appfolders/build.py RADIO` ([menu fields](../08-develop/app-folder.md#menu-fields)). It requires the
+reference `APP.BIN` and the reference builds of `0xF603`, `0xF602` and `0xF601`, and stops on any other hash. To pack a
+changed build, use the general packer ([app build and check](../08-develop/app-build-and-check.md)).
+`radio/common/pkg/verify_loader.py` runs the folder through a model of the loader's app list and start logic (install,
+state "whole", choice of design, start, delete with the on-screen question).
 
 ## 4. Tests on the PC
 

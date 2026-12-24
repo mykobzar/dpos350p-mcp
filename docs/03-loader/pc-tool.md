@@ -39,7 +39,7 @@ python3 -m mcpscope.tools.wifi info
 python3 -m mcpscope.tools.wifi info --port usb
 ```
 
-Expected from `info`: `answering: loader; build "mcpscope-ldr60"; protocol 1.…; version 2.6.0 (0x02060000)`, the
+Expected from `info`: `answering: loader; build "mcpscope-ldr70"; protocol 1.…; version 3.0.0 (0x03000000)`, the
 capability list and the battery level.
 
 ## Commands
@@ -91,8 +91,7 @@ There is no screenshot command. A screenshot is a plain memory read of the stock
 | Command | `MEM_READ` (`0x0F10`, request `<addr u32, len u32>`), at most 64 KiB per request |
 | Link | **USB only**: over Wi-Fi the loader answers `MEM_READ` only inside its own image in memory (`wl_env_area` in `mcpscope/loader/src/ldr_wifi.c`) |
 
-Reading memory changes nothing and needs no `DPOS_ROLLOUT_OK`. It works while the loader runs; the screen images in
-these documents were taken this way.
+Reading memory changes nothing and needs no `DPOS_ROLLOUT_OK`. It works while the loader runs.
 
 1. Read the frame buffer in 19 pieces:
    ```sh

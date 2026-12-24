@@ -65,7 +65,8 @@ add `--port usb` (the tool then calls
 4. `APP.INF` is written **last**.
 5. The app list must show the app as whole.
 
-After an interruption the app is either the old whole app, unfinished (hidden in the menu), or the new whole app.
+After an interruption the app is either the old whole app, unfinished (its tile shows `Not fully installed` and does not
+start), or the new whole app.
 Running the same install again finishes it.
 
 | Exit code | Meaning |
@@ -75,6 +76,58 @@ Running the same install again finishes it.
 | 2 | failure after the first change; the message says what is on the device |
 | 3 | the person at the device declined (delete only) |
 | 4 | not run (arguments, no `DPOS_ROLLOUT_OK`) |
+
+## What the menu shows for an app
+
+The tile and the "i" panel of [the menu](menu.md) come from the app folder: from `name`, `text` and `version` in
+`APP.INF`, and from four more keys that loader 3.0.0 reads. All four are optional.
+
+| Key | Value | Where it is shown |
+|---|---|---|
+| `icon96` | name of the icon file, usually `ICON.A4`, with a `sum.` line | the 96 × 96 icon on the tile and in the panel; without it a "no icon" picture |
+| `color` | one digit, 1–7 | the colour of the tile; without it grey |
+| `data` | 1–30 characters | the mark `DATA` on the tile and the row `Extra data` in the panel |
+| `about` | name of a text file, usually `ABOUT.TXT`, with a `sum.` line | the long description in the panel |
+
+Example, an app with all four keys (the numbers after `sum.` are the length and the CRC-32 of each file):
+
+```text
+format=1
+name=My app
+text=What it does, in one line
+version=1.0
+firmware=APP.BIN
+tmp=0
+sum.APP.BIN=204128,E7F46EF1
+color=4
+data=Chip descriptions
+icon96=ICON.A4
+sum.ICON.A4=4608,9934F511
+about=ABOUT.TXT
+sum.ABOUT.TXT=1202,60DFA82D
+```
+
+`ABOUT.TXT` is plain ASCII text, up to 4 096 bytes. The loader wraps it and **joins lines that have no empty line
+between them into one paragraph**. Put an empty line before every new paragraph and between the items of a list:
+
+```text
+My app measures the frequency on CH1 and shows it in large digits.
+
+Needs: a probe on CH1 and a battery at 20 % or more.
+
+- Touch the number to hold it.
+
+- Touch it again to go on.
+
+To leave: switch the instrument off and on. The loader comes back.
+```
+
+- A wrong value or a missing or damaged icon or text file never makes the app "damaged": the menu leaves that field out.
+- **Old folders work without changes** in loader 3.0.0, with a "no icon" picture and a grey tile.
+- **New folders work in loader 2.6.0 and older too:** those skip the four keys and show the 48 × 48 `ICON.565`.
+
+You do not have to write the keys and sums by hand: `mcpscope/tools/l3/menufields.py` adds them to a copy of a folder.
+How to use it, and the icon format: [../08-develop/app-folder.md](../08-develop/app-folder.md#menu-fields).
 
 ## Firmware variants
 
@@ -100,7 +153,7 @@ python3 -m mcpscope.tools.wifi start C1TEST [--design KIND]
 python3 -m mcpscope.tools.wifi start C1TEST --port usb
 ```
 
-Or tap the row twice on the device ([menu.md](menu.md#start-an-item)). `--design` picks one of the designs listed in
+Or touch the tile once on the device ([menu.md](menu.md#start-an-item)). `--design` picks one of the designs listed in
 `APP.INF`; without it the default design is loaded. The tool follows the start for up to 30 s (`--follow`) and prints
 the outcome or the refusal.
 
@@ -112,8 +165,8 @@ FPGA design is loaded. With an app's own FPGA design loaded, power the device of
 
 Keep the previous app folder on the PC (the installer also saves every replaced file under the rollback folder, in a
 subfolder named after the time and the app). Install that folder again with the same command. A broken app file or
-design file is refused by the loader at start, with the reason on the screen, and the menu stays 🟡 (from the code and
-the model).
+design file dims the tile, with the reason on it, and cannot be started; the menu stays 🟡 (from the code and the
+model).
 
 ## Delete an app
 
@@ -130,10 +183,11 @@ DPOS_ROLLOUT_OK=1 .venv/bin/python mcpscope/tools/l3/installer.py remove --port 
 
 1. The tool copies the app's `CAL/` folder to the PC and verifies the copy. Without the copy nothing is deleted.
 2. It sends one delete request. The request alone deletes nothing.
-3. The device screen shows a question with the app name and version, the number of files and of `CAL/` files, where
-   the request came from, and the battery level.
-4. The person at the device **holds `DELETE` for 2 s**. With no answer in 60 s nothing is deleted
-   (`Delete: no answer in 60 s, nothing deleted`), and a new request is accepted only after 60 s.
+3. The device screen asks, for example, `Delete Service?`. The question names the folder, where the request came from
+   and how many calibration files are deleted with it.
+4. The person at the device **holds `Delete: hold 2 s`** at the right. `Cancel` at the left is a touch. With no answer
+   in 60 s nothing is deleted (`Delete: no answer in 60 s. Nothing was deleted.`), and a new request is accepted only
+   after 60 s.
 5. The tool reports that the folder was deleted and checked.
 
 Deleting files inside `CAL/` also asks on the screen. Ordinary writes inside `/apps/<NAME>/` do not ask: the loader

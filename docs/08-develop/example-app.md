@@ -116,6 +116,7 @@ What it leaves out on purpose:
    copies of `build.py` and `gate_c1.py` with your app's name (they are not in the repository), and a manual file for your listing.
 2. **Install** the folder through the loader: `python3 -m mcpscope.tools.wifi install --name HELLO --src /abs/out/HELLO
    …` ([../03-loader/apps.md](../03-loader/apps.md)). Battery at least 40 %.
-3. Start it from the menu with two taps.
+3. Start it from the menu with one touch. Without [menu fields](app-folder.md#menu-fields) its tile shows a "no icon"
+   picture.
 
 Next: [fpga-fast.md](fpga-fast.md)

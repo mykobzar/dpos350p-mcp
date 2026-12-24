@@ -40,8 +40,10 @@ confirmation). Run from the repository root.
    1. The tool checks that the loader offers the module update, the battery is at least 40 %, and the module is idle
       (not on trial, no design load, key not pressed, no line driven, RESET = 1).
    2. The image is sent in pieces and checked by CRC-32. It is received but not applied.
-   3. **A question appears on the device screen**: `MODULE FIRMWARE UPDATE`, with the running and the new version,
-      length and CRC-32. Hold **UPDATE** for 2 s to accept. With no answer in 60 s the update is refused.
+   3. **A question appears on the device screen**: `Update the module?`, with the present and the new version. Hold the
+      right key, **`Update: hold 2 s`**, to accept; `Cancel` is at the left. With no answer in 60 s the update is
+      refused. (Loader 2.6.0 asks `MODULE FIRMWARE UPDATE` and has its keys the other way round: **UPDATE** at the left,
+      CANCEL at the right.)
    4. The module restarts into the new firmware on trial.
    5. The tool checks that the running version and CRC are the ones sent, and that the CPU↔ESP path works (a
       probe upload that is cancelled; nothing is written).
@@ -64,7 +66,7 @@ module. `esp_ctl fw-stat` (read only) shows the update state.
 
 ## Over Wi-Fi
 
-> **Known limit.** With loader 2.4.x the PC tool for this path refuses to run (details at the end of this section). Use
+> **Known limit.** With loader 2.4.x and newer the PC tool for this path refuses to run (details at the end of this section). Use
 > the USB path above. The HTTP sequence itself is what the module's web page uses.
 
 Over Wi-Fi the device cannot ask its on-screen question. The module therefore applies an image received over Wi-Fi only

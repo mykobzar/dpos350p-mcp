@@ -41,8 +41,8 @@ Install: [02-install/3-stage0.md](../02-install/3-stage0.md).
 
 ## 2. The loader `/DPOSMCP.BIN` (on the internal disk)
 
-- A menu on the device screen: **"Standard"** (the unchanged stock oscilloscope) and one item per app folder in
-  `/apps/`. To change the app, reboot and pick another item.
+- A menu on the device screen: **"Standard"** (the unchanged stock oscilloscope) and one tile per app folder in
+  `/apps/`. One touch starts it. To change the app, reboot and start another one.
 - Before it starts an app, the loader checks the battery, has the ESP module load the app's FPGA design, reads the
   app's calibration files and passes a boot-info block to the app.
 - It installs and removes apps and updates itself over USB or Wi-Fi. **Updating the loader, replacing the ESP module
@@ -60,7 +60,8 @@ leave an app, reboot or power off.
 |---|---|
 | `APP.BIN` | the program for the CPU |
 | `APP.INF` | text description: name, version, which FPGA designs it uses and which one is the default |
-| `ICON.565` | menu icon |
+| `ICON.A4`, `ABOUT.TXT` | menu icon and description for loader 3.0.0 |
+| `ICON.565` | menu icon of loader 2.6.0 and older |
 | `FPGA/<USERCODE>.FPG` | FPGA design files, named by their 8-hex-digit USERCODE (for example `0000F2FA.FPG`) |
 | `CAL/<SID>_<build>.cal` | calibration of *this* device (CPU serial number SID) for one FPGA build |
 

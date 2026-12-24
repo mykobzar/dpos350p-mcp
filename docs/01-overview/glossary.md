@@ -9,15 +9,15 @@ For every reader: the terms used in this documentation, one meaning each.
 | **Admitted design family** | the set of FPGA designs an app's core may write to (for the scope app: the designs listed in `core/c1_family.h`) |
 | **App** | a bare-metal program for the CPU in its own folder `/apps/<NAME>/`; it replaces the stock firmware while it runs and is left by a reboot or power-off |
 | **App region** | the DRAM range an app may occupy: `0x43800000`–`0x43FF0000` (code, data, BSS, stacks, heap) |
-| **App states (whole / unfinished / damaged)** | how the loader classifies an app folder: *whole* can start; *unfinished* (no `APP.INF`, for example an interrupted install) is hidden; *damaged* (bad `APP.INF`, missing file, wrong sum) is shown with the reason and cannot start |
-| **APP.BIN / APP.INF / ICON.565** | the program, the text description and the 48 × 48 menu icon of an app folder |
+| **App states (whole / unfinished / damaged)** | how the loader classifies an app folder: *whole* can start; *unfinished* (no `APP.INF`, for example an interrupted install) and *damaged* (bad `APP.INF`, missing file, wrong sum) are shown as dimmed tiles and cannot start |
+| **APP.BIN / APP.INF** | the program and the text description of an app folder |
 | **Autorange** | RADIO's automatic choice of the CH2 V/div range from raw snapshots, so that no lane clips |
 | **Band III** | the VHF band 174–240 MHz used by DAB+; its channels are called blocks (5A … 13F) |
 | **BASE** | the test FPGA design kind (USERCODE `0xF1xx`); also the common modules every design of this stack shares (`mcb_*`) |
 | **BLER** | block error rate of the RDS data, in percent |
 | **Boot-info block (`DBI1`)** | the 512-byte block `DBI1` at `0x43700000` that the loader fills for an app before the jump: start reason, loaded FPGA design, calibration, SID, screen buffer. Field list: [08-develop/app-runtime.md](../08-develop/app-runtime.md) |
 | **BT0** | the stock first-stage boot code at the start of the SPI NOR |
-| **Build string** | the loader's build identifier, `mcpscope-ldr60` for 2.6.0; shown by the PC tool's `info` and compared by `--expect-version` |
+| **Build string** | the loader's build identifier, `mcpscope-ldr70` for 3.0.0; shown by the PC tool's `info` and compared by `--expect-version` |
 | **C/N** | carrier-to-noise ratio of a received station, in dB |
 | **C1TEST** | the folder name of the scope app |
 | **CAL file** | `/apps/<NAME>/CAL/<SID>_<build>.cal` — calibration of this device for one FPGA build: 64-byte header, typed sections, CRC-32 (which is also its ID) |
@@ -45,6 +45,8 @@ For every reader: the terms used in this documentation, one meaning each.
 | **Frame** | one capture stored in FPGA memory (up to 3 072 words × 16 samples in `0xF2FA`), sent to the CPU with a 16-byte header |
 | **Front buffer** | the stock firmware's LCD frame buffer at `0x41FB8FE8` (1022 × 600, RGB565); a screenshot is a memory read of it |
 | **GET_CAPS** | the protocol command in which the app describes itself as JSON: design, modes, commands with parameters. The PC builds its tools from it |
+| **ICON.A4 / ABOUT.TXT / ICON.565** | files of an app folder for the menu: the 96 × 96 icon and the description of loader 3.0.0; the 48 × 48 icon of 2.6.0 and older |
+| **"i" panel** | the description of a menu item, opened with the `i` corner of its tile |
 | **Interleaving image** | a false copy of a strong signal at `k·fs/4 ± f`, caused by small delay and gain differences between the interleaved ADC lanes |
 | **Internal disk** | the 128 MB managed NAND with a FAT16 file system; the disk the stock "USB connect" mode shows to the PC |
 | **Inverted chip select** | the ESP module listens on the CPU's SPI bus while the NOR chip select is **high**, so the SPI NOR ignores the frames meant for the module |

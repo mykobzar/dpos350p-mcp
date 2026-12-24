@@ -4,7 +4,8 @@ What the scope app `C1TEST` does on the device, what its screen shows, what its 
 anyone who runs the oscilloscope. Confidence marks are explained in the [root README](../../README.md#confidence-marks).
 
 The app lives in the folder `/apps/C1TEST/` on the internal disk. The prebuilt folder is
-[`release/C1TEST/`](../../release/README.md): `APP.BIN`, `APP.INF`, `ICON.565` (menu icon) and `FPGA/0000F2FA.FPG`. It reports itself as
+[`release/C1TEST/`](../../release/README.md): `APP.BIN`, `APP.INF`, `FPGA/0000F2FA.FPG`, the menu
+icons and the description. In the loader menu it is called **PC oscilloscope**; the app reports itself as
 `mcpscope C1 test app` version 0.2.0, protocol 2.4. The folder name comes from its first role as a test app; it is the
 scope app.
 
