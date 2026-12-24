@@ -65,7 +65,7 @@ Details: [05-scope/performance.md](../05-scope/performance.md).
 | Restoring the original firmware with the original `.iso` | updater analysis 🟡 | [recovery.md](recovery.md) |
 | The stock updater's behaviour with a broken `.iso` | updater analysis 🟡 | [recovery.md](recovery.md) |
 | `mcpscope/tools/l1/restore.py` | never run on the device ❓ | [recovery.md](recovery.md#the-restore-helper) |
-| Recovery of a device that does not start, through FEL mode with the case open | community notes ❓ | [recovery.md](recovery.md#when-the-device-does-not-boot-at-all) |
+| FEL mode with the case open, for a device that does not start | verified by masterbender on another unit ([issue 1](https://github.com/mykobzar/dpos350p-mcp/issues/1)), not repeated on the test unit 🟡 | [recovery.md](recovery.md#when-the-device-does-not-boot-at-all) |
 | SPI NOR backup with today's build of the old NOR-reading plugin | ❓ | [02-install/2-backup.md](../02-install/2-backup.md) |
 | The ESP module's own access point in 0.15.0 | 🟡 | [04-esp32/6-wifi-setup.md](../04-esp32/6-wifi-setup.md) |
 | Setting the home network or the access-point password through the loader | 🟡 | [04-esp32/6-wifi-setup.md](../04-esp32/6-wifi-setup.md) |

@@ -81,7 +81,8 @@ These are open gaps, not solved problems.
 
 ## Known limits
 
-- FEL mode of a device that does not start needs the case open and was never tried ❓:
+- FEL mode of a device that does not start needs the case open. It was done on another unit, not on the
+  test unit 🟡:
   [recovery.md](recovery.md#when-the-device-does-not-boot-at-all). The recovery mode started from Service works, but
   only
   while the loader works.

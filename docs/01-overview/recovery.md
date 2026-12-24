@@ -34,7 +34,7 @@ also work there.
 | A broken `.iso` was flashed, or the stock update failed | the updater does not write the firmware magic, deletes the file and starts again as a USB disk by itself → copy the original `.iso` to it → power off and on | original `.iso` | not verified 🟡 (updater analysis) |
 | ESP module firmware broken | an unconfirmed new image rolls back by itself after 5 minutes; otherwise reinstall over Wi-Fi or over USB through the loader; last resort: the module's own USB port inside the case. See [04-esp32/9-troubleshooting.md](../04-esp32/9-troubleshooting.md) | see the module pages | 1 unit, partly |
 | The screen is dark after `Recovery` in Service | `service_recovery.py leave` on the PC, or unplug USB, switch off with the power button, wait 10 seconds, switch on ([03-loader/service.md](../03-loader/service.md#recovery-mode-fel)) | nothing | 1 unit |
-| Code after BT0 hangs on every power-on (stage 0 or the patched firmware) | FEL mode, below | case open, soldering | not verified ❓ |
+| Code after BT0 hangs on every power-on (stage 0 or the patched firmware) | FEL mode, below | case open, a jumper wire, PC with `xfel` | another unit, by masterbender 🟡; not on the test unit |
 
 ## What touch at power-on needs
 
@@ -58,13 +58,34 @@ Protection against it:
 
 The recovery mode of the app Service is the same FEL mode, but the app has to start first, so it does not help here.
 
-> **Warning.** The FEL steps below need the case opened and were never tried on the test unit ❓. They come from
-> community notes (`mkubi/FNIRSI-DPOS350P-Hack`).
+> **Warning.** The FEL steps below need the case opened and were not repeated on the test unit. **masterbender** did them
+> on another DPOS350P with a W25Q16JV chip and xfel 1.4.0, for several full reads and two writes with a read-back
+> compare 🟡 ([issue 1](https://github.com/mykobzar/dpos350p-mcp/issues/1)).
+> The 3.3 V pin is right next to CS: keep the wire on the two pins named below.
 
 1. Open the case.
-2. Find the SPI/FEL header next to the NOR chip: GND, GND, 3.3 V, RESET, SPI CS (`PC2`), MISO, MOSI, CLK.
-3. Short CS to GND while powering on. The CPU enters FEL mode; `xfel version` reports a V3s with 64 MB DRAM.
-4. Read and write the NOR with `xfel`, or with an external programmer while RESET is held low.
+2. Find the 4×2 SPI/FEL header next to the CPU ([board map](../../images/board-map.svg)). Identify the pins with an
+   ohmmeter, with the battery and USB disconnected. Measured on that unit: CS (row 3 L) to pin 1 of the flash chip
+   0.22 Ω; GND (row 1) to pin 4 0.15 Ω; 3.3 V (row 2 L) to pin 8 about 0 Ω.
+3. Connect **CS (row 3 L) to GND (row 1)** with a jumper wire. Connect the battery, plug in USB and switch the device on.
+   Remove the wire after about 1 s.
+   Expected: the screen stays dark, and `xfel version` prints `AWUSBFEX ID=0x00168100(V3S/S3)`.
+   If the PC shows no USB device over a USB-C to USB-C cable: connect the device through a USB hub.
+4. Read the whole flash at least twice and compare the files:
+   ```sh
+   xfel spinor read 0 0x200000 nor_1.bin
+   xfel spinor read 0 0x200000 nor_2.bin
+   cmp nor_1.bin nor_2.bin
+   ```
+5. Write with `xfel spinor write` only if you have to, and only whole sectors: address and length are multiples of 4 KB
+   (`0x1000`). The command erases every sector that the range touches, so a partial write wipes the rest of the sector.
+   Read the whole flash back afterwards and compare it with the image you expected.
+
+On Windows `xfel` needs the libusbK driver, installed with Zadig for the device `1F3A:EFE8` only. On macOS it needs no
+driver.
+
+An external programmer with a clip on the soldered chip did not work on that unit: with a CH341A the supply of the flash
+fell to 1.6 V, and the chip needs at least 2.7 V 🟡.
 
 Rules if you ever do this:
 

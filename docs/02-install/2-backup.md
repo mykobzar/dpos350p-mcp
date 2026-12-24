@@ -102,7 +102,8 @@ or with the loader file temporarily replaced.
 Without a running loader or plugin, the only other known way needs the case open: the SPI/FEL header next to the NOR
 flash, an
 external programmer, or FEL mode with `xfel` (community documentation: `mkubi/FNIRSI-DPOS350P-Hack`). It was not used
-here ❓.
+here. masterbender read the whole flash this way on another unit, three times with equal results 🟡; the steps are in
+[../01-overview/recovery.md](../01-overview/recovery.md#when-the-device-does-not-boot-at-all).
 
 **Never write a NOR dump from another unit into yours.** Its calibration belongs to that unit.
 

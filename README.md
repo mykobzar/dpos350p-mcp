@@ -157,6 +157,8 @@ unless stated:
   firmware architecture and the same checksum family.
 - **The EEVblog DPOS350P thread**, in particular **onefabis**, whose public NOR dump made the boot-chain analysis
   possible (the dump is not redistributed), and the members who posted board photos and chip markings.
+- **masterbender**: FEL mode through the SPI/FEL header, flash reads and writes with `xfel`, and the way into FEL without
+  opening the case, verified on another unit ([issue 1](https://github.com/mykobzar/dpos350p-mcp/issues/1)).
 - **mikljohansson — [fnirsi-1013d-mcp](https://github.com/mikljohansson/fnirsi-1013d-mcp)** (GPL-3): the idea and
   architecture of an MCP server for a FNIRSI scope; no code taken.
 - **YosysHQ OSS CAD Suite, nextpnr and [Apicula](https://github.com/YosysHQ/apicula)**: early open-toolchain builds

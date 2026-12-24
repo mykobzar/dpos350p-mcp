@@ -51,7 +51,8 @@ If `leave` does not help: unplug USB, switch the device off with the power butto
 The battery is not watched in this mode: do not leave the device in it.
 
 On Linux access without root needs the rule file `71-dpos350p-recovery.rules` of this folder in `/etc/udev/rules.d/`. If a computer with USB-C
-only does not see the device, connect it through a USB hub (reported by a user).
+only does not see the device, connect it through a USB hub (found by masterbender on macOS,
+[issue 1](https://github.com/mykobzar/dpos350p-mcp/issues/1)).
 
 ## Tests
 
