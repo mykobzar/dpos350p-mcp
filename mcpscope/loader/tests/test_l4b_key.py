@@ -19,11 +19,11 @@ OK, E_BAD_LEN, E_UNKNOWN_CMD, E_BAD_ARG, E_UNSUPPORTED, E_BUSY, E_STATE = 0, 2, 
 FW = A.make_fw(8192, load=0x43800000, entry=0x40)
 D1 = A.make_design(0x0000C401, 4096)
 SRC = os.path.join(HERE, '..', 'src')
-UB_Y, UB_H, UB_W, UB_OK_X = 470, 110, 300, 20
-UB_NO_X = 1022 - 20 - UB_W
-OK_XY = (UB_OK_X + 150, UB_Y + 55)
-NO_XY = (UB_NO_X + 150, UB_Y + 55)
+OK_XY, NO_XY = K.LM.OK_XY, K.LM.NO_XY                                      # the real layout: right key, left key
 EP_NOW = 10
+
+HELD = 'The power button does not work: the module keeps the power on.'
+HELD_FPGA = HELD + ' Start an app with the FPGA mark or power off.'
 
 
 def inf(designs=True):
@@ -97,9 +97,9 @@ def tap(k, xy):
 
 def shown(k):
     run(k, 1100)                   # the question is shown (the screen is free) and the first second has passed
-    n, lines = k.screen(0, 7, now(k))
-    assert n > 1, lines
-    return lines
+    u = k.ui(now(k))
+    assert u['q'] == 1 and u['title'] and u['dead'] == 0, u
+    return u
 
 
 def key_release(k):
@@ -122,8 +122,7 @@ def test_pc_failed_load_key_held_reported_to_pc(k, mode, stock):
     assert (s['on'], s['origin'], s['q'], s['stock']) == (1, K.KO_PC, K.KQ_NONE, stock)
     assert k.status_detail() == A.AL_KEY_HELD and k.list_status() == 6       # GET_STATUS detail 13, APP_LIST status 6
     assert k.msg().startswith('KEY HELD: FPGA load') and k.jumped() is None
-    assert 'PC decides' in k.key_line()                                      # a line in the menu
-    assert k.screen(0, 7, now(k))[0] == 0                                    # no question on screen (the PC launched)
+    assert k.ui(now(k)) == dict(q=0, held=HELD_FPGA, heldkey='Power off')      # the line with its key; no question (the PC launched)
     mask, dsf = esp_state_dsf(k)                                             # ESP_STATE: word 11 "key pressed" from the ESP module
     assert mask & 8 and dsf[9] == 1 and dsf[8] == stock and dsf[0] == 6
     run(k, 130000, step=500)                                                 # the loader decides nothing on its own
@@ -185,17 +184,57 @@ def test_key_ms_zero_in_load(k):
     assert k.key_ms() == 0                                                   # frame 8 LOAD: key deadline — 0
 
 
+# ------------------------------------------------------------ 3.0.0: "Power off" in the line after a failed start from the PC
+def tap_line(k):
+    assert k.L.l4b_off_tap() == 1
+    run(k, 48)
+
+
+def test_pc_line_power_off_one_touch(k):
+    pc_fail(k)
+    tap_line(k)
+    assert k.mod(K.S_OP10 + 6) == 1 and k.mod(K.S_POWER_OFF) == 1 and k.key()['on'] == 0 and k.c7() == 0
+
+
+def test_pc_line_power_off_fails_then_pc_start(k):
+    """A failed Power off: the line comes back, not the question - APP_START is not "busy" and starts the app."""
+    k.mod_cfg(K.M_V0150, 0)                                                  # the module does not know op 6
+    pc_fail(k)
+    tap_line(k)
+    s = k.key()
+    assert (s['on'], s['origin'], s['q'], s['off_res']) == (1, K.KO_PC, K.KQ_NONE, K.KR_UNSUPPORTED) and k.mod(K.S_KEY) == 1
+    assert k.ui(now(k)) == dict(q=0, held='Power off failed. ' + HELD, heldkey='Power off')
+    k.esp(A.E_OK)
+    assert start(k)[0] == OK
+    k.run_pending()
+    assert k.jumped() is not None and k.key()['on'] == 0
+
+
+def test_pc_line_accepted_start_goes_before_power_off(k):
+    """The PC has started again before the touch: the start goes on, the touch does not take the power away under it."""
+    pc_fail(k)
+    k.esp(A.E_OK)
+    assert start(k)[0] == OK
+    assert k.L.l4b_off_tap() == 0
+    run(k, 100)
+    assert k.mod(K.S_OP10 + 6) == 0
+    k.run_pending()
+    assert k.jumped() is not None
+
+
+def test_pc_line_text_for_pc_unchanged(k):
+    pc_fail(k)
+    assert k.L.l4b_status_text() == b''                                      # only for "source unknown", as in 2.6.0
+
+
 # ============================================================ launch by touch: the "retry / power off" question
 def test_menu_question_texts_and_no_timeout(k):
     menu_fail(k)
     s = k.key()
     assert (s['on'], s['origin'], s['q']) == (1, K.KO_MENU, K.KQ_ASK) and k.key_line() == ''
-    lines = shown(k)
-    assert lines[0].split()[4] == 'RETRY' and k.no_label(now(k)) == 'POWER OFF'
-    body = '\n'.join(lines[1:])
-    assert 'FPGA DESIGN LOAD FAILED - POWER IS HELD BY THE MODULE KEY' in body
-    assert 'App:    /apps/MCP  design FAST' in body and 'The stock FPGA design is back.' in body
-    assert 'No time limit' in body and 'Answer within' not in body
+    u = shown(k)
+    assert u == dict(q=1, title='MCP SCOPE did not start', body='The FPGA design did not load.', warn='The power button does not work. Use Power off below.',
+                     warnkind=1, left='Power off', right='Retry: hold 2 s', dead=0, hold=0)      # no countdown
     run(k, 125000, step=250)                                                 # silence is not a decision
     assert k.key()['q'] == K.KQ_ASK and k.mod(K.S_OP10 + 6) == 0 and k.mod(K.S_KEY) == 1
     st, _, _, _ = start(k)                                                   # while the question is up — APP_START gets "busy"
@@ -223,8 +262,7 @@ def test_menu_retry_ok(k):
     shown(k)
     assert run(k, 2100, down=1, xy=OK_XY) == 1                               # RETRY held for 2 s
     assert k.key()['q'] == K.KQ_RETRY
-    n, lines = k.screen(0, 7, now(k))
-    assert lines[1].startswith('RETRY: loading the FPGA design again')
+    assert k.ui(now(k)) == dict(q=1)                                         # no panel: the tile shows the start (loader.c)
     k.esp(A.E_OK)
     k.key_retry()                                                            # like loader.c run_menu
     assert k.jumped() is not None and k.key()['on'] == 0 and k.log().count('D') == 2
@@ -237,7 +275,7 @@ def test_menu_retry_fails_again_question_again(k):
     assert run(k, 2100, down=1, xy=OK_XY) == 1
     assert k.key_retry() == A.AL_KEY_HELD
     assert k.key()['q'] == K.KQ_ASK and k.key()['origin'] == K.KO_MENU and k.log().count('D') == 2
-    run(k, 200)
+    run(k, 600)                                                              # lifted; 0.5 s of a free screen before the question
     shown(k)
 
 
@@ -258,7 +296,7 @@ def test_key_release_during_question_removes_it(k):
     fl = struct.unpack_from('<I', out, 0)[0]
     assert len(out) == 192 and fl == 1 | 2 | 8                               # was "key pressed"; DSF1 read; the question removed
     assert struct.unpack_from('<I', out, 8)[0] == 0x31555344 and struct.unpack_from('<I', out, 16)[0] == 6
-    assert k.key()['on'] == 0 and k.key()['q'] == K.KQ_NONE and k.screen(0, 7, now(k))[0] == 0
+    assert k.key()['on'] == 0 and k.key()['q'] == K.KQ_NONE and k.ui(now(k))['q'] == 0
     assert k.mod(K.S_OP10 + 6) == 1 and k.mod(K.S_POWER_OFF) == 1 and k.c7() == 0
     assert k.msg() == 'FPGA design load failed; the module key is released now' and k.list_status() == 5
 
@@ -299,8 +337,7 @@ def test_menu_power_off_old_module_question_again(k):
     tap(k, NO_XY)
     s = k.key()
     assert (s['on'], s['q'], s['off_res']) == (1, K.KQ_ASK, K.KR_UNSUPPORTED) and k.mod(K.S_KEY) == 1
-    lines = shown(k)
-    assert 'POWER OFF failed: module firmware cannot release the key (< 0.15.0)' in lines
+    assert shown(k)['line'] == 'Power off failed: the module version is too old. Use Retry.'
 
 
 @pytest.mark.parametrize('us', [1500, 3000, 25000, 400000])

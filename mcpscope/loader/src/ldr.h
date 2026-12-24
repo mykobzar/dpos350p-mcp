@@ -60,13 +60,6 @@ enum { UR_OK = 0, UR_NOT_MENU = 1, UR_BUSY = 2, UR_COOLDOWN = 3, UR_BATT_LOW = 4
 #define LDR_BATT_MIN        4u                 /* per the loader spec, Usl-3; S6 */
 #define LDR_BATT_UNKNOWN 0xFFu
 
-/* question buttons (screen 1022 x 600; "at different edges of the screen") */
-#define UB_Y      470
-#define UB_H      110
-#define UB_W      300
-#define UB_OK_X    20
-#define UB_NO_X   (1022 - 20 - UB_W)
-
 enum { CH_USB = 0, CH_WIFI = 1 };              /* request channel (in L1 there is only USB) */
 
 /* new commands (per the loader spec) */

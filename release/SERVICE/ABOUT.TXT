@@ -1,0 +1,21 @@
+Shows information about the instrument, checks it, and saves and restores its data.
+
+Device info: firmware, loader, flash chip, charging, Wi-Fi module.
+
+Check all: firmware, calibration, internal disk, memory, FPGA, battery, Wi-Fi module.
+
+Screen test: look for bad pixels and dead touch areas.
+
+Backup: a copy of the firmware, settings and calibration. It goes to the folder BACKUP on the internal disk, or to a PC over USB.
+
+Calibration: save it, or restore it from a backup. The current calibration is saved first, then replaced.
+
+Recovery: the screen goes dark and a PC controls the instrument over USB. Make a backup first and disconnect the probes from the inputs and the generator.
+
+Only Restore changes the flash. In Recovery the PC can change it too. Do not switch the instrument off while it restores.
+
+Needs: a battery at 20 % or more for a copy to the PC, 40 % or more for Restore and Recovery. The PC functions need a USB cable and our program on the PC.
+
+To get saved files: start Standard, open System, USB connect, folder BACKUP. Keep them on your PC. They are for this instrument only.
+
+To leave: tap Exit. The instrument restarts into the loader. If the screen asks, switch it off and on.

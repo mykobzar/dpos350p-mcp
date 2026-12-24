@@ -1,0 +1,11 @@
+FM radio with RDS and DAB+ digital radio. The sound comes out of the generator output.
+
+Needs: the Wi-Fi module, a battery at 50 % or more, an antenna on CH2 and an amplifier or active speaker with a line input. A choke from CH2 to ground removes hum. Play from the battery or a power bank: a charger adds noise.
+
+Connect the amplifier only after the app has started: before that the output can carry about 3.5 V DC.
+
+The app first searches for stations with the sound off. Tap a station, then UNMUTE. Tap FM / DAB+ at the top to change the band. Stations are not saved.
+
+Never connect a transmitter to CH2.
+
+To leave: disconnect the amplifier, tap MEAS, EXIT, SURE?, then switch the instrument off and on. The loader comes back.

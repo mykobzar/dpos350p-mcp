@@ -5,15 +5,12 @@
  * Integration L2-S: there is one interface - ldr_esp.h (L2-A). Everything concerning the ESP module is held by the channel ldr_esp.c: ESP_FW_APPLY (admission,
  * state read, check), polling in the menu, the question record (struct esp_q - what is shown to the operator), memory of refused
  * images and "not earlier than in 60 s" (one memory for the USB and Wi-Fi paths, S-9), "apply" and "cancel" to the ESP module. Here -
- * only the screen: show the question (ldr_q_esp_post), run it (ask_step), call the channel on the outcome, draw the lines and the result.
+ * only the screen: show the question (ldr_q_esp_post), run it (ask_step), call the channel on the outcome, fill the question panel.
  *
  * The loader is the only one that sends "apply" to the ESP module (frame 10 op 2): ldr_esp_apply_send executes it only in
  * state EQ_APPLYING, and that is set only by ldr_esp_q_confirmed - a call from espq_tick on ASK_CONFIRMED (holding "update"
  * for 2 s on the shown question). The channel checks the conditions (Usl-1, battery >= 40 %, Usl-5) and the image (READY, len, crc, version, source)
- * again before sending (per the loader spec).
- *
- * What is not in the specification and how it is done (L2-B, L2-S; for approval): reason 255 for state 6 on the screen -
- * "module answered unknown" (the code has no name). */
+ * again before sending (per the loader spec). */
 
 static struct ask eqa;                         /* on-screen question (phase, touch, deadline) */
 
@@ -69,87 +66,25 @@ static int espq_tick(u32 now, u32 down, u32 press, u32 release, u32 x, u32 y)
 	return 0;
 }
 
-/* ---- screen (per the loader spec, texts) ---- */
-static const char *const espq_code[] = {
-	"OK", "BUSY_FPGA", "BUSY_OTHER", "TRIAL", "SIZE", "SAME", "CHIP", "IMAGE", "CRC", "VERIFY", "WRITE", "STATE",
-	"MISMATCH", "NEED_DEVICE", "NOTHING", "BAD_ARG", "TIMEOUT", "NO_MEM", "CANCELLED", "BUSY_UPDATE",
-};
-
-static void espq_view(struct ask_view *v, u32 batt, u32 now)
+/* ---- screen (the outcome - ldr_text.c) ---- */
+static void espq_ui(ldr_ui_state *s, u32 now)
 {
 	const struct esp_q *q = ldr_esp_q();
-	char *d, *e;
 
-	av_start(v, &eqa, now);
-	v->ok_label = "UPDATE";
 	if (q->state == EQ_APPLYING) {
-		v->work = 1;
-		t_cat(v->line[0], "MODULE UPDATE: sending \"apply\" to the module...", v->line[0] + AV_LEN);
-		t_cat(v->line[1], "Do not power off the instrument.", v->line[1] + AV_LEN);
-		v->n = 2;
+		q_ui_work(s, "Updating the module", "Do not power off.");
 		return;
 	}
-	if (eqa.phase == UPH_FREE) {
-		t_cat(v->line[0], "MODULE UPDATE requested: lift your finger from the screen", v->line[0] + AV_LEN);
-		v->n = 1;
+	if (q_ui_wait(s, &eqa, "Update the module? Lift your finger to answer.", LDR_UI_INFO_MSG))
 		return;
-	}
-	av_add(v, "MODULE FIRMWARE UPDATE");
-	e = v->line[v->n] + AV_LEN;
-	if (q->run_known) {
-		d = t_cat(v->line[v->n], "Now:  v", e);
-		d = t_field(d, (const char *)q->run_ver, sizeof q->run_ver, e);
-		d = t_cat(d, "  length ", e);
-		d = t_dec(d, q->run_len, e);
-		d = t_cat(d, " bytes, CRC-32 ", e);
-		t_hex(d, q->run_crc, 8, e);
-	} else
-		t_cat(v->line[v->n], "Now:  version known, CRC unknown", e);
-	v->n++;
-	e = v->line[v->n] + AV_LEN;
-	d = t_cat(v->line[v->n], "New:  v", e);
-	t_field(d, (const char *)q->ver, sizeof q->ver, e);
-	v->n++;
-	e = v->line[v->n] + AV_LEN;
-	d = t_cat(v->line[v->n], "      length ", e);
-	d = t_dec(d, q->len, e);
-	d = t_cat(d, " bytes, CRC-32 ", e);
-	t_hex(d, q->crc, 8, e);
-	v->n++;
-	av_common(v, q->channel, batt);
-	v->warn = v->n;
-	av_add(v, "Do not power off the instrument while the module restarts.");
-	av_answer(v, &eqa, now);
-}
-
-/* Result - as a line above the menu (per the loader spec, "result"). -> 1 if the result is bad (red bar). */
-static int espq_note(char *m, u32 size)
-{
-	const struct esp_q *q = ldr_esp_q();
-	char *d = m, *e = m + size;
-
-	m[0] = 0;
-	switch (q->state) {
-	case EQ_DECLINED:
-		t_cat(d, "Module update cancelled: image dropped, nothing changed", e);
-		return 1;
-	case EQ_TIMEOUT:
-		t_cat(d, "Module update: no answer in 60 s, image dropped, nothing changed", e);
-		return 1;
-	case EQ_FAIL_COND:
-		t_cat(d, "Module update refused: battery or state changed, nothing changed", e);
-		return 1;
-	case EQ_FAIL_MODULE:
-		d = t_cat(d, "Module update FAILED: module answered ", e);
-		t_cat(d, q->reason < sizeof espq_code / sizeof espq_code[0] ? espq_code[q->reason] : "unknown", e);
-		return 1;
-	case EQ_UNVERIFIED:
-		t_cat(d, "Module update: apply sent, result not confirmed - the module may already be restarting into the new "
-		         "firmware", e);
-		return 1;
-	case EQ_DONE:
-		t_cat(d, "Module restarts into the new firmware. Confirm it within 5 min or it returns to the old one", e);
-		return 0;
-	}
-	return 0;
+	q_ui_ask(s, &eqa, now, "Update the module?", "Cancel", "Update: hold 2 s");
+	q_asked(q->channel, qs.body + sizeof qs.body);
+	s->ask.body = qs.body;
+	t_field(qs.val[0], (const char *)q->run_ver, sizeof q->run_ver, qs.val[0] + sizeof qs.val[0]);
+	t_field(qs.val[1], (const char *)q->ver, sizeof q->ver, qs.val[1] + sizeof qs.val[1]);
+	s->ask.label[0] = "Now";
+	s->ask.value[0] = qs.val[0][0] ? qs.val[0] : "Not known";
+	s->ask.label[1] = "New";
+	s->ask.value[1] = qs.val[1];
+	s->ask.warn = "Do not power off while the module restarts.";
 }

@@ -1,6 +1,6 @@
 format=1
-name=mcpscope C1 test app
-text=C1/F1 test: FPGA ID, regs, ADC clock, counter, USB, Wi-Fi
+name=PC oscilloscope
+text=Controlled from the PC over USB or Wi-Fi
 version=0.2.0
 firmware=APP.BIN
 icon=ICON.565
@@ -11,3 +11,8 @@ tmp=0
 sum.APP.BIN=269168,63CC2CF6
 sum.ICON.565=4608,E117F407
 sum.FPGA/0000F2FA.FPG=444426,2DF3657B
+color=2
+icon96=ICON.A4
+sum.ICON.A4=4608,2A7FB3A2
+about=ABOUT.TXT
+sum.ABOUT.TXT=573,B96FD00B

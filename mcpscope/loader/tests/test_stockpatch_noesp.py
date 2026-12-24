@@ -55,7 +55,7 @@ def test_listed_and_started_from_screen_without_module():
     assert st == 0, text
     _, items = A.parse_app_list(out)
     assert [(i['name'], i['flags'], i['state']) for i in items[1:]] == [('Factory 2025619', 0x10, 0)]
-    d.L.mh_set_go_sel(1, -1)                        # item confirmed by a second tap (run_menu m_go)
+    d.L.mh_set_go(1)                                # the item was touched (ldr_mdraw.c m_go)
     t0, g0 = d.now(), d.m(MM.MH_GO)
     while d.m(MM.MH_GO) == g0 and d.now() - t0 < 10000:
         b.run(16)

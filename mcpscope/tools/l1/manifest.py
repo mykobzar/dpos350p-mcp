@@ -31,15 +31,15 @@ ZAP6 = {
     '/apps/MCP10.BIN': 'b9f2507e3e4759a394276d86b043d0fe122d3113397917f22283f6371112e40c',
     '/apps/PROBE.BIN': '6c237ca088fafae9fbd90282cb814475318d55ab0ab5e02d57978cc34a3387a5',
     '/fpga/0000C2DA.bin': '591f9bca774153ba6535e2a99d5395be4178686a9c6c06e5e67d13d045996774',
-    '/cal/0200C012204600941C891179D0122E20_0000C2DA.cal':
+    '/cal/FFEEDDCCBBAA99887766554433221100_0000C2DA.cal':
         '51b5b0762ccfd7917d146790278206e94ee58062a0e9e22b7fccf14a390cf269',
-    '/cal/12C00002940046207911891C202E12D0_0000C2DA.cal':
+    '/cal/00112233445566778899AABBCCDDEEFF_0000C2DA.cal':
         '654110d5970e42b541dfece9d1eed27e537f056dc0939d5f6d451633534715d4',
 }
 ZAP6_DIRS = ('/apps', '/fpga', '/cal')
 
 # Return (rollback table and step 4): the minimum is four files; "all" is all ten Zap-6 files and the loader.
-RETURN_MIN = ['/apps/BARE.BIN', '/fpga/0000C2DA.bin', '/cal/12C00002940046207911891C202E12D0_0000C2DA.cal']
+RETURN_MIN = ['/apps/BARE.BIN', '/fpga/0000C2DA.bin', '/cal/00112233445566778899AABBCCDDEEFF_0000C2DA.cal']
 RETURN_ALL = [p for p in ZAP6 if p not in RETURN_MIN]
 # files for checking the disk state after the return (not written): all other contents of the L0 copy — per SHA256SUMS
 

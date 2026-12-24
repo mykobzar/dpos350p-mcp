@@ -13,20 +13,15 @@
 
 enum { MA_NONE = 0, MA_STD = 1, MA_PEND = 2, MA_RETRY = 3, MA_GO = 4 };
 
-/* Is an action needing the NOR waiting (go - item confirmed and waiting, sel - item selected, a second touch is possible). */
-static int menu_nor_waiting(int go, int sel)
+/* Is an action needing the NOR waiting (go - item touched, its start waits). 3.0.0: nothing else on the screen counts - an open panel, a
+ * message, a page or a finger never holds the module polls or the Wi-Fi channel. */
+static int menu_nor_waiting(int go)
 {
-	return reboot_pending || al_std_request || al_pend.on || go >= 0 || sel >= 0 || ldr_key_retry_pending();
+	return reboot_pending || al_std_request || al_pend.on || go >= 0 || ldr_key_retry_pending();
 }
 
 /* REBOOT from the PC (files_tick): the Wi-Fi reply is accepted by the ESP module and the window is closed (files_tick waits for the USB reply itself, L1). */
 static int menu_files_ready(u32 now)
-{
-	return ldr_esp_nor_free(now) && !wl_tx_busy();
-}
-
-/* Second touch on an item: launch immediately (window closed, Wi-Fi reply accepted) or - the item waits (m_go) until menu_nor_action (N-1, R-A8). */
-static int menu_tap_now(u32 now)
 {
 	return ldr_esp_nor_free(now) && !wl_tx_busy();
 }
@@ -49,9 +44,9 @@ static int menu_nor_action(u32 now, int go)
 
 /* ESP module polls in the menu: L2 (and DSF1 - return 1, S-2), then the 0x6C lockout (L3) - only when nothing is waiting; each one
  * waits for a closed window itself. -> 1 - the lockout was just cleared (rebuild the menu). */
-static int menu_polls(u32 now, int go, int sel)
+static int menu_polls(u32 now, int go)
 {
-	if (menu_nor_waiting(go, sel))
+	if (menu_nor_waiting(go))
 		return 0;
 	ldr_esp_poll(now);
 	return apps_lock_poll(now);
@@ -79,53 +74,4 @@ static int lb_decide(u32 now, u32 zero_n, u32 t_zero, u32 t_start, u32 charging,
 	if (off_failed && now - off_fail_t < LBD_RETRY_MS)
 		return LBD_WAIT;
 	return LBD_OFF;
-}
-
-/* 2.5.0: scrolling the menu list with a finger. One call per menu tick with that tick's touch state
- * (loader.c run_menu: event 1 press / 2 release, finger down, press y, current y, release y). A vertical move of the finger from
- * the press point by more than MT_DRAG_MIN dots makes the touch a drag: the list follows the finger by one item per MT_STEP dots
- * (finger up — later items), top kept within 0..n − rows; a drag is never a tap (no selection, no start, no arrow). A smaller move
- * is an ordinary tap, as before. -> MT_TAP on the release of a tap (the caller hit-tests the press point), otherwise MT_NONE;
- * *top — the new first visible item. */
-enum { MT_NONE = 0, MT_TAP = 1 };
-#define MT_DRAG_MIN 20
-#define MT_STEP     88                     /* = M_H, one menu item (loader.c checks the equality; 2.6.0: rows of 88 dots, was 96) */
-struct mtouch {
-	u32 armed, drag;
-	int y0, top0;
-};
-
-static void menu_touch_drop(struct mtouch *t)
-{
-	t->armed = 0;
-	t->drag = 0;
-}
-
-static int menu_touch(struct mtouch *t, u32 ev, u32 down, int py, int cy, int ry, u32 *top, u32 n, u32 rows)
-{
-	int r = MT_NONE, dy;
-
-	if (ev == 1) {
-		t->armed = 1;
-		t->drag = 0;
-		t->y0 = py;
-		t->top0 = (int)*top;
-	}
-	if (!t->armed)
-		return MT_NONE;
-	dy = (ev == 2 ? ry : cy) - t->y0;
-	if (down || ev == 2) {
-		if (dy > MT_DRAG_MIN || dy < -MT_DRAG_MIN)
-			t->drag = 1;
-		if (t->drag && down) {
-			int max = n > rows ? (int)(n - rows) : 0, nt = t->top0 - dy / MT_STEP;
-			*top = (u32)(nt < 0 ? 0 : nt > max ? max : nt);
-		}
-	}
-	if (ev == 2) {
-		if (!t->drag)
-			r = MT_TAP;
-		menu_touch_drop(t);
-	}
-	return r;
 }

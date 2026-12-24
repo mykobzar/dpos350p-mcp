@@ -9,6 +9,7 @@ loader.c run_menu calls). PC side — wifimodel.Pc (protocol frames over TCP and
     pc = W.Pc(d); pc.tick(10)
 """
 import ctypes
+import glob
 import os
 import subprocess
 import sys
@@ -22,9 +23,12 @@ import keymodel as K  # noqa: E402
 import wifimodel as W  # noqa: E402
 
 A = K.A
+KIT = os.path.join(LM.SRC, 'fnui')
 SOURCES = K.SOURCES + [os.path.join(HERE, 'proto2_host.c')]
+KIT_FLAGS = ['-DFN_LEVEL=3'] + [a for d in ('include', 'fonts', 'src') for a in ('-I', os.path.join(KIT, d))]
 DEPENDS = sorted(set(K.DEPENDS + W.DEPENDS + [os.path.join(HERE, 'menu_host.c'), os.path.join(LM.SRC, 'ldr_menu.c'),
-                                                   os.path.join(HERE, 'mdraw_host.c'), os.path.join(LM.SRC, 'ldr_mdraw.c')]))
+                                                   os.path.join(HERE, 'mdraw_host.c'), os.path.join(LM.SRC, 'ldr_mdraw.c')] + SOURCES
+                                 + glob.glob(os.path.join(KIT, '*', '*.h'))))
 (MH_STD, MH_PEND, MH_RETRY, MH_GO, MH_REBOOTS, MH_T_STD, MH_T_RETRY, MH_T_GO, MH_TX_OPEN, MH_LOCK_S_OPEN, MH_POLLS_WAITING,
  MH_OPEN, MH_LAST_TX, MH_LOCK_S, MH_DSF_DUE) = range(15)
 LBD_WAIT, LBD_OFF, LBD_KEY = 0, 1, 2
@@ -37,7 +41,7 @@ def build(build_dir=None):
     so = os.path.join(build_dir, 'libl4menu.so')
     fl = [*LM.BU.cflags(), '-O1', '-g', '-fPIC', '-shared', '-Wall', '-Wno-implicit-fallthrough', '-Wno-unused-function',
           '-DLDR_WIFI_HOST', '-DLDR_MENU_HOST', '-I', os.path.join(HERE, 'l3a'), '-I', HERE, '-I', LM.SRC,
-          '-I', os.path.join(LM.L0, 'fatfs_conf'), '-I', LM.FATFS, '-I', K.ESP]
+          '-I', os.path.join(LM.L0, 'fatfs_conf'), '-I', LM.FATFS, '-I', K.ESP, *KIT_FLAGS]
 
     def make(out):
         r = subprocess.run(['gcc', *fl, *SOURCES, '-o', out], capture_output=True, text=True)
@@ -64,7 +68,7 @@ def lib(build_dir=None):
         L.mh_tick.argtypes = [u32, u32, u32, u32]
         L.mh_get.restype = i64
         L.mh_get.argtypes = [ctypes.c_int]
-        L.mh_set_go_sel.argtypes = [ctypes.c_int, ctypes.c_int]
+        L.mh_set_go.argtypes = [ctypes.c_int]
         L.mh_retry_arm.argtypes = [cp]
         L.mh_lock_pending.argtypes = [u32]
         L.mh_key_status_text.restype = cp
@@ -92,6 +96,18 @@ def lib(build_dir=None):
         L.mod_stat.restype = i64
         L.mod_stat.argtypes = [ctypes.c_int]
         L.mod_deaf_range.argtypes = [i64, i64]
+        L.mu_tick.argtypes = [u32, u32, u32, u32]
+        L.mu_get.restype = i64
+        L.mu_get.argtypes = [ctypes.c_int]
+        L.mu_add.argtypes = [cp, cp, cp, cp, u32, u32, cp, u32, cp, u32, cp, cp, u32, u32]
+        L.mu_env.argtypes = [u32] * 4
+        L.mu_start_shown.argtypes = [cp]
+        L.mu_prog.argtypes = [u32] * 3
+        L.mu_msg.restype = L.mu_launched.restype = cp
+        L.mu_hit.restype = L.mu_progress.restype = u32
+        L.mu_dir_index.argtypes = [cp]
+        L.ui_unit_frame.restype = ctypes.c_void_p
+        L.mu_held.restype = L.mu_held_key.restype = cp
         _lib = L
     return _lib
 

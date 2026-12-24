@@ -260,10 +260,13 @@ static int sp_apply(const struct app_info *a)
 			u32 addr = sp_g32(d + pos), ln = sp_g16(d + pos + 4), fl = sp_g16(d + pos + 6);
 			u8 *q = sp_row_at(a, addr, ln, fl);
 			const u8 *old = d + pos + 8, *neu = old + ln;
-			if (!q)
+			if (!q) {
+				ldr_note(LN_DAMAGED);
 				return al_fail(AL_SP_ROW, "row outside its block", 0);
+			}
 			for (k = 0; k < ln; k++) {
 				if (!pass && q[k] != old[k]) {
+					ldr_note(LN_DAMAGED);
 					m = a_cat(al_msg, "row ", e);
 					m = a_dec(m, i, e);
 					m = a_cat(m, " at 0x", e);
@@ -277,8 +280,10 @@ static int sp_apply(const struct app_info *a)
 			}
 			pos = (pos + 8 + 2 * ln + 3u) & ~3u;
 		}
-	if (~crc_update(0xffffffffu, ah_ram(SP_STAGE_BASE), a->sp_base_len) != sp_g32(d + 28))
+	if (~crc_update(0xffffffffu, ah_ram(SP_STAGE_BASE), a->sp_base_len) != sp_g32(d + 28)) {
+		ldr_note(LN_DAMAGED);
 		return al_fail(AL_SP_RESULT, "result sum differs", 0);
+	}
 	return AL_OK;
 }
 
@@ -292,40 +297,62 @@ static int sp_launch(struct app_info *a)
 	const u8 *live, *st;
 	int r;
 
-	if (ah_kind() != AK_STOCK)                                                           /* A3 */
+	if (ah_kind() != AK_STOCK) { /* A3 */
+		ldr_note(LN_SP_DESIGN);
 		return al_fail(AL_SP_FPGA, "factory FPGA design needed: switch the device off and on", 0);
+	}
 	lv = ah_batt();                                                                      /* A4 */
-	if (lv == LDR_BATT_UNKNOWN)
+	if (lv == LDR_BATT_UNKNOWN) {
+		ldr_note(LN_BATT_UNKNOWN);
 		return al_fail(AL_BATT, "battery not measured yet", 0);
-	if (lv < SP_BATT_MIN)
+	}
+	if (lv < SP_BATT_MIN) {
+		ldr_note_batt(SP_BATT_MIN * 10u, lv * 10u);
 		return al_fail(AL_BATT, "battery below 20 %", 0);
+	}
 	r = sp_root_iso();                                                                   /* A5 */
-	if (r)
+	if (r) {
+		ldr_note(r > 0 ? LN_SP_ISO : LN_SP_DISK);
 		return al_fail(AL_SP_ISO, r > 0 ? "an .iso in the disk root would be installed by the factory program"
 		                                : "disk root cannot be read", 0);
-	if (ah_sp_state())                                                                   /* A6 */
+	}
+	if (ah_sp_state()) { /* A6 */
+		ldr_note(LN_SP_STATE);
 		return al_fail(AL_SP_STATE, "unexpected device state", 0);
-	ah_note("Reading the installed program from NOR...");
+	}
+	ah_prog(LDR_UI_P_GO, 1000);
 	if (ah_sp_nor_read(SP_NOR_EXE_HDR, hdr, sizeof hdr) || hdr[4] != 'e' || hdr[5] != 'G' || hdr[6] != 'O' ||   /* A8 */
 	    hdr[7] != 'N' || hdr[8] != '.' || hdr[9] != 'E' || hdr[10] != 'X' || hdr[11] != 'E' ||
-	    sp_g32(hdr + 16) - 0x20u != a->sp_base_len)
+	    sp_g32(hdr + 16) - 0x20u != a->sp_base_len) {
+		ldr_note(LN_SP_BASE);
 		return al_fail(AL_SP_NOR, "NOR program header differs", 0);
-	if (ah_sp_nor_read(SP_NOR_EXE, ah_ram(SP_STAGE_BASE), a->sp_base_len))              /* A9 */
+	}
+	if (ah_sp_nor_read(SP_NOR_EXE, ah_ram(SP_STAGE_BASE), a->sp_base_len)) { /* A9 */
+		ldr_note(LN_SP_NOR);
 		return al_fail(AL_SP_NOR, "NOR read failed", 0);
+	}
 	crc = ~crc_update(0xffffffffu, ah_ram(SP_STAGE_BASE), a->sp_base_len);
-	if (crc != a->sp_base_crc)
+	if (crc != a->sp_base_crc) {
+		ldr_note(LN_SP_BASE);
 		return al_fail(AL_SP_BASE, "installed program is not the base this variant was built for", 0);
-	if (sp_check(a, 1))                                                                  /* A10 */
+	}
+	if (sp_check(a, 1)) { /* A10 */
+		ldr_note(LN_DAMAGED);
 		return al_fail(AL_FW, a->reason, 0);
-	if (sp_g32(ah_ram(SP_STAGE_PATCH) + 24) != crc)
+	}
+	if (sp_g32(ah_ram(SP_STAGE_PATCH) + 24) != crc) {
+		ldr_note(LN_SP_BASE);
 		return al_fail(AL_SP_BASE, "installed program is not the base this variant was built for", 0);
+	}
 	if ((r = sp_apply(a)) != AL_OK)                                                      /* A11, A12 */
 		return r;
 	live = ah_live(SP_LIVE_CHECK);                                                       /* A13 */
 	st = ah_ram(SP_STAGE_BASE + (SP_LIVE_CHECK - SP_EXE_LOAD));
 	for (i = 0; i < SP_LIVE_CHECK_N; i++)
-		if (live[i] != st[i])
+		if (live[i] != st[i]) {
+			ldr_note(LN_SP_STATE);
 			return al_fail(AL_SP_STATE, "unexpected device state", 0);
+		}
 	mv = (u32 *)ah_ram(SP_RR_MOVES);                                                     /* move list for part B */
 	mv[0] = 1u + a->sp_nblobs;
 	mv[1] = SP_STAGE_BASE;
@@ -336,13 +363,7 @@ static int sp_launch(struct app_info *a)
 		mv[5 + 3 * i] = a->sp_blob[i].dst;
 		mv[6 + 3 * i] = a->sp_blob[i].plen;
 	}
-	{                                                                                    /* A14 */
-		char line[80], *d = line, *e = line + sizeof line;
-		d = a_cat(d, "Starting ", e);
-		d = a_cat(d, a->name, e);
-		a_cat(d, "... power off to return", e);
-		ah_note(line);
-	}
 	ah_sp_go();                                                                          /* A15, A16, part B */
+	ldr_note(LN_SP_BACK);
 	return al_fail(AL_FW, "the restart returned to the loader", 0);
 }

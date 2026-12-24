@@ -9,8 +9,10 @@
  *    no longer counts;
  *  - "cancel": the touch started on the "cancel" button (after the first second) and the finger was lifted;
  *  - 60 s (UPD_ANSWER_MS) from accepting the request - no answer, same as a refusal.
- * Also here - strings for the screen (t_cat, t_dec, t_hex, t_ver - moved from loader.c unchanged, so that the question texts
- * are built and checked on the PC). */
+ * 3.0.0: the rules above are unchanged, only the places of the keys are new: the safe key at the left, the action at the
+ * right, drawn by ldr_ui.c. Which key is under the finger comes from ldr_ui_hit() through ldr_q_key(), not from (x, y) here.
+ * Also here - strings for the screen (t_cat, t_dec, t_ver, t_field) and the common part of the question panel. */
+#include "ldr_ui.h"
 
 struct ask {
 	u32 phase;                                 /* UPH_FREE - waiting for a free screen; UPH_SHOWN - question on screen */
@@ -39,9 +41,13 @@ enum { ASK_NOTHING = 0, ASK_CONFIRMED = 1, ASK_DECLINED = 2, ASK_TIMEOUT = 3 };
 
 static u32 ask_last_down;                      /* finger on the screen in the previous tick (one screen - one variable) */
 
-static int ask_in(u32 x, u32 y, u32 bx)
+/* The key under the finger in this tick; ldr_q_tick clears it: a tick without ldr_q_key counts as "outside the keys". */
+enum { ASK_K_NONE = 0, ASK_K_OK = 1, ASK_K_NO = 2 };
+static u32 ask_key;
+
+static void ldr_q_key(u32 kind)
 {
-	return x >= bx && x < bx + UB_W && y >= UB_Y && y < UB_Y + UB_H;
+	ask_key = kind == LDR_UI_RIGHT ? ASK_K_OK : kind == LDR_UI_LEFT ? ASK_K_NO : ASK_K_NONE;
 }
 
 /* Request accepted: the question will be shown as soon as the screen is free. */
@@ -61,9 +67,12 @@ static void ask_begin(struct ask *a, u32 now)
 }
 
 /* One question tick (~16 ms). press / release - the finger has just touched / been lifted (by ask_last_down of the previous tick).
+ * The place of the finger is ask_key; (x, y) stay in the call for the unchanged callers (ldr_upd.c).
  * -> ASK_*. After ASK_CONFIRMED, ASK_DECLINED, ASK_TIMEOUT the question is removed - the caller changes its own state. */
 static int ask_step(struct ask *a, u32 now, u32 down, u32 press, u32 release, u32 x, u32 y)
 {
+	(void)x;
+	(void)y;
 	if (ask_dt(now, a->last_t) > (int32_t)ASK_GAP_MS) {
 		a->touch = 0;                          /* tick delayed: a touch before the delay no longer counts */
 		a->holding = 0;
@@ -97,11 +106,11 @@ static int ask_step(struct ask *a, u32 now, u32 down, u32 press, u32 release, u3
 		if (now - a->t_shown < UPD_IGNORE_MS)
 			a->touch = 0;                      /* first second: touch not accepted until release */
 		else
-			a->touch = ask_in(x, y, UB_OK_X) ? 1 : ask_in(x, y, UB_NO_X) ? 2 : 3;
+			a->touch = ask_key == ASK_K_OK ? 1 : ask_key == ASK_K_NO ? 2 : 3;
 		a->holding = 0;
 	}
 	if (down && a->touch == 1) {
-		if (!ask_in(x, y, UB_OK_X)) {
+		if (ask_key != ASK_K_OK) {
 			a->touch = 0;                      /* left the button - countdown reset, the touch no longer counts */
 			a->holding = 0;
 		} else if (!a->holding) {
@@ -138,15 +147,6 @@ static char *t_cat(char *d, const char *s, char *end)
 {
 	while (*s && d + 1 < end)
 		*d++ = *s++;
-	*d = 0;
-	return d;
-}
-
-static char *t_hex(char *d, u32 v, int digits, char *end)
-{
-	static const char h[] = "0123456789ABCDEF";
-	while (digits-- > 0 && d + 1 < end)
-		*d++ = h[(v >> (4 * digits)) & 15];
 	*d = 0;
 	return d;
 }
@@ -188,60 +188,63 @@ static char *t_field(char *d, const char *s, u32 n, char *end)
 	return d;
 }
 
-/* ---- question view for the screen (new questions: ESP firmware, app deletion; the loader update question is drawn by loader.c draw_question, as in L1)
- * Builds what loader.c draws, so the texts are checked on the PC (per the loader spec). work - an action is in progress (two lines "while
- * applying/deleting"); otherwise phase UPH_FREE - one line; otherwise title, lines, buttons ok_label / CANCEL. */
-#define AV_LINES 10u
-#define AV_LEN   128u
-struct ask_view {
-	u32 work, phase, active, hold;             /* active - first second passed (buttons "live"); hold - ms of holding */
-	const char *ok_label;
-	const char *no_label;                      /* L4-B: right button label (CANCEL by default) */
-	u32 n, warn;                               /* lines line[1..n-1] after the title line[0]; warn - number of the warning line */
-	char line[AV_LINES][AV_LEN];
-};
+/* ---- the question panel (ldr_ui.h ldr_ui_ask), common part of the four questions ----
+ * The strings of the shown question; one question at a time, one set of buffers. */
+static struct {
+	char title[80], body[224], line[64], val[2][56], warn[128];
+} qs;
 
-/* Next line of the view - s as a whole (truncated to AV_LEN). */
-static void av_add(struct ask_view *v, const char *s)
+static void q_ui_panel(ldr_ui_state *s, const char *title)
 {
-	t_cat(v->line[v->n], s, v->line[v->n] + AV_LEN);
-	v->n++;
-}
-
-static void av_common(struct ask_view *v, u32 channel, u32 batt)
-{
-	char *d, *e;
-
-	av_add(v, channel == CH_WIFI ? "Request from: Wi-Fi" : "Request from: USB");
-	e = v->line[v->n] + AV_LEN;
-	d = t_cat(v->line[v->n], "Battery: ", e);
-	d = t_dec(d, batt * 10u, e);               /* as L3-E: percent (level x 10), protocol - 0...10 */
-	t_cat(d, "%", e);
-	v->n++;
-}
-
-static void av_answer(struct ask_view *v, const struct ask *a, u32 now)
-{
-	char *e = v->line[v->n] + AV_LEN, *d;
-
-	d = t_cat(v->line[v->n], "Answer within ", e);
-	d = t_dec(d, ask_left_s(a, now), e);
-	t_cat(d, " s. No answer = cancel.", e);
-	v->n++;
-}
-
-static void av_start(struct ask_view *v, const struct ask *a, u32 now)
-{
+	volatile u8 *b = (volatile u8 *)&s->ask;       /* no memset in the loader */
 	u32 i;
 
-	for (i = 0; i < AV_LINES; i++)
-		v->line[i][0] = 0;
-	v->n = 0;
-	v->warn = 0;
-	v->work = 0;
-	v->phase = a->phase;
-	v->active = a->phase == UPH_SHOWN && now - a->t_shown >= UPD_IGNORE_MS;
-	v->hold = a->holding ? now - a->hold_t : 0;
-	v->ok_label = "";
-	v->no_label = "CANCEL";
+	for (i = 0; i < sizeof s->ask; i++)
+		b[i] = 0;
+	s->msg = 0;
+	s->panel = LDR_UI_PANEL_ASK;
+	s->ask.title = title;
+}
+
+/* The confirmed action is in progress. warn = 0: no warning. */
+static void q_ui_work(ldr_ui_state *s, const char *title, const char *warn)
+{
+	q_ui_panel(s, title);
+	s->ask.warn = warn;
+	s->ask.warn_kind = LDR_UI_WARN;
+}
+
+/* The question waits for a free screen: only a sentence in the message field. -> 1 - yes. */
+static int q_ui_wait(ldr_ui_state *s, const struct ask *a, const char *text, u32 kind)
+{
+	if (a->phase != UPH_FREE)
+		return 0;
+	s->panel = LDR_UI_PANEL_NONE;
+	s->msg = text;
+	s->msg_kind = (u8)kind;
+	return 1;
+}
+
+/* The question itself: safe key at the left (a touch), action at the right (hold), countdown unless it waits forever. */
+static void q_ui_ask(ldr_ui_state *s, const struct ask *a, u32 now, const char *title, const char *left, const char *right)
+{
+	q_ui_panel(s, title);
+	s->ask.left = left;
+	s->ask.right = right;
+	s->ask.warn_kind = LDR_UI_WARN;
+	s->ask.dead = now - a->t_shown < UPD_IGNORE_MS;
+	if (a->holding) {
+		u32 h = now - a->hold_t;
+		s->ask.held = (u16)(h >= UPD_HOLD_MS ? 1000u : h * 1000u / UPD_HOLD_MS + (h < UPD_HOLD_MS / 1000u));
+	}
+	if (!a->forever) {
+		s->ask.has_secs = 1;
+		s->ask.secs = (u8)ask_left_s(a, now);
+	}
+}
+
+/* "Asked from the PC over USB." -> the end of the text, for more sentences. */
+static char *q_asked(u32 channel, char *e)
+{
+	return t_cat(qs.body, channel == CH_WIFI ? "Asked from the PC over Wi-Fi." : "Asked from the PC over USB.", e);
 }

@@ -13,7 +13,7 @@ import powercut_l3 as PC
 
 REAL = os.path.expanduser('patch/build/rollback/20261121-L0-disk/disk.img')    # L0 image (read only)
 CAL = '/apps/MCP/' + PC.CAL_NAME
-CAL_DEV = '/apps/MCP/CAL/12C00002940046207911891C202E12D0_DEVICE.cal'
+CAL_DEV = '/apps/MCP/CAL/00112233445566778899AABBCCDDEEFF_DEVICE.cal'
 
 
 @pytest.fixture(scope='module')

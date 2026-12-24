@@ -10,7 +10,7 @@ from mcpscope.tools.l3.guard import AppPolicy
 
 import mkplugin  # noqa: E402  (sys.path is added by the appinf module)
 
-CHIP = '0200C012204600941C891179D0122E20'
+CHIP = 'FFEEDDCCBBAA99887766554433221100'
 
 
 def firmware(seed, size=3000):

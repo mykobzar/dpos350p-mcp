@@ -30,6 +30,7 @@ What is checked and how.
    window of two adjacent words, each of which is an instruction or a pool literal (a code-section word taken by a [pc, #…] load),
    is not considered a data word if
    no load at an exact address (including an unaligned one) touches that window (return 2 of L4-S, No. 131).
+   Only when gate.py asks for it (kit_data_ok=True): the dated exception for the style kit's fonts and colour tables, kit_data.py.
 7. Calls of stock firmware code and indirect calls/jumps — "unresolved" until each one is allowed in the notes file
    (`--notes`) by a `call` line with a justification; the file is bound to the listing hash, a line — to the address and the
    instruction word.
@@ -47,6 +48,7 @@ import capstone
 from capstone import arm as A
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import kit_data  # noqa: E402
 import pins_s0 as P  # noqa: E402
 
 M32 = 0xFFFFFFFF
@@ -341,6 +343,12 @@ class Ctx:
         self.fused = []                                   # ((addresses after cmp … jump), place) of tables: not branch targets
         self.targets = set()                              # branch targets inside functions (all found by the analysis)
         self.load_spans = set()                           # (address, width) of exact-address loads that are not listing words
+        self.wide = set()                                 # (address, bytes) of loads of 4 bytes or more; (base, 0): offset unknown (kit_data)
+        self.wide_at = {}                                 # address of such a load → True if its address was unknown at least once
+        self.wide_exact = set()                           # (such a load, register, exact address of the word it takes)
+        self.kit_want = lambda v: False                   # kit_data: which constants to record
+        self.kit_const = set()                            # (instruction, register, constant after it)
+        self.succ = {}                                    # instruction → next instructions of the same function
         self.pool = set()                                 # literal pool words: taken by a [pc, #…] load in a code section
 
     def u(self, msg):
@@ -691,9 +699,39 @@ def transfer(ctx, fn, i, st):
     return True, []
 
 
+def _note_wide(ctx, i, st, mems):
+    """Records loads of 4 bytes or more for kit_data.py; changes nothing in the analysis."""
+    iid, ops, mn = i.id, i.operands, i.mnemonic
+    if iid in LOAD_ONE and LOAD_ONE[iid] is not None or not mn.startswith(("ld", "vld", "swp")):
+        return                                            # byte and half-word loads, pop, everything that is not a load
+    a, n, regs = None, 0, []
+    if iid in LDM_IDS:
+        regs, b, n = [ops[0].reg], val(st, ops[0].reg, i), 4 * (len(ops) - 1)
+        if is_const(b):
+            a = (b[2] + {"ia": 0, "ib": 4, "da": 4 - n, "db": -n}[LDM_IDS[iid]]) & M32
+    elif mems:
+        m = mems[0].mem
+        regs, n = [r for r in (m.base, m.index) if r], 4 if iid in LOAD_ONE else 8 if iid == A.ARM_INS_LDRD else 64
+        if getattr(i, "post_index", False):
+            b = val(st, m.base, i)
+            regs, a = [m.base], b[2] if is_const(b) else None
+        else:
+            a = mem_addr(mems[0], st, i)[0]
+    elif ops and ops[0].type == A.ARM_OP_REG:             # vldm: from the base on, the length is not analysed
+        regs = [ops[0].reg]
+    if a is not None:
+        ctx.wide.add((a, n))
+        rs = [o.reg for o in ops if o.type == A.ARM_OP_REG][1 if iid in LDM_IDS else 0:]
+        ctx.wide_exact.update((i.address, r, a + 4 * k) for k, r in enumerate(rs[:n // 4]))
+    else:
+        ctx.wide.update((val(st, r, i)[2], 0) for r in regs if is_const(val(st, r, i)))
+    ctx.wide_at[i.address] = ctx.wide_at.get(i.address, False) or a is None and A.ARM_REG_SP not in regs
+
+
 def _body(ctx, fn, i, st, W):
     ops, iid = i.operands, i.id
     mems = [o for o in ops if o.type == A.ARM_OP_MEM]
+    _note_wide(ctx, i, st, mems)
     # ---- memory writes
     if iid in STORE_ONE or iid in STORE_EX:
         width = STORE_ONE.get(iid) or STORE_EX.get(iid)
@@ -927,6 +965,8 @@ def analyze_fn(ctx, fn, entry):
                 return
             a = fn.addrs[k]
             fall, targets = transfer(ctx, fn, fn.insns[a], st)
+            ctx.kit_const.update((a, r, v[2]) for r, v in st.items() if is_const(v) and ctx.kit_want(v[2]))
+            ctx.succ.setdefault(a, set()).update([t for t in targets if t in pos] + ([a + 4] if fall and a + 4 in pos else []))
             for t in targets:
                 ctx.targets.add(t)
                 if t in pos:
@@ -1113,7 +1153,7 @@ def clobbers(fns):
     return res
 
 
-def analyze(funcs, words, notes, bad, image=None, code_sections=(".text",)):
+def analyze(funcs, words, notes, bad, image=None, code_sections=(".text",), kit_want=None):
     md = capstone.Cs(capstone.CS_ARCH_ARM, capstone.CS_MODE_ARM)
     md.detail = True
     fns = [fn for fn in (Fn(f, md, bad, f.get("section") in code_sections) for f in funcs) if fn.addrs]
@@ -1123,6 +1163,7 @@ def analyze(funcs, words, notes, bad, image=None, code_sections=(".text",)):
     args, rets, ctx = {}, {}, None
     for _ in range(MAX_ROUNDS):
         ctx = Ctx(fns, words, args, rets, taken, image, clob)
+        ctx.kit_want = kit_want or ctx.kit_want
         for fn in fns:
             a0 = fn.addrs[0]
             analyze_fn(ctx, fn, dict(zip(ARG_REGS, args[a0])) if a0 in args and a0 not in taken else {})
@@ -1153,6 +1194,8 @@ def analyze(funcs, words, notes, bad, image=None, code_sections=(".text",)):
     out["_tables"] = list(ctx.tables)
     out["_spans"] = set(ctx.load_spans)
     out["_pool"] = set(ctx.pool)
+    out["_wide"] = set(ctx.wide)
+    out["_flow"] = kit_data.Flow(fns, ctx.succ, ctx.kit_const, ctx.wide_at, ctx.wide_exact, regs_rw, cond)
     for a, (wh, kind, tgt) in sorted(ctx.ext_calls.items()):
         ok = notes["call"].get(a)
         out["ext_calls"].append({"where": wh, "kind": kind, "target": tgt, "allowed": ok,
@@ -1200,9 +1243,15 @@ def image_layout(data):
     return (32 if ver == 1 else 64), load, size, entry
 
 
-def check_bin(words, extra, data, out, fns_starts):
+def _file_at(image, a, n):
+    """n bytes of the checked file at address a; empty below the load address."""
+    data, poff, load = image
+    return data[poff + a - load:poff + a - load + n] if a >= load else b""
+
+
+def check_bin(words, extra, data, out, fns_starts, kit_funcs=None):
     """P1-1: every payload byte of the image is covered by the listing (instruction, word, data dump or "..." over zeros) and
-    matches the file; otherwise — "unresolved"."""
+    matches the file; otherwise — "unresolved". kit_funcs — the listing's functions if the exception of kit_data.py may be used."""
     out["bin_sha256"] = hashlib.sha256(data).hexdigest()
     out["bin_match"] = False
     lay = image_layout(data)
@@ -1266,6 +1315,7 @@ def check_bin(words, extra, data, out, fns_starts):
     insn, loaded, tables = out.pop("_insn", set()), out.pop("_loaded", set()), out.pop("_tables", [])
     spans = out.pop("_spans", set())
     known = insn | out.pop("_pool", set())                # glued window: only instructions and the literal pool (review M-2), not .rodata/.data
+    hits = []
     for o in range(0, len(data) - 3):
         w = struct.unpack_from("<I", data, o)[0]
         if not PER_LO <= w < PER_HI:
@@ -1282,8 +1332,15 @@ def check_bin(words, extra, data, out, fns_starts):
         if inside and any(t <= a and a + 4 <= t + n for t, n in tables):
             continue                                      # inside a resolved jump table: these are its elements
         place = f"address {a:08x}" if inside else "header"
-        out["unresolved"].append(f"word 0x{w:08x} (peripheral region) in the file at offset 0x{o:x} ({place}) "
-                                 "not taken by an analysed load")
+        hits.append((a, f"word 0x{w:08x} (peripheral region) in the file at offset 0x{o:x} ({place}) "
+                        "not taken by an analysed load"))
+    if kit_funcs is None:
+        out["unresolved"] += [msg for _, msg in hits]
+        return
+    stay, out["exceptions"], out["kit_review"] = kit_data.apply(
+        hits, kit_funcs, insn, lambda a, n: _file_at((data, poff, load), a, n), (load, size), loaded, spans,
+        out["_wide"], out["_flow"], [e["target"] for e in out["ext_calls"]], out["bin_match"])
+    out["unresolved"] += stay
 
 
 def scan_sources(paths):
@@ -1310,7 +1367,7 @@ def fw_names(paths):
     return names
 
 
-def check_listing(lst, binpath, notes_path=None, sections_path=None):
+def check_listing(lst, binpath, notes_path=None, sections_path=None, kit_data_ok=False):
     if not binpath:
         raise ListingError("--bin is required: the file going to the device is what is checked")
     lst_sha = hashlib.sha256(open(lst, "rb").read()).hexdigest()
@@ -1329,12 +1386,15 @@ def check_listing(lst, binpath, notes_path=None, sections_path=None):
     else:
         code = (".text",)
         assumptions.append("no section table: code is the .text section by name, the other listing sections are data")
-    out = analyze(funcs, words, notes, bad, image, code)
+    out = analyze(funcs, words, notes, bad, image, code, kit_data.wanted(funcs, lambda a, n: _file_at(image, a, n)) if kit_data_ok and image else None)
     out["unresolved"] = bad + out["unresolved"]
     out["listing_sha256"] = lst_sha
     out["code_sections"] = list(code)
-    check_bin(words, extra, data, out, {fn_addr for fn_addr in out.pop("_starts", set())})
-    for k in ("_insn", "_loaded", "_tables", "_spans", "_pool"):
+    check_bin(words, extra, data, out, {fn_addr for fn_addr in out.pop("_starts", set())},
+              funcs if kit_data_ok else None)
+    if out.get("exceptions"):
+        assumptions.append(kit_data.ASSUMPTION)
+    for k in ("_insn", "_loaded", "_tables", "_spans", "_pool", "_wide", "_flow"):
         out.pop(k, None)
     out["not_checked"], out["assumptions"] = NOT_CHECKED, assumptions
     out["rc"] = 1 if out["mismatches"] or out["unresolved"] else 0

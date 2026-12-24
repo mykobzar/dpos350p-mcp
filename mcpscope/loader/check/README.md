@@ -9,6 +9,11 @@ Two tools for the pin gate of a loader or app build.
 | `pincheck/mknotes.py`, `fwcalls.py` | notes file: stock-firmware calls from `notes/fw_reasons.txt` + closure over `dpos_named.c`; build places — `notes/*_manual.txt` | `python3 pincheck/mknotes.py L.lst --bin B.BIN --manual M.txt -o NOTES.txt` |
 | `gate.py` — pin gate | `check`: rebuilds the image itself in place (toolchain `~/opt/arm-gnu-toolchain-14.2.rel1-…`, temporary folder under `~/dpos-data/scratch/build/`; where and with which toolchain is in the result), compares with the checked file byte for byte, builds the listing and section table from the rebuilt ELF, runs the port E test and pincheck; `listing`: rebuild and listing only (for mknotes) | `python3 gate.py check --loader-dir FOLDER --bin IMAGE --notes NOTES --out FOLDER` (r7j: `--plugin-commit 6270317`) |
 
+**Dated exception (style kit data):** `pincheck/kit_data.py` clears the message "word … (peripheral region) in the file" for words wholly inside
+five named data symbols of the style kit, bound to their length and SHA-256. Valid on 2026-12-24 only: it is valid
+for the image of that day, a new build needs a new review. On any other date, or in any doubt, the word stays unresolved. Only `gate.py` with `--loader-dir`
+uses it and prints every exception used, and the loads "for review" that the reviewer of the build must read; `pincheck.py` alone, app gates and `--plugin-commit` do not.
+
 Self-test of the tools: `pytest -q test_check.py --basetemp <folder>` (reference, 24 deliberately wrong variants, jump table of kind B and literal
 merging, calibration on `fw/core/fpga_bus.c` and r7j, ARM fragments with violations). Needs Python with `capstone` (`.venv`) and `gcc` for x86-64.
 

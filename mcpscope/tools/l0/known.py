@@ -15,12 +15,12 @@ KNOWN = {
     "/fpga/0000C2DA.bin": ("FPGA design 0xC2DA",
                            {"591f9bca774153ba6535e2a99d5395be4178686a9c6c06e5e67d13d045996774":
                             "patch/build/fpga/scope8_c2da.bin"}),
-    "/cal/12C00002940046207911891C202E12D0_0000C2DA.cal": (
+    "/cal/00112233445566778899AABBCCDDEEFF_0000C2DA.cal": (
         "calibration for FPGA design 0xC2DA (two earlier copies on the PC, different; which one equals the file on the device — decided by L0)",
         {"654110d5970e42b541dfece9d1eed27e537f056dc0939d5f6d451633534715d4":
-         "patch/build/rollback/20261119-181106-cal_12C00002940046207911891C202E12D0_0000C2DA.cal",
+         "patch/build/rollback/20261119-181106-cal_00112233445566778899AABBCCDDEEFF_0000C2DA.cal",
          "8478b97c12ff5c801b7ba0dc2cb71a005e6a234fd8b7806b23088ca05e7a91aa":
-         "patch/build/rollback/20261119-181305-cal_12C00002940046207911891C202E12D0_0000C2DA.cal"}),
+         "patch/build/rollback/20261119-181305-cal_00112233445566778899AABBCCDDEEFF_0000C2DA.cal"}),
 }
 
 # truncated sums as printed in the spec (prefix, suffix) — to check the data itself

@@ -24,6 +24,11 @@
 #define APP_ICON_H       48u
 #define APP_ICON_BYTES   4608u            /* 48 × 48 × 2, RGB565 low byte first, no header */
 #define APP_REASON_MAX   47u              /* damage reason — one line on the screen */
+/* 3.0.0, menu fields: optional keys of both kinds of folder; a wrong value or file only leaves the field absent */
+#define APP_ICON96_BYTES 4608u            /* icon96: 96 × 96, 4 bits a pixel, rows from the top, the left pixel in the high nibble */
+#define APP_COLOR_MAX    7u               /* color: 1…7 */
+#define APP_DATA_MAX     30u              /* data: 1…30 characters */
+#define APP_ABOUT_MAX    4096u            /* about: file of 1…4096 bytes, 0x20…0x7E, LF or CRLF */
 
 /* ---- app firmware: header v2 (tools/mkplugin.py:11-27; patch/plugin/launcher.c:56-64, 121-124, 401-410) ---- */
 #define APP_MAGIC        0x50434d44u      /* "DMCP" */
@@ -174,6 +179,12 @@ struct app_info {
 	char name[APP_NAME_MAX + 1], text[APP_TEXT_MAX + 1], version[APP_VERSION_MAX + 1];
 	char fw[APP_FNAME_MAX + 1], icon[APP_FNAME_MAX + 1];
 	u32 fw_len, fw_crc, icon_len, icon_crc;
+	/* 3.0.0: what the menu shows; set whatever the state, as far as APP.INF was parsed */
+	u8 color;                         /* 1…APP_COLOR_MAX; 0 — none */
+	u8 has_icon96;                    /* app_icon96[index] holds the checked picture */
+	char data[APP_DATA_MAX + 1];      /* "" — none */
+	char icon96[APP_FNAME_MAX + 1], about[APP_FNAME_MAX + 1];   /* "" — none */
+	u32 icon96_len, icon96_crc, about_len, about_crc;            /* from sum.<path> */
 	u32 fw_load, fw_size, fw_entry, fw_sum; /* firmware header (after the check) */
 	struct app_design d[APP_DESIGNS_MAX];
 	/* 2.5.0, AF_STOCK_PATCH only */

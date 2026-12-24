@@ -147,6 +147,7 @@ static void l3_probe_write(void)
 	l3_probe_st = (u32)st;
 }
 
+static void ah_prog(u32 mode, u32 part);
 static int ah_esp_send(const u8 *img, u32 n, u32 crc, u32 r[AR_WORDS])
 {
 	lg("T");
@@ -154,6 +155,11 @@ static int ah_esp_send(const u8 *img, u32 n, u32 crc, u32 r[AR_WORDS])
 		l3_probe_write();
 	if (l3_esp == E_SEND_SILENT)
 		return -1;
+	{
+		u32 i;
+		for (i = 1; i <= 10; i++)              /* ldr_apps_dev.c: after each burst, from the number the module confirmed */
+			ah_prog(LDR_UI_P_LOAD, i * 100u);
+	}
 	l3_send_n = n;
 	l3_send_crc = ~crc_update(0xffffffffu, img, n);
 	if (l3_esp == E_SEND_REFUSE) {
@@ -207,7 +213,18 @@ static int ah_check_design(u32 build, u8 id[8], u8 sig[8])
 }
 
 static void ah_sleep_ms(u32 ms) { l0_tick += ms; }
-static void ah_note(const char *s) { (void)s; l3_notes++; }
+static u32 l3_prog[64], l3_prog_n;             /* mode << 16 | part, in the order of the calls */
+#ifdef LDR_MENU_HOST
+static void menu_prog(u32 mode, u32 part, u32 secs);
+#endif
+static void ah_prog(u32 mode, u32 part)
+{
+	if (l3_prog_n < 64)
+		l3_prog[l3_prog_n++] = mode << 16 | part;
+#ifdef LDR_MENU_HOST
+	menu_prog(mode, part, 0);
+#endif
+}
 
 /* L4.1: waiting for the ESP module — a line on the screen (count, the last "remaining, s") and a pause; in the first pause — a probe of PC commands along the same
  * path as proto_cmd (l3a_cmd below): statuses — into l3_wp_st, detail — into l3_wp_det. */
@@ -223,6 +240,9 @@ static void ah_wait_note(u32 left_s)
 		l3_wait_first = l0_tick;
 	l3_wait_last = l0_tick;
 	l3_wait_left = left_s;
+#ifdef LDR_MENU_HOST
+	menu_prog(LDR_UI_P_WAIT, (30u - (left_s > 30u ? 30u : left_s)) * 1000u / 30u, left_s);
+#endif
 }
 static void ah_wait_sleep(u32 ms)
 {
@@ -535,8 +555,43 @@ int l3a_icon(const char *dir, u8 *out)
 	i = apps_find(dir, a_len(dir));
 	if (i < 0 || !(apps[i].flags & AF_ICON))
 		return -1;
-	memcpy(out, app_icon[i], APP_ICON_BYTES);
-	return 0;
+	{
+		char p[APP_PATH_MAX];
+		u32 br = 0;
+		if (ap_path(p, apps[i].dir, apps[i].icon, a_len(apps[i].icon)) || ff_open(ffil, p, FA_READ) != 0)
+			return -1;
+		ff_read(ffil, out, APP_ICON_BYTES, &br);
+		ff_close(ffil);
+		return br == APP_ICON_BYTES ? 0 : -1;
+	}
+}
+
+/* The menu fields of one folder: n = {color, has_icon96, state, index}; data, the picture and the text (apps_about).
+ * -> length of the text, -1 no text, -2 no such folder. */
+int l3a_look(const char *dir, u32 n[4], char *data, u8 *icon, char *about)
+{
+	const char *t;
+	int i;
+
+	l1_crc();
+	apps_scan();
+	i = apps_find(dir, a_len(dir));
+	if (i < 0)
+		return -2;
+	n[0] = apps[i].color; n[1] = apps[i].has_icon96; n[2] = apps[i].state; n[3] = (u32)i;
+	memcpy(data, apps[i].data, sizeof apps[i].data);
+	if (apps[i].has_icon96)
+		memcpy(icon, app_icon96[i], APP_ICON96_BYTES);
+	t = apps_about((u32)i);
+	if (!t)
+		return -1;
+	strcpy(about, t);
+	return (int)strlen(t);
+}
+
+int l3a_about_at(u32 i)                     /* 1 - apps_about(i) gives a text, without a new scan */
+{
+	return apps_about(i) != 0;
 }
 
 #ifdef LDR_MENU_HOST                       /* return 1 of L4-S: menu tick on the real gates of src/ldr_menu.c (host/menumodel.py) */

@@ -7,8 +7,8 @@
  *  - request flags with extra bits and extra bytes after the flags - E_BAD_ARG / E_BAD_LEN, detail 17 (detail 17 -
  *    "request of the wrong length / field out of range");
  *  - STAT +20 bit 0 "APP.INF read" - the file was read and contains the key name=;
- *  - the result of target 3 above the menu - "Deleted: /apps/<NAME>/CAL" (the spec names only targets 1 and 2);
- *  - the number of files in CAL/ is unknown (0xFFFFFFFF) - "?" on the screen;
+ *  - the result of target 3 - "Deleted: /apps/<NAME>/CAL" (the spec names only targets 1 and 2);
+ *  - the number of files in CAL/ is unknown (0xFFFFFFFF) - the warning on the screen names no number;
  *  - folder traversal - one entry at a time with the directory reopened (like rm_tree), no more than RM_MAX_STEPS steps. */
 #define C_APP_DELETE      0x0522
 #define C_APP_DELETE_STAT 0x0523
@@ -336,109 +336,60 @@ static int delq_tick(u32 now, u32 down, u32 press, u32 release, u32 x, u32 y)
 	return 0;
 }
 
-/* ---- screen (per the loader spec, texts) ---- */
+/* ---- screen (the outcome - ldr_text.c) ---- */
 static char *delq_folder(char *d, char *e)
 {
 	d = t_cat(d, "/apps/", e);
 	return t_field(d, dq.dir, sizeof dq.dir, e);
 }
 
-static void delq_view(struct ask_view *v, u32 batt, u32 now)
+static void delq_ui(ldr_ui_state *s, u32 now)
 {
 	char *d, *e;
 
-	av_start(v, &dq.q, now);
-	v->ok_label = "DELETE";
 	if (dq.state == DQ_DELETING) {
-		v->work = 1;
-		t_cat(v->line[0], "DELETE: removing files...", v->line[0] + AV_LEN);
-		t_cat(v->line[1], "Do not power off the instrument.", v->line[1] + AV_LEN);
-		v->n = 2;
+		q_ui_work(s, "Deleting", "Do not power off.");
 		return;
 	}
-	if (dq.q.phase == UPH_FREE) {
-		t_cat(v->line[0], "DELETE requested: lift your finger from the screen", v->line[0] + AV_LEN);
-		v->n = 1;
+	if (q_ui_wait(s, &dq.q, "Delete? Lift your finger to answer.", LDR_UI_INFO_MSG))
 		return;
-	}
-	av_add(v, dq.target == GT_APP ? "DELETE APPLICATION" : dq.target == GT_CALFILE ? "DELETE CALIBRATION FILE"
-	                                                                                    : "DELETE ALL CALIBRATION");
-	e = v->line[v->n] + AV_LEN;
-	if (dq.flags & DQF_INF) {
-		d = t_cat(v->line[v->n], "App:    ", e);
-		d = t_field(d, dq.name, sizeof dq.name, e);
-		d = t_cat(d, "  v", e);
-		t_field(d, dq.version, sizeof dq.version, e);
-	} else
-		t_cat(v->line[v->n], "App:    (APP.INF not readable)", e);
-	v->n++;
-	e = v->line[v->n] + AV_LEN;
-	d = t_cat(v->line[v->n], "Folder: ", e);
-	delq_folder(d, e);
-	v->n++;
+	e = qs.title + sizeof qs.title;
+	d = t_cat(qs.title, dq.target == GT_APP ? "Delete " : dq.target == GT_CALFILE ? "Delete a calibration of "
+	                                                                          : "Delete all calibrations of ", e);
+	d = (dq.flags & DQF_INF) && dq.name[0] ? t_field(d, dq.name, sizeof dq.name, e) : t_field(d, dq.dir, sizeof dq.dir, e);
+	t_cat(d, "?", e);
+	q_ui_ask(s, &dq.q, now, qs.title, "Cancel", "Delete: hold 2 s");
+	e = qs.body + sizeof qs.body;
+	d = q_asked(dq.channel, e);
 	if (dq.target == GT_CALFILE) {
-		e = v->line[v->n] + AV_LEN;
-		d = t_cat(v->line[v->n], "File:   CAL/", e);
-		t_field(d, dq.calname, sizeof dq.calname, e);
-		v->n++;
-		e = v->line[v->n] + AV_LEN;
-		d = t_cat(v->line[v->n], "Size:   ", e);
-		d = t_dec(d, dq.bytes, e);
-		t_cat(d, " bytes", e);
-		v->n++;
-	} else {
-		e = v->line[v->n] + AV_LEN;
-		d = t_cat(v->line[v->n], "Files:  ", e);
-		d = t_dec(d, dq.files, e);
-		d = t_cat(d, ", ", e);
-		d = t_dec(d, dq.bytes, e);
-		t_cat(d, " bytes", e);
-		v->n++;
-	}
-	e = v->line[v->n] + AV_LEN;
-	if (dq.target != GT_APP)
-		t_cat(v->line[v->n], "This calibration exists only on this instrument.", e);
-	else if (dq.cal_files == 0)
-		t_cat(v->line[v->n], "Calibration (CAL/): none", e);
-	else {
-		d = t_cat(v->line[v->n], "Calibration (CAL/): ", e);
-		d = dq.cal_files == 0xFFFFFFFFu ? t_cat(d, "?", e) : t_dec(d, dq.cal_files, e);
-		t_cat(d, " files - they exist only on this instrument", e);
-	}
-	v->n++;
-	av_common(v, dq.channel, batt);
-	v->warn = v->n;
-	av_add(v, "Deleted files cannot be restored on the instrument.");
-	av_answer(v, &dq.q, now);
-}
-
-static int delq_note(char *m, u32 size)
-{
-	char *d = m, *e = m + size;
-
-	m[0] = 0;
-	switch (dq.state) {
-	case DQ_DECLINED:
-		t_cat(d, "Delete cancelled: nothing deleted", e);
-		return 1;
-	case DQ_TIMEOUT:
-		t_cat(d, "Delete: no answer in 60 s, nothing deleted", e);
-		return 1;
-	case DQ_COND:
-		t_cat(d, "Delete refused: battery or state changed, nothing deleted", e);
-		return 1;
-	case DQ_FAILED:
-		t_cat(d, "Delete FAILED: part of the files may remain", e);
-		return 1;
-	case DQ_DONE:
-		d = t_cat(d, "Deleted: ", e);
+		d = t_cat(d, " This file is removed from ", e);
 		d = delq_folder(d, e);
-		if (dq.target == GT_CALFILE) {
-			d = t_cat(d, "/CAL/", e);
-			t_field(d, dq.calname, sizeof dq.calname, e);
-		} else if (dq.target == GT_CALDIR)
-			t_cat(d, "/CAL", e);
-		return 0;
+		t_cat(d, "/CAL:", e);
+		t_field(qs.line, dq.calname, sizeof dq.calname, qs.line + sizeof qs.line);
+		s->ask.line = qs.line;
+	} else {
+		d = t_cat(d, " The folder ", e);
+		d = delq_folder(d, e);
+		if (dq.target == GT_CALDIR) {
+			d = t_cat(d, "/CAL with ", e);
+			d = t_dec(d, dq.files, e);
+			d = t_cat(d, dq.files == 1 ? " file" : " files", e);
+		}
+		d = t_cat(d, " is removed from the instrument.", e);
+		if (dq.target == GT_APP && !dq.cal_files)
+			t_cat(d, " It cannot be restored here.", e);
 	}
-	return 0;
+	s->ask.body = qs.body;
+	if (dq.target != GT_APP)
+		s->ask.warn = "This calibration exists only on this instrument. Once deleted, it cannot be restored.";
+	else if (dq.cal_files == 1)
+		s->ask.warn = "1 calibration file is deleted too. It exists only on this instrument and cannot be restored.";
+	else if (dq.cal_files == 0xFFFFFFFFu)          /* their number is not known */
+		s->ask.warn = "Its calibration files are deleted too. They exist only on this instrument and cannot be restored.";
+	else if (dq.cal_files) {
+		e = qs.warn + sizeof qs.warn;
+		d = t_dec(qs.warn, dq.cal_files, e);
+		t_cat(d, " calibration files are deleted too. They exist only on this instrument and cannot be restored.", e);
+		s->ask.warn = qs.warn;
+	}
 }

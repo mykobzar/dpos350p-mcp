@@ -625,3 +625,199 @@ def test_pincheck_jump_table_hand_checked_cases_refused(name, tmp_path):
     lst, b = E.build([("f", ws)], str(tmp_path))
     out = pincheck.check_listing(lst, b)
     assert out["rc"] == 1 and any("jump table without a bound" in u for u in out["unresolved"]), (name, out["unresolved"])
+
+
+# ---- the dated exception for the style kit's data (pincheck/kit_data.py)
+import datetime, hashlib  # noqa: E402
+import kit_data  # noqa: E402
+sys.path.insert(0, os.path.join(REPO, "tools"))
+import armtc  # noqa: E402
+
+KIT_WORDS = [0x11223344, 0x01C20890, 0x55667788, 0x00000007]              # one peripheral-region word, inside the symbol
+KIT_AT = BASE + 5 * 4                                                     # address of the symbol after _kit_code()
+
+
+def _kit_code(load=0xE1D300B0, off=0):
+    """f: r3 = symbol + off, one load (default: ldrh r0, [r3]), return."""
+    return ("f", [LDRLIT(3, 0, 4), load, MOV(0, 0), BXLR, ("d", KIT_AT + off)])
+
+
+def _kit(tmp_path, monkeypatch, funcs=None, words=KIT_WORDS, name="fn_lin6", entry_words=None, day=(2026, 12, 24), edit=None, ok=True):
+    data = struct.pack(f"<{len(words)}I", *(entry_words or words))
+    monkeypatch.setattr(kit_data, "LIST", (kit_data.Entry(name, len(data), hashlib.sha256(data).hexdigest(), "test"),))
+    monkeypatch.setattr(kit_data, "_today", lambda: datetime.date(*day))
+    lst, b = E.build(funcs or [_kit_code(), (name, [("d", w) for w in words])], str(tmp_path))
+    if edit:
+        t = open(lst).read()
+        assert edit[0] in t
+        open(lst, "w").write(t.replace(*edit))
+    return pincheck.check_listing(lst, b, kit_data_ok=ok)
+
+
+def _kit_refused(out, why):
+    assert out["rc"] == 1 and not out["exceptions"]
+    assert any("word 0x01c20890 (peripheral region)" in u and "exception refused" in u and why in u for u in out["unresolved"]), \
+        out["unresolved"]
+
+
+def test_kit_data_accepted(tmp_path, monkeypatch):
+    out = _kit(tmp_path, monkeypatch)
+    assert out["rc"] == 0, out["unresolved"]
+    x, = out["exceptions"]
+    assert (x["symbol"], x["address"], x["words"], x["valid_on"]) == ("fn_lin6", KIT_AT, 1, "2026-12-24")
+    assert kit_data.ASSUMPTION in out["assumptions"]
+
+
+def test_kit_data_only_on_request_and_only_that_word(tmp_path, monkeypatch):
+    """Without kit_data_ok (apps, pincheck.py alone) nothing changes; the same word outside the symbol stays unresolved."""
+    out = _kit(tmp_path, monkeypatch, ok=False)
+    assert out["rc"] == 1 and "exceptions" not in out and "exception" not in " ".join(out["unresolved"])
+    out = _kit(tmp_path, monkeypatch, [_kit_code(), ("fn_lin6", [("d", w) for w in KIT_WORDS]), ("other", [("d", 0x01C20894)])])
+    assert out["rc"] == 1 and len(out["unresolved"]) == 1 and "0x01c20894" in out["unresolved"][0], out["unresolved"]
+
+
+@pytest.mark.parametrize("day", [(2026, 12, 25), (2027, 12, 24), (2026, 12, 23)])
+def test_kit_data_other_date_refused(day, tmp_path, monkeypatch):
+    _kit_refused(_kit(tmp_path, monkeypatch, day=day), "valid on 2026-12-24 only")
+
+
+def test_kit_data_clock_ignores_tz_variable(monkeypatch):
+    monkeypatch.delenv("TZ", raising=False)
+    want = datetime.date.today()
+    monkeypatch.setenv("TZ", "XXX+24")
+    assert kit_data._today() in (want, want + datetime.timedelta(days=1))   # (midnight between the two calls)
+
+
+def test_kit_data_changed_bytes_refused(tmp_path, monkeypatch):
+    _kit_refused(_kit(tmp_path, monkeypatch, entry_words=KIT_WORDS[:3] + [8]), "the bytes differ")
+
+
+def test_kit_data_foreign_symbol_refused(tmp_path, monkeypatch):
+    _kit_refused(_kit(tmp_path, monkeypatch, name="my_table"), "not one of the kit's")
+
+
+def test_kit_data_length_refused(tmp_path, monkeypatch):
+    """The symbol of the listing is longer than the entry."""
+    w = [("d", x) for x in KIT_WORDS + [9]]
+    _kit_refused(_kit(tmp_path, monkeypatch, [_kit_code(), ("fn_lin6", w)]), "length in the listing")
+
+
+def test_kit_data_code_and_sections_refused(tmp_path, monkeypatch):
+    d = [("d", x) for x in KIT_WORDS]
+    # an instruction inside the symbol (its bytes are those of the entry)
+    words = KIT_WORDS[:3] + [BXLR]
+    _kit_refused(_kit(tmp_path, monkeypatch, [_kit_code(), ("fn_lin6", d[:3] + [BXLR])], words=words), "holds code")
+    # data between functions, not after the code
+    _kit_refused(_kit(tmp_path, monkeypatch, [_kit_code(), ("fn_lin6", d), ("g", [BXLR])]), "holds code")
+    # the writable section
+    label = f"{KIT_AT:08x} <fn_lin6>:"
+    _kit_refused(_kit(tmp_path, monkeypatch, edit=(label, "Disassembly of section .data:\n\n" + label)), "not in the read-only data")
+    # two symbols with the name
+    _kit_refused(_kit(tmp_path, monkeypatch, [_kit_code(), ("fn_lin6", d), ("fn_lin6", [("d", 0)])]), "2 symbols")
+
+
+def test_kit_data_word_across_edge_refused(tmp_path, monkeypatch):
+    """The window 0x01c20890 starts in the last two bytes of the symbol and ends in the next one."""
+    out = _kit(tmp_path, monkeypatch, [_kit_code(), ("fn_lin6", [("d", 1), ("d", 0x08900000)]), ("next", [("d", 0x000001C2)])],
+               words=[1, 0x08900000])
+    _kit_refused(out, "crosses the edge")
+
+
+@pytest.mark.parametrize("name,load,off", [
+    ("ldr of the word", 0xE5930000, 4), ("ldr at an unaligned address", 0xE5930000, 2), ("ldrd over the word", 0xE1C300D0, 0),
+    ("ldm over the word", 0xE8930006, 0), ("ldr with an unknown index", 0xE7930001, 0), ("ldr of another word", 0xE5930000, 0),
+    ("vldr d0", 0xED930B00, 0), ("vldmia r3, {d0}", 0xEC930B02, 0)])
+def test_kit_data_word_load_refused(name, load, off, tmp_path, monkeypatch):
+    """The entry is refused as a whole: a second peripheral-region word shows it when the first one is an aligned loaded word."""
+    words = [0x11223344, 0x01C20894, 0x55667788, 0x01C20890]
+    out = _kit(tmp_path, monkeypatch, [_kit_code(load, off), ("fn_lin6", [("d", w) for w in words])], words=words)
+    _kit_refused(out, "word")
+    assert any("touches the symbol" in u for u in out["unresolved"]), (name, out["unresolved"])
+
+
+def test_kit_data_jump_into_symbol_refused(tmp_path, monkeypatch):
+    out = _kit(tmp_path, monkeypatch, [("f", [BL(BASE, KIT_AT), MOV(0, 0), BXLR, MOV(0, 0), BXLR]), ("fn_lin6", [("d", w) for w in KIT_WORDS])])
+    _kit_refused(out, "code jumps into")
+
+
+# Real loads of an address from the data. C → the loader's toolchain and flags. "refused": the
+# exception is refused; "listed": the analysis loses the pointer in memory, the load is in the list for the reviewer.
+KIT_C = """
+typedef unsigned int u32; typedef unsigned short u16; typedef unsigned char u8;
+struct font { const u16 *cp; const void *g; const u8 *px; };
+struct cfg { const struct font *f; };
+struct two { u32 a, b; };
+void entry(struct cfg *c, int n);
+extern const u32 fn_lin6[32]; extern const struct font fnt;
+#define NI __attribute__((noipa))
+"""
+KIT_C_WORDS = [1, 2, 3, 0x01C20890] + list(range(5, 33))
+KIT_C_DATA = """
+const u32 fn_lin6[32] = {""" + ", ".join(map(hex, KIT_C_WORDS)) + """};
+const struct font fnt = {0, 0, (const u8 *)fn_lin6};
+"""
+KIT_FRAGMENTS = {
+    "pointer from a structure at a known address": ("refused", """
+NI static void use(const struct font *f, int n) { *(volatile u32 *)((const u32 *)f->px)[n] = 1; }
+void entry(struct cfg *c, int n) { (void)c; use(&fnt, n); }"""),
+    "pointer from a structure found through memory": ("listed", """
+NI static void use(struct cfg *c, int n) { *(volatile u32 *)((const u32 *)c->f->px)[n] = 1; }
+void entry(struct cfg *c, int n) { c->f = &fnt; use(c, n); }"""),
+    "plain loop": ("refused", """
+void entry(struct cfg *c, int n) { int i; (void)c; (void)n; for (i = 0; i < 32; i++) *(volatile u32 *)fn_lin6[i] = 1; }"""),
+    "copy of pairs": ("refused", """
+void entry(struct cfg *c, int n) { int i; struct two t; (void)n;
+  for (i = 0; i < 16; i++) { t = ((const struct two *)fn_lin6)[i]; ((volatile u32 *)c)[0] = t.a; *(volatile u32 *)t.b = 1; } }"""),
+    "conditional index": ("refused", """
+void entry(struct cfg *c, int n) { const u32 *p = fn_lin6; if (n & 1) p += ((u32 *)c)[1]; *(volatile u32 *)*p = 1; }"""),
+}
+
+
+@pytest.mark.parametrize("opt", ["-Os", "-O2"])
+@pytest.mark.parametrize("name", KIT_FRAGMENTS)
+def test_kit_data_review_fragments(name, opt, tmp_path, monkeypatch):
+    want, code = KIT_FRAGMENTS[name]
+    d, run = str(tmp_path), lambda *a: subprocess.run([armtc.TC + a[0], *a[1:]], cwd=tmp_path, check=True, capture_output=True, text=True).stdout
+    (tmp_path / "f.c").write_text(KIT_C + code + KIT_C_DATA)
+    (tmp_path / "f.ld").write_text("SECTIONS { .text 0x43100000 : { *(.text.entry) *(.text*) *(.rodata*) } /DISCARD/ : { *(.ARM.exidx*) *(.comment) } }")
+    run("gcc", "-marm", "-mcpu=cortex-a7", "-mfloat-abi=soft", opt, "-ffreestanding", "-fno-builtin", "-nostdlib", "-ffunction-sections",
+        "-fdata-sections", "-fno-unwind-tables", "-fno-asynchronous-unwind-tables", "-T", "f.ld", "-e", "entry", "-o", "f.elf", "f.c")
+    run("objcopy", "-O", "binary", "--only-section=.text", "f.elf", "f.raw")
+    (tmp_path / "f.lst").write_text(run("objdump", "-d", "-j", ".text", "f.elf"))
+    raw = (tmp_path / "f.raw").read_bytes()
+    (tmp_path / "f.bin").write_bytes(struct.pack("<8I", 0x50434D44, 1, BASE, len(raw), 0, 0, 0, 0) + raw)
+    data = struct.pack("<32I", *KIT_C_WORDS)
+    monkeypatch.setattr(kit_data, "LIST", (kit_data.Entry("fn_lin6", 128, hashlib.sha256(data).hexdigest(), "test"),))
+    monkeypatch.setattr(kit_data, "_today", lambda: datetime.date(2026, 12, 24))
+    out = pincheck.check_listing(os.path.join(d, "f.lst"), os.path.join(d, "f.bin"), kit_data_ok=True)
+    if want == "refused":
+        _kit_refused(out, "loads of 4 bytes or more" if not any("touches" in u for u in out["unresolved"]) else "touches the symbol")
+        return
+    assert out["exceptions"], out["unresolved"]
+    assert any(at for _, _, at in out["kit_review"]), out["kit_review"]
+
+
+def test_kit_data_changed_font_byte_in_real_image_refused(tmp_path, monkeypatch):
+    """A real trial build with one changed font byte: listing and file agree, only the SHA-256 of that font does not."""
+    import re, shutil
+    src = tmp_path / "loader"
+    src.mkdir()
+    shutil.copy(os.path.join(HERE, "../build.sh"), src)
+    shutil.copytree(os.path.join(HERE, "../src"), src / "src")
+    font = src / "src/fnui/fonts/fn_font_text15.c"
+    t = font.read_text()
+    m = re.search(r"px_fn_font_text15\[\d+\] = \{\s*(\w+)", t)
+    font.write_text(t[:m.start(1)] + str(int(m.group(1), 0) ^ 1) + t[m.end(1):])
+    out_d = tmp_path / "out"
+    subprocess.run(["sh", str(src / "build.sh"), str(out_d)], env={**armtc.env(), "LDR_FNUI_TEST": "1"}, check=True, capture_output=True)
+    subprocess.run([sys.executable, os.path.join(REPO, "tools/mkplugin.py"), "pack", str(out_d / "loader.bin"), str(out_d / "loader.syms"),
+                    str(out_d / "L.BIN")], check=True, capture_output=True)
+    dump = lambda *a: subprocess.run([armtc.TC + "objdump", *a, str(out_d / "loader.elf")], check=True, capture_output=True, text=True).stdout
+    (out_d / "l.lst").write_text(dump("-d", "-j", ".text") + dump("-D", "-j", ".data"))
+    (out_d / "s.txt").write_text(dump("-h"))
+    monkeypatch.setattr(kit_data, "_today", lambda: datetime.date(2026, 12, 24))
+    out = pincheck.check_listing(str(out_d / "l.lst"), str(out_d / "L.BIN"), None, str(out_d / "s.txt"), kit_data_ok=True)
+    assert out["bin_match"] and out["rc"] == 1
+    assert {x["symbol"] for x in out["exceptions"]} == {e.name for e in kit_data.LIST} - {"px_fn_font_text15"}
+    stay = [u for u in out["unresolved"] if "(peripheral region) in the file" in u]
+    assert stay and all("refused for px_fn_font_text15: the bytes differ (SHA-256)" in u for u in stay), stay

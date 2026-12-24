@@ -266,6 +266,12 @@ def load_source(src_dir, name):
             raise Refused('firmware header invalid: %s' % '; '.join(errs))
     if inf.icon and len(files[inf.icon]) != A.ICON_SIZE:
         raise Refused('icon is %d bytes, %d required' % (len(files[inf.icon]), A.ICON_SIZE))
+    if inf.icon96 and len(files[inf.icon96]) != A.ICON96_SIZE:
+        raise Refused('icon96 is %d bytes, %d required' % (len(files[inf.icon96]), A.ICON96_SIZE))
+    if inf.about:
+        why = A.about_errors(files[inf.about])
+        if why:
+            raise Refused('%s: %s' % (inf.about, why))
     for rel in set(inf.designs.values()):
         if not DESIGN_MIN <= len(files[rel]) <= DESIGN_MAX:
             raise Refused('design %s: %d bytes, allowed %d…%d' % (rel, len(files[rel]), DESIGN_MIN, DESIGN_MAX))

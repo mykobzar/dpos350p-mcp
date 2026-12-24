@@ -72,9 +72,7 @@ def lib(build_dir=None):
         L.mod_reset.argtypes = [cp, u32, u32]
         L.ep_get.restype = i64
         L.l4b_key.argtypes = [ctypes.POINTER(u32)]
-        L.l4b_key_line.restype = cp
-        L.l4b_no_label.argtypes = [u32, u32]
-        L.l4b_no_label.restype = cp
+        L.l4b_key_line.restype = L.l4b_status_text.restype = cp
         L.l4b_key_set.argtypes = [u32, cp, cp, cp, u32]
         _lib = L
     return _lib
@@ -106,9 +104,6 @@ class KeyDisk(A.AppsDisk):
 
     def key_line(self):
         return self.L.l4b_key_line().decode()
-
-    def no_label(self, now, batt=7):
-        return self.L.l4b_no_label(batt, now & 0xffffffff).decode()
 
     def key_ms(self):
         return self.L.l3a_key_ms()

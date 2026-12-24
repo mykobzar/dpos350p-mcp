@@ -76,7 +76,7 @@ def make_image(path, files, size_mb=33):
 
 def good_files(cal=b"C" * 1524):
     return {"/DPOSMCP.BIN": LAUNCHER, "/apps/BARE.BIN": BARE, "/fpga/0000C2DA.bin": b"F" * 3000,
-            "/cal/12C00002940046207911891C202E12D0_0000C2DA.cal": cal, "/Captures/long name file.txt": b"x" * 10}
+            "/cal/00112233445566778899AABBCCDDEEFF_0000C2DA.cal": cal, "/Captures/long name file.txt": b"x" * 10}
 
 
 @pytest.fixture
@@ -85,7 +85,7 @@ def known_sums(monkeypatch):
     sha = lambda b: hashlib.sha256(b).hexdigest()  # noqa: E731
     k = {"/DPOSMCP.BIN": ("loader", {sha(LAUNCHER): "x"}), "/apps/BARE.BIN": ("bare", {sha(BARE): "x"}),
          "/fpga/0000C2DA.bin": ("FPGA design", {sha(b"F" * 3000): "x"}),
-         "/cal/12C00002940046207911891C202E12D0_0000C2DA.cal": ("cal", {sha(b"C" * 1524): "a", sha(b"D" * 2072): "b"})}
+         "/cal/00112233445566778899AABBCCDDEEFF_0000C2DA.cal": ("cal", {sha(b"C" * 1524): "a", sha(b"D" * 2072): "b"})}
     monkeypatch.setattr(known, "KNOWN", k)
 
 
@@ -123,7 +123,7 @@ def test_known_mismatch_reported_not_fixed(tmp_path, known_sums):
     make_image(img, good_files(cal=b"Z" * 1600))  # the calibration does not equal any known copy
     out = str(tmp_path / "out")
     assert lb.run(img, out, 8, direct=False) == 3
-    assert os.path.exists(f"{out}/files/cal/12C00002940046207911891C202E12D0_0000C2DA.cal")  # copied as is
+    assert os.path.exists(f"{out}/files/cal/00112233445566778899AABBCCDDEEFF_0000C2DA.cal")  # copied as is
 
 
 def test_second_read_differs_stops(tmp_path, known_sums, monkeypatch):

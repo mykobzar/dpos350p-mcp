@@ -126,12 +126,6 @@ static int upd_tick(u32 now, u32 down, u32 press, u32 release, u32 x, u32 y)
 	return 0;
 }
 
-/* How many ms are left to hold "update" (for the bar on the screen); 0 - not being held. */
-static u32 upd_hold_ms(u32 now)
-{
-	return upd.state == UPD_WAIT && upd.q.holding ? now - upd.q.hold_t : 0;
-}
-
 /* ---- commands LOADER_UPDATE and LOADER_UPDATE_STAT (per the loader spec); reply layout - from L1-A ---- */
 static const struct ldr_desc *upd_self;        /* descriptor of the running loader (loader.c) */
 

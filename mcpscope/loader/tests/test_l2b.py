@@ -20,7 +20,7 @@ IMG_LEN, IMG_CRC, IMG_VER = 1234567, 0xDEADBEEF, '0.14.3'
 READY, IDLE, APPLYING = 2, 0, 3
 SRC_CPU, SRC_HTTP = 1, 2
 CAL1 = 'X_DEVICE.cal'
-CAL2 = '12C00002940046207911891C202E12D0_0000C401.cal'          # 45 characters (calibration name of the build)
+CAL2 = '00112233445566778899AABBCCDDEEFF_0000C401.cal'          # 45 characters (calibration name of the build)
 
 
 def P(p):
@@ -59,6 +59,16 @@ def q(dev):
     put_cal(dev, 'OTHER', CAL1, b'o' * 100)
     d.put('/apps/MCP/TMP/state.bin', b's' * 700)
     return dev
+
+
+INFO, WARN, ERROR = 0, 1, 2                             # src/ldr_ui.h LDR_UI_INFO_MSG, _WARN, _ERROR
+
+
+def msg(dev):
+    """The message field over the menu: (kind, sentence)."""
+    u = dev.d.ui(dev.now)
+    assert u['q'] == 0 and 'title' not in u
+    return u['kind'], u['msg']
 
 
 def show(dev):
@@ -165,14 +175,14 @@ def test_finger_on_screen_at_request(q, kind):
     q.run(100, 1, M.OK_XY)                             # finger already on the screen (where the button will be)
     start(q, kind)
     assert q.run(5000, 1, M.OK_XY) == 0
-    n, lines = q.d.screen(0, 7, q.now)
-    assert 'lift your finger' in lines[1]
+    u = q.d.ui(q.now)
+    assert 'Lift your finger' in u['msg'] and 'title' not in u
     q.run(400)                                         # lifted for 0.4 s — not yet
-    n, lines = q.d.screen(0, 7, q.now)
-    assert 'lift your finger' in lines[1]
+    u = q.d.ui(q.now)
+    assert 'Lift your finger' in u['msg'] and 'title' not in u
     q.run(200)
-    n, lines = q.d.screen(0, 7, q.now)
-    assert 'lift your finger' not in lines[1] and qstate(q, kind) == 1
+    u = q.d.ui(q.now)
+    assert 'msg' not in u and u['title'] and qstate(q, kind) == 1
 
 
 @pytest.mark.parametrize('kind', KINDS)
@@ -343,8 +353,7 @@ def test_esp_apply_only_after_confirm_order(q):
     assert (c['apply'], c['apply_len'], c['apply_crc']) == (1, IMG_LEN, IMG_CRC)
     b = fw(q)
     assert b['state'] == 5 and b['len'] == IMG_LEN and b['crc'] == IMG_CRC and b['channel'] == 0
-    n, note = q.d.screen(1)
-    assert note == ['0', 'Module restarts into the new firmware. Confirm it within 5 min or it returns to the old one']
+    assert msg(q) == (INFO, 'The module restarts with the new version. Confirm it from the PC within 5 minutes, or the old one returns.')
 
 
 @pytest.mark.parametrize('what,reason', [('crc', 19), ('len', 19), ('ver', 19), ('src', 19), ('state', 18),
@@ -370,15 +379,14 @@ def test_esp_image_changed_during_question(q, what, reason):
     q.run(48)
     b = fw(q)
     assert (b['state'], b['reason']) == (7, reason) and q.d.esp_counts()['apply'] == 0
-    assert q.d.screen(1)[1] == ['1', 'Module update refused: battery or state changed, nothing changed']
+    assert msg(q) == (WARN, 'The module was not updated: battery under 40 %, or the module was busy. Nothing changed.')
 
 
 @pytest.mark.parametrize('res,reason,state,note', [
-    (6, 10, 6, 'Module update FAILED: module answered WRITE'),
-    (6, 1, 6, 'Module update FAILED: module answered BUSY_FPGA'),
-    (6, 255, 6, 'Module update FAILED: module answered unknown'),
-    (8, 0, 8, 'Module update: apply sent, result not confirmed - the module may already be restarting into the new '
-              'firmware'),
+    (6, 10, 6, (2, 'Module update failed. Send it again from the PC.')),
+    (6, 1, 6, (2, 'Module update failed. Send it again from the PC.')),
+    (6, 255, 6, (2, 'Module update failed. Send it again from the PC.')),
+    (8, 0, 8, (1, 'Module update sent, but the module has not answered yet. It may be restarting.')),
 ])
 def test_esp_apply_outcomes(q, res, reason, state, note):
     q.d.esp_mode(apply_res=res, apply_reason=reason)
@@ -386,7 +394,7 @@ def test_esp_apply_outcomes(q, res, reason, state, note):
     confirm(q)
     b = fw(q)
     assert b['state'] == state and b['reason'] == (reason if state == 6 else 0)
-    assert q.d.screen(1)[1] == ['1', note]
+    assert msg(q) == note
 
 
 @pytest.mark.parametrize('answer', ['decline', 'silent'])
@@ -402,8 +410,8 @@ def test_esp_refused_cancels_image(q, answer, cancel_ok):
     assert b['state'] == (2 if answer == 'decline' else 3)
     assert bool(b['flags'] & 4) == cancel_ok
     assert 'C' in q.d.esp_log() and q.d.esp_counts()['apply'] == 0
-    assert q.d.screen(1)[1][1] == ('Module update cancelled: image dropped, nothing changed' if answer == 'decline' else
-                                   'Module update: no answer in 60 s, image dropped, nothing changed')
+    assert msg(q) == (INFO, 'Module update cancelled. Nothing changed.' if answer == 'decline' else
+                      'Module update: no answer in 60 s. Nothing changed.')
 
 
 def test_esp_not_repeated_usb(q):
@@ -450,10 +458,8 @@ def test_esp_poll_wifi_path(q):
     q.d.poll(q.now)
     b = fw(q)
     assert (b['state'], b['channel'], b['flags'] & 2) == (1, 1, 2)
-    n, lines = q.d.screen(0, 7, q.now)
     q.run(48)
-    n, lines = q.d.screen(0, 7, q.now)
-    assert 'Request from: Wi-Fi' in lines
+    assert q.d.ui(q.now)['body'] == 'Asked from the PC over Wi-Fi.'
     q.d.poll(q.now)                                     # a poll during the question changes nothing
     confirm(q)
     assert fw(q)['state'] == 5 and q.d.esp_counts()['apply'] == 1
@@ -490,48 +496,39 @@ def test_esp_poll_cooldown(q):
     assert q.d.eq_state() == 1
 
 
-def test_esp_screen_texts(q):
-    assert ask_esp(q)[0] == M.OK
-    n, lines = q.d.screen(0, 7, q.now)
-    assert lines[1:] == ['MODULE UPDATE requested: lift your finger from the screen']
-    q.run(48)
-    n, lines = q.d.screen(0, 7, q.now)
-    hdr = lines[0].split()
-    assert hdr[4] == 'UPDATE' and hdr[1] == '1'
-    assert lines[1:] == [
-        'MODULE FIRMWARE UPDATE',
-        'Now:  v0.14.2  length 900000 bytes, CRC-32 12345678',
-        'New:  v0.14.3',
-        '      length 1234567 bytes, CRC-32 DEADBEEF',
-        'Request from: USB',
-        'Battery: 70%',
-        'Do not power off the instrument while the module restarts.',
-        'Answer within 60 s. No answer = cancel.',
-    ]
-    assert int(hdr[5]) == 6 and lines[1 + 6].startswith('Do not power')
+def confirm_tick(q):
+    """Hold until the tick of the confirmation; the action itself is in the next tick."""
     q.run(1100)
-    for _ in range(200):                                # confirmation tick; "apply" on the next tick
+    for _ in range(200):
         q.now += 16
         if q.d.tick(q.now, 1, M.OK_XY):
-            break
-    n, lines = q.d.screen(0, 7, q.now)
-    assert lines[0].split()[0] == '1' and q.d.esp_counts()['apply'] == 0
-    assert lines[1:] == ['MODULE UPDATE: sending "apply" to the module...', 'Do not power off the instrument.']
+            return
+    raise AssertionError('not confirmed')
+
+
+def test_esp_screen_texts(q):
+    assert ask_esp(q)[0] == M.OK
+    assert q.d.ui(q.now) == dict(q=1, msg='Update the module? Lift your finger to answer.', kind=INFO)
+    q.run(48)
+    assert q.d.ui(q.now) == dict(q=1, title='Update the module?', body='Asked from the PC over USB.', row0='Now: 0.14.2', row1='New: 0.14.3',
+                                 warn='Do not power off while the module restarts.', warnkind=WARN, left='Cancel', right='Update: hold 2 s',
+                                 secs=60, dead=1, hold=0)
+    confirm_tick(q)
+    assert q.d.esp_counts()['apply'] == 0
+    assert q.d.ui(q.now) == dict(q=1, title='Updating the module', warn='Do not power off.', warnkind=WARN, dead=0, hold=0)
     q.now += 16
     q.d.tick(q.now, 1, M.OK_XY)
     assert q.d.esp_counts()['apply'] == 1
 
 
-def test_esp_screen_unknown_crc_and_unprintable(q):
-    q.d.esp_run(0, 0, 0, 'v\x01\x7fz')
+def test_esp_screen_unknown_version_and_unprintable(q):
+    q.d.esp_run(0, 0, 0, '')
     esp_ready(q)
     q.d.esp_ver_raw(b'0.1\x05\xff' + b'\0' * 27)
     assert q.cmd(M.C_ESP_FW_APPLY, apply_pl())[0] == M.OK
     q.run(48)
-    n, lines = q.d.screen(0, 4, q.now)
-    assert lines[2] == 'Now:  version known, CRC unknown'
-    assert lines[3] == 'New:  v0.1??'
-    assert 'Battery: 40%' in lines
+    u = q.d.ui(q.now)
+    assert u['row0'] == 'Now: Not known' and u['row1'] == 'New: 0.1??'
 
 
 def test_esp_ver32_full_no_nul(q):
@@ -539,7 +536,7 @@ def test_esp_ver32_full_no_nul(q):
     q.d.esp_ver_raw(b'A' * 32)
     assert q.cmd(M.C_ESP_FW_APPLY, apply_pl())[0] == M.OK
     q.run(48)
-    assert q.d.screen(0, 7, q.now)[1][3] == 'New:  v' + 'A' * 32
+    assert q.d.ui(q.now)['row1'] == 'New: ' + 'A' * 32
 
 
 def test_fw_block_layout(q):
@@ -555,6 +552,7 @@ def test_fw_block_layout(q):
 
 # ====================================================================== deletion
 def test_app_delete_stat_fields_target1(q):
+    n0 = q.d.L.hq_rescan_count()
     st, out, _, _ = ask_del(q)
     assert st == M.OK and len(out) == 136
     s = dstat(q)
@@ -563,26 +561,17 @@ def test_app_delete_stat_fields_target1(q):
     assert s['files'] == len(files) and s['bytes'] == sum(len(v) for v in files.values())
     assert (s['cal'], s['name'], s['version'], s['dir'], s['calname']) == (2, 'MCP', '1.2', 'MCP', '')
     q.run(48)
-    n, lines = q.d.screen(0, 7, q.now)
-    assert lines[0].split()[4] == 'DELETE'
-    assert lines[1:] == [
-        'DELETE APPLICATION', 'App:    MCP  v1.2', 'Folder: /apps/MCP',
-        'Files:  %d, %d bytes' % (s['files'], s['bytes']),
-        'Calibration (CAL/): 2 files - they exist only on this instrument',
-        'Request from: USB', 'Battery: 70%', 'Deleted files cannot be restored on the instrument.',
-        'Answer within 60 s. No answer = cancel.']
-    q.run(1100)
-    for _ in range(200):
-        q.now += 16
-        if q.d.tick(q.now, 1, M.OK_XY):
-            break
-    assert q.d.screen(0, 7, q.now)[1][1:] == ['DELETE: removing files...', 'Do not power off the instrument.']
+    assert q.d.ui(q.now) == dict(q=1, title='Delete MCP?', body='Asked from the PC over USB. The folder /apps/MCP is removed from the instrument.',
+                                 warn='2 calibration files are deleted too. They exist only on this instrument and cannot be restored.',
+                                 warnkind=WARN, left='Cancel', right='Delete: hold 2 s', secs=60, dead=1, hold=0)
+    confirm_tick(q)
+    assert q.d.ui(q.now) == dict(q=1, title='Deleting', warn='Do not power off.', warnkind=WARN, dead=0, hold=0)
     assert q.d.listdir('/apps/MCP') is not None and dstat(q)['state'] == 4
     q.run(48)
     assert dstat(q)['state'] == 5 and q.d.listdir('/apps/MCP') is None
     assert q.d.get('/apps/OTHER/CAL/' + CAL1)[1] == b'o' * 100
     assert A.menu(q.d)['OTHER'][0] == A.ST_WHOLE
-    assert q.d.screen(2)[1] == ['0', 'Deleted: /apps/MCP']
+    assert msg(q) == (INFO, 'Deleted: /apps/MCP') and q.d.L.hq_rescan_count() == n0 + 1
 
 
 def test_app_delete_target2_cal_file(q):
@@ -591,14 +580,14 @@ def test_app_delete_target2_cal_file(q):
     s = dstat(q)
     assert (s['target'], s['files'], s['bytes'], s['calname'], s['cal']) == (2, 1, 500, CAL2, 2)
     q.run(48)
-    lines = q.d.screen(0, 7, q.now)[1]
-    assert lines[1:6] == ['DELETE CALIBRATION FILE', 'App:    MCP  v1.2', 'Folder: /apps/MCP', 'File:   CAL/' + CAL2,
-                          'Size:   500 bytes']
-    assert lines[6] == 'This calibration exists only on this instrument.'
+    u = q.d.ui(q.now)
+    assert u['title'] == 'Delete a calibration of MCP?' and u['line'] == CAL2
+    assert u['body'] == 'Asked from the PC over USB. This file is removed from /apps/MCP/CAL:'
+    assert u['warn'] == 'This calibration exists only on this instrument. Once deleted, it cannot be restored.'
     confirm(q)
     assert dstat(q)['state'] == 5 and not q.exists('/apps/MCP/CAL/' + CAL2) and q.exists('/apps/MCP/CAL/' + CAL1)
     assert A.app_state(q.d, 'MCP')[0] == A.ST_WHOLE
-    assert q.d.screen(2)[1] == ['0', 'Deleted: /apps/MCP/CAL/' + CAL2]
+    assert msg(q) == (INFO, 'Deleted: /apps/MCP/CAL/' + CAL2)
 
 
 def test_app_delete_target3_cal_dir(q):
@@ -606,10 +595,12 @@ def test_app_delete_target3_cal_dir(q):
     s = dstat(q)
     assert (s['target'], s['files'], s['bytes']) == (3, 2, 3500)
     q.run(48)
-    assert q.d.screen(0, 7, q.now)[1][1] == 'DELETE ALL CALIBRATION'
+    u = q.d.ui(q.now)
+    assert u['title'] == 'Delete all calibrations of MCP?' and 'cannot be restored' in u['warn']
+    assert u['body'] == 'Asked from the PC over USB. The folder /apps/MCP/CAL with 2 files is removed from the instrument.'
     confirm(q)
     assert dstat(q)['state'] == 5 and q.d.listdir('/apps/MCP/CAL') is None and A.app_state(q.d, 'MCP')[0] == A.ST_WHOLE
-    assert q.d.screen(2)[1] == ['0', 'Deleted: /apps/MCP/CAL']
+    assert msg(q) == (INFO, 'Deleted: /apps/MCP/CAL')
 
 
 def test_app_delete_no_appinf_no_cal(q):
@@ -621,15 +612,15 @@ def test_app_delete_no_appinf_no_cal(q):
     s = dstat(q)
     assert (s['flags'], s['cal'], s['name']) == (0, 0, '')
     q.run(48)
-    lines = q.d.screen(0, 7, q.now)[1]
-    assert 'App:    (APP.INF not readable)' in lines and 'Calibration (CAL/): none' in lines
+    u = q.d.ui(q.now)
+    assert u['title'] == 'Delete OTHER?' and 'warn' not in u and u['body'].endswith(' It cannot be restored here.')
 
 
 def test_app_delete_unprintable_inf(q):
     q.d.put('/apps/OTHER/APP.INF', b'format=1\nname=Ab\x01\x80c\r\nversion=9\x1b\n')
     assert ask_del(q, '/apps/OTHER')[0] == M.OK
     q.run(48)
-    assert 'App:    Ab??c  v9?' in q.d.screen(0, 7, q.now)[1]
+    assert q.d.ui(q.now)['title'] == 'Delete Ab??c?'
 
 
 @pytest.mark.parametrize('pl,st,det', [
@@ -693,16 +684,16 @@ def test_app_delete_failure_state6(q):
     s = dstat(q)
     assert (s['state'], s['reason']) == (6, M.E_STATE)
     assert not q.exists('/apps/OTHER/APP.INF') and q.exists('/apps/OTHER/ZQXRO.DAT')
-    assert q.d.screen(2)[1] == ['1', 'Delete FAILED: part of the files may remain']
+    assert msg(q) == (ERROR, 'Delete failed. Some files may remain: delete again from the PC.')
 
 
-@pytest.mark.parametrize('answer,state,note', [('decline', 2, 'Delete cancelled: nothing deleted'),
-                                                ('silent', 3, 'Delete: no answer in 60 s, nothing deleted')])
+@pytest.mark.parametrize('answer,state,note', [('decline', 2, 'Delete cancelled. Nothing was deleted.'),
+                                                ('silent', 3, 'Delete: no answer in 60 s. Nothing was deleted.')])
 def test_app_delete_refused_texts(q, answer, state, note):
     snap = q.d.walk('/')
     assert A.app_delete(q.d, '/apps/MCP', answer=answer)[0] == M.E_STATE
     assert dstat(q)['state'] == state and q.d.walk('/') == snap
-    assert q.d.screen(2)[1] == ['1', note]
+    assert msg(q) == (INFO, note)
 
 
 def test_app_delete_cond_text(q):
@@ -712,7 +703,7 @@ def test_app_delete_cond_text(q):
     q.d.set_batt(2)
     q.run(200, 1, M.OK_XY)
     q.run(48)
-    assert q.d.screen(2)[1] == ['1', 'Delete refused: battery or state changed, nothing deleted']
+    assert msg(q) == (WARN, 'Nothing was deleted: battery under 40 %, or the instrument was busy.')
     assert q.d.listdir('/apps/MCP') is not None
 
 
@@ -851,8 +842,8 @@ def test_installer_plan_cal_against_loader(q, tmp_path):
     from mcpscope.tools.l3 import appinf as AI
     from mcpscope.tools.l3 import installer as I
     from mcpscope.tools.l3.guard import AppPolicy
-    long_name = '12C00002940046207911891C202E12D0_DEVICE.cal'       # 44 characters: ".new" -> 48
-    longer = '12C00002940046207911891C202E12D0_0000C4FF.cal'        # 45 characters: the extension is replaced
+    long_name = '00112233445566778899AABBCCDDEEFF_DEVICE.cal'       # 44 characters: ".new" -> 48
+    longer = '00112233445566778899AABBCCDDEEFF_0000C4FF.cal'        # 45 characters: the extension is replaced
     assert AI.tmp_name(long_name) == long_name + '.new' and AI.tmp_name(longer) == longer[:-4] + '.new'
     data = {long_name: b'B' * 300, longer: b'C' * 900}
     paths = []

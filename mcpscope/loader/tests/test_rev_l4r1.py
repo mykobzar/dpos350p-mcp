@@ -58,7 +58,13 @@ ALLOW = {'m_scans', 'm_sel_t', 'm_top', 'm_n', 'm_item', 'lb_key_noted', 'lb_off
          'wl_crc32_table', 'fed_since_tick', 'idle_ticks', 'lin_n', 'pstats', 'crc32_table',
          'lf_t', 'lf_valid', 'lf_flag', 'lf_reads', 'lf_skips', 'lf_ok_t', 'al_esp_starting',   # L4.1 (2.4.0): charge flag, waiting for the ESP module
          'm_touch',                                                   # 2.5.0: menu touch state (press y, first item, drag flag)
-         'md_font', 'md_font_s_ok', 'md_font_l_ok', 'md_font_saved'}  # 2.6.0: menu font in use, font structure checks, stock font pointer
+         'md_font', 'md_font_s_ok', 'md_font_l_ok', 'md_font_saved',  # 2.6.0: menu font in use, font structure checks, stock font pointer
+         # 3.0.0: looked at one by one, no bytes of the exchange among them.
+         'app_icon96', 'app_about',                                   # icons and the open description: files of the app folder (FILE_READ gives them)
+         'm_page', 'm_list', 'm_info_dir', 'm_about', 'm_about_len', 'm_about_first', 'm_st', 'mt',   # menu: page, panel, start shown, finger
+         'ui', 'ui_list', 'ui_sig', 'design.4', 'ver.5',              # what the screen shows; two texts of it kept inside menu functions
+         'lt', 'lt_tile', 'qs', 'ask_key', 'key_lowbatt',             # screen sentences and question texts, key under the finger, low battery mark
+         'ui_ready', 'ui_shown', 'ui_ctx', 'ui_ops', 'ui_strip', 'about_line', 'about_n'}   # drawing: state, draw list, strip, line breaks
 FW_USB_RX_BUF, PROTO_TX_ADDR, MAX_RESP = 0x42e6845c, 0x43400000, 2 << 20
 
 
@@ -104,11 +110,11 @@ class Arm:
 
 
 def test_bss_symbols_all_classified():
-    """Every .bss symbol of the image is a named exchange buffer or a named "not an exchange buffer"; there are no static buffers
-    inside functions (a name with a dot) — they would not get into the MEM_READ list by name."""
+    """Every .bss symbol of the image is a named exchange buffer or a named "not an exchange buffer". A static variable inside a function
+    (a name with a dot) cannot get into the MEM_READ list by name: only one that is named in ALLOW may exist (3.0.0: two screen texts)."""
     _, bss = nm_sizes()
     names = set(bss) - {'__bss_start', '__bss_end'}
-    assert not [n for n in names if '.' in n], sorted(n for n in names if '.' in n)
+    assert not [n for n in names - ALLOW if '.' in n], sorted(n for n in names - ALLOW if '.' in n)
     assert names - DENY - ALLOW == set(), 'unclassified .bss symbol: ' + ', '.join(sorted(names - DENY - ALLOW))
     assert DENY - names == set(), sorted(DENY - names)
 
@@ -202,6 +208,9 @@ def held():
     assert b.d.ep(0) == 0, 'S-7: ESP module window open at point %d' % b.d.ep(1)
     assert b.d.m(MM.MH_TX_OPEN) == 0 and b.d.m(MM.MH_LOCK_S_OPEN) == 0 and b.d.m(MM.MH_POLLS_WAITING) == 0
 
+HELD = 'The power button does not work: the module keeps the power on.'
+UNVERIFIED = 'The module no longer keeps the power on. This is not checked yet.'
+
 
 def start(d, folder, kind=''):
     return d.acmd(A.C_APP_START, folder.encode() + b'\0' + (kind.encode() + b'\0' if kind else b''))
@@ -217,10 +226,10 @@ def test_menu_entry_reads_dsf1_key_held_source_unknown(held):
     s = d.key()
     assert (s['on'], s['origin'], s['q']) == (1, MM.KO_UNKNOWN, K.KQ_NONE)
     assert d.m(MM.MH_DSF_DUE) == 0
-    assert d.key_line() == 'KEY HELD by the ESP module (source unknown)' and d.L.mh_key_off_button() == 1
+    assert d.key_line() == HELD and d.L.mh_key_off_button() == 1
     assert d.L.mh_key_status_text().startswith(b'loader: KEY HELD by the ESP module (source unknown)')
     assert d.L.mh_get_status_detail() == A.AL_KEY_HELD and d.list_status() == 6
-    assert d.no_label(d.now()) == ''                       # no question on screen (nothing to retry)
+    assert d.ui(d.now())['q'] == 0                        # no question on screen (nothing to retry)
     st, out, _, _ = d.acmd(C_ESP_STATE)
     assert st == OK and struct.unpack_from('<10I', out, 252)[9] == 1
     b.run(130000)                                          # the loader decides nothing by itself
@@ -275,7 +284,7 @@ def test_unknown_power_off_fails_old_module_line_stays():
     b.run(64)
     s = d.key()
     assert (s['on'], s['q'], s['off_res']) == (1, K.KQ_NONE, K.KR_UNSUPPORTED)
-    assert d.key_line() == 'KEY HELD (source unknown): POWER OFF failed' and d.L.mh_key_off_button() == 1
+    assert d.key_line() == 'Power off failed. ' + HELD and d.L.mh_key_off_button() == 1
     assert d.ep(0) == 0
 
 
@@ -336,10 +345,13 @@ def test_m3_key_release_dsf_unread_marked(held):
     assert fl & 1 and not fl & 2 and fl & 16, hex(fl)
     assert d.mod(K.S_KEY_CMD_REL) == 1
     assert d.key()['on'] == 0 and d.L.mh_key_unv() == 1
-    assert d.key_line() == 'Key released by the module (op 6 OK); key state not read back (frame 8)'
+    b.run(16)
+    assert d.key_line() == '' and d.ui(d.now())['msg'] == UNVERIFIED
     b.run(4000)
     st, out, _, _ = d.acmd(C_ESP_STATE)                    # the next DSF1 read decides
     assert st == OK and d.L.mh_key_unv() == 0 and d.key_line() == ''
+    b.run(16)
+    assert 'msg' not in d.ui(d.now())
 
 
 def test_m3_power_off_tap_dsf_unread_marked(held):
@@ -353,7 +365,7 @@ def test_m3_power_off_tap_dsf_unread_marked(held):
     _deaf_dsf_after_op6(d)
     b.run(16)
     assert d.mod(K.S_KEY_CMD_REL) == 1 and d.key()['on'] == 0 and d.L.mh_key_unv() == 1
-    assert d.key_line() == 'Key released by the module (op 6 OK); key state not read back (frame 8)'
+    assert d.key_line() == '' and d.ui(d.now())['msg'] == UNVERIFIED
     b.run(4000)
 
 
@@ -384,7 +396,9 @@ def test_m1_loader_source_uses_decision_and_text():
     body = src[src.index('static void lb_shutdown_if_empty(void)'):src.index('/* ---- own-loop menu')]
     assert 'lb_decide(' in body and '(u32)ldr_key_held()' in body and 'if (d != LBD_OFF)' in body
     assert body.index('if (d != LBD_OFF)') < body.index('ldr_power_off();')
-    assert '"battery empty, ESP key holds power"' in body
+    assert 'ldr_lowbatt_key(d == LBD_KEY);' in body                          # 3.0.0: the words are in ldr_text.c
+    draw = body[body.index('if (d != LBD_OFF)'):]
+    assert draw.index('gfx_present();') < draw.index('< 3000 && i <') < draw.index('ldr_power_off();') < draw.index('ldr_note(LN_LOWBATT_FAILED);')
 
 
 # ---------------------------------------------------------------------- S-3: run_menu gates
@@ -477,36 +491,38 @@ def test_c3_lock_poll_waits_for_closed_window(box):
     assert d.m(MM.MH_LOCK_S) > s1
 
 
-def test_c3_selected_item_holds_polls(box):
-    """An item is selected (a second tap is possible) — no polls (as in L2-S: the action waits); deselected — polls again."""
+def test_c3_waiting_item_holds_polls(box):
+    """The start of a touched item waits — no polls; it no longer waits — polls again. (Until 2.6.0 the selection before a second touch
+    held them too; 3.0.0 has no selection: tests/test_menu_ui.py test_panel_does_not_hold_polls_or_wifi, test_only_m_go_holds_the_module.)"""
     b, d = box, box.d
     b.run(32)
     d.L.tcp_close()
     d.design(A.AK_STOCK, 0, 0, -1)                     # lifting the lock fails — the lock is polled once per 1 s
     d.L.mh_lock_pending(1)
-    d.L.mh_set_go_sel(-1, 1)
+    d.L.mh_set_go(1)
+    d.L.mu_window(1)                                   # the reply window is open: the start waits
     s0, k0 = d.m(MM.MH_LOCK_S), d.mod(K.S_OP10 + 0)
+    b.run(2900)
+    assert d.m(MM.MH_GO) == 0 and d.m(MM.MH_LOCK_S) == s0 and d.mod(K.S_OP10 + 0) == k0
     b.run(3000)
-    assert d.m(MM.MH_LOCK_S) == s0 and d.mod(K.S_OP10 + 0) == k0
-    d.L.mh_set_go_sel(-1, -1)
-    b.run(2000)
-    assert d.m(MM.MH_LOCK_S) > s0 and d.mod(K.S_OP10 + 0) > k0
+    assert d.m(MM.MH_GO) == 1 and d.m(MM.MH_LOCK_S) > s0 and d.mod(K.S_OP10 + 0) > k0
 
 
 def test_c3_run_menu_calls_the_gate_functions():
     """loader.c run_menu calls exactly these functions (otherwise the tests above would check the wrong code)."""
     src = open(os.path.join(HERE, '..', 'src', 'loader.c'), encoding='utf-8').read()
     body = src[src.index('static void run_menu(void)'):src.index('/* ---- protocol ---- */')]
-    for s in ('ldr_esp_menu_enter();', 'ldr_wifi_service(now, menu_nor_waiting(m_go, m_sel));', 'if (menu_files_ready(now))',
-              'switch (menu_nor_action(now, m_go)) {', 'if (menu_polls(now, m_go, m_sel))',
-              'menu_on_tap(now, menu_hit(px, py))'):
+    for s in ('ldr_esp_menu_enter();', 'ldr_wifi_service(now, menu_nor_waiting(m_go));', 'if (menu_files_ready(now))',
+              'switch (menu_step(now)) {'):
         assert s in body, s
-    tap = open(os.path.join(HERE, '..', 'src', 'ldr_mdraw.c'), encoding='utf-8').read()   # 2.6.0: the tap decision moved here
-    tap = tap[tap.index('static int menu_on_tap(u32 now, int h)'):]
-    for s in ('ldr_key_off_tap();', 'if (!menu_tap_now(now)) {'):
-        assert s in tap, s
+    menu = open(os.path.join(HERE, '..', 'src', 'ldr_mdraw.c'), encoding='utf-8').read()   # 3.0.0: the actions and polls moved here
+    step = menu[menu.index('static int menu_step(u32 now)'):]
+    order = [step.index(s) for s in ('switch (menu_nor_action(now, m_go)) {', 'case MA_STD:', 'case MA_PEND:', 'case MA_RETRY:', 'case MA_GO:',
+                                     'if (menu_polls(now, m_go))', 'apps_menu_need(m_scans, now, ldr_q_busy())')]
+    assert order == sorted(order)
+    assert menu.count('apps_launch(') == 2 and menu.count('apps_run_pending(') == 1   # a start only in menu_step (MA_GO through menu_start, MA_RETRY) and MA_PEND
     for s in ('ldr_esp_poll(', 'apps_lock_poll(', 'ldr_esp_nor_free(', 'wl_tx_busy('):
-        assert s not in body, s                            # the conditions live only in ldr_menu.c
+        assert s not in body and s not in menu, s          # the conditions live only in ldr_menu.c
     assert '#include "ldr_menu.c"' in src and 'static int menu_usb_busy(void) { return out_frame != 0; }' in src
     dev = open(os.path.join(HERE, '..', 'src', 'ldr_apps_dev.c'), encoding='utf-8').read()
     fr = dev[dev.index('static int ae_frame('):dev.index('static void ae_take(')]

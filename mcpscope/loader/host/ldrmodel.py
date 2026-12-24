@@ -13,6 +13,7 @@ power-cut snapshots, fsck, l0_files_cmd commands) work as in L0-B, but over the 
     d.replace()                                           # steps 6–7 on their own (for the journal and power-cut snapshots)
 """
 import ctypes
+import glob
 import os
 import struct
 import subprocess
@@ -35,7 +36,9 @@ import mkplugin  # noqa: E402
 # L2-S: the ESP module is a separate compilation unit with mod_* functions: a frame-level stub (host/esp_stubmod.c) behind
 # the real channel src/ldr_esp.c (port — host/esp_port.c); the L2-S end-to-end tests use build_int() with the real ESP module.
 SOURCES = [os.path.join(L0, 'l0fs.c'), os.path.join(FATFS, 'ff.c'), os.path.join(FATFS, 'ffunicode.c'),
-           os.path.join(HERE, 'esp_stubmod.c')]
+           # the screens (src/ldr_ui.c in host/ui_unit.c) with the style kit; its include paths are in buildutil.cflags()
+           os.path.join(HERE, 'ui_unit.c'), *sorted(glob.glob(os.path.join(BU.KIT, 'src', '*.c')) + glob.glob(os.path.join(BU.KIT, 'fonts', '*.c'))),
+           os.path.join(HERE, 'esp_stubmod.c')]                    # stays last: the models with the real ESP module drop it
 DEPENDS = SOURCES + [os.path.join(HERE, 'files.c'), os.path.join(HERE, 'esp_port.c')] + [os.path.join(SRC, f) for f in
                                                       ('ldr.h', 'ldr_files.c', 'ldr_upd.c', 'proto.h', 'ldr_ask.c',
                                                        'ldr_espq.c', 'ldr_esp.h', 'ldr_esp.c', 'ldr_appdel.c',
@@ -47,7 +50,7 @@ DEFAULT_BUILD = os.environ.get('LDR_BUILD') or os.path.expanduser(
 
 def _hdrs():
     """All headers and included files of src/ and host/ (files.c includes them in a chain) — into the build tag."""
-    out = []
+    out = glob.glob(os.path.join(BU.KIT, '*', '*.h'))
     for d in (SRC, HERE):
         out += [os.path.join(d, f) for f in os.listdir(d) if f.endswith(('.c', '.h'))]
     return out
@@ -70,12 +73,11 @@ UPD_NONE, UPD_WAIT, UPD_DECLINED, UPD_TIMEOUT, UPD_REPLACING, UPD_DONE, UPD_FAIL
 UR = dict(OK=0, NOT_MENU=1, BUSY=2, COOLDOWN=3, BATT_LOW=4, BATT_UNKNOWN=5, NO_FILE=6, BAD_FILE=7, IO=8, NO_SPACE=9)
 UF_FILE_OLD, UF_FILE_NEW, UF_TMP_OK, UF_TMP_LEFT, UF_OLD_KNOWN = 1, 2, 4, 8, 16
 LDR_FILE, LDR_NEW = '/DPOSMCP.BIN', '/DPOSMCP.BIN.new'
-# question buttons (src/ldr.h)
-UB_Y, UB_H, UB_W, UB_OK_X = 470, 110, 300, 20
-UB_NO_X = 1022 - 20 - UB_W
-OK_XY = (UB_OK_X + 150, UB_Y + 55)
-NO_XY = (UB_NO_X + 150, UB_Y + 55)
+# the keys of the shown question (host/files.c HK_OK, HK_NO: their centre on the real layout; 3.0.0: the safe key is the left one)
+OK_XY = (0xFF01, 0)
+NO_XY = (0xFF02, 0)
 OUTSIDE_XY = (511, 200)
+K_CLOSE, K_LEFT, K_RIGHT, K_POWER_OFF = 8, 9, 10, 11               # src/ldr_ui.h LDR_UI_*
 DESC_MAGIC, DESC_BASE = 0x31444C44, 0xD1D1D1D1
 
 
@@ -133,7 +135,19 @@ def lib(build_dir=None):
         L.l2b_poll.argtypes = [u32]
         L.l2b_fw_block.argtypes = [u32, cp]
         L.l2b_fw_block.restype = u32
-        L.l2b_screen.argtypes = [ctypes.c_int, u32, u32, cp, u32]
+        L.hq_screen.argtypes = [u32, cp, u32]
+        L.hq_hit.argtypes = [u32, u32, u32]
+        L.hq_hit.restype = u32
+        L.hq_key_box.argtypes = [u32, u32, ctypes.POINTER(u32)]
+        L.hq_draw.argtypes = [u32]
+        L.hq_draw.restype = ctypes.c_void_p
+        L.hq_note.argtypes = [u32, cp, cp, u32, u32]
+        L.hq_places.restype = u32
+        L.hq_raw_tick.argtypes = [u32, u32, u32]
+        L.ui_unit_lines.argtypes = [ctypes.c_int, cp]
+        L.hq_rescan_count.restype = u32
+        L.hq_lowbatt_key.argtypes = [u32]
+        L.hq_blocked.argtypes = [u32, u32, u32, u32, cp, cp, u32, u32, cp, u32]
         if hasattr(L, 'l2b_esp_image'):            # ESP module stub host/esp_stubmod.c (in libl2int — the real ESP module)
             L.l2b_esp_image.argtypes = [u32, u32, u32, cp, u32]
             L.l2b_esp_ver_raw.argtypes = [cp]
@@ -257,10 +271,23 @@ class LdrDisk(fsmodel.Disk):
         n = self.L.l2b_fw_block(now & 0xffffffff, b)
         return b.raw[:n]
 
-    def screen(self, kind=0, batt=7, now=0):
+    def ui(self, now):
+        """What the screen shows (host/files.c hq_screen): dict; numbers as int, a missing key - not on the screen."""
         b = ctypes.create_string_buffer(4096)
-        n = self.L.l2b_screen(kind, batt, now & 0xffffffff, b, 4096)
-        return n, b.value.decode('latin-1').split('\n')
+        self.L.hq_screen(now & 0xffffffff, b, 4096)
+        r = {}
+        for ln in b.value.decode('latin-1').splitlines():
+            k, _, v = ln.partition('=')
+            r[k] = int(v) if k in ('q', 'kind', 'warnkind', 'secs', 'dead', 'hold') else v
+        return r
+
+    def hit(self, now, x, y):
+        return self.L.hq_hit(now & 0xffffffff, x, y)
+
+    def key_box(self, now, kind):
+        """(x0, y0, x1, y1) of a key on the real layout, None - it is not on the screen."""
+        o = (ctypes.c_uint32 * 4)()
+        return tuple(o) if self.L.hq_key_box(now & 0xffffffff, kind, o) else None
 
     def esp_reset(self):
         self.L.l2b_esp_reset()

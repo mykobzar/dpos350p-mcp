@@ -27,8 +27,8 @@ ALLOWED = [
     ('/apps/MCP/FPGA/0000C401.FPG', 'WXT', 'Zap-1 FPGA design'),
     ('/apps/MCP/FPGA/0000C401.FPG.new', 'WXT', 'Zap-1 FPGA design, temporary'),
     # Zap-2: calibrations
-    ('/apps/MCP/CAL/12C00002940046207911891C202E12D0_0000C401.cal', 'WXT', 'Zap-2 calibration (45 characters)'),
-    ('/apps/MCP/CAL/12C00002940046207911891C202E12D0_DEVICE.cal', 'WXT', 'Zap-2 device calibration'),
+    ('/apps/MCP/CAL/00112233445566778899AABBCCDDEEFF_0000C401.cal', 'WXT', 'Zap-2 calibration (45 characters)'),
+    ('/apps/MCP/CAL/00112233445566778899AABBCCDDEEFF_DEVICE.cal', 'WXT', 'Zap-2 device calibration'),
     # Zap-1: folders
     ('/apps/MCP', 'DXT', 'Zap-1 app folder; Zap-3 folder deletion'),
     ('/apps/MCP/FPGA', 'DXT', 'Zap-1 FPGA/; Zap-3'),
@@ -120,7 +120,7 @@ FORBIDDEN = [
     ('/fpga', 'old folder'),
     ('/fpga/0000C2DA.bin', 'old FPGA design'),
     ('/cal', 'old folder'),
-    ('/cal/12C00002940046207911891C202E12D0_0000C2DA.cal', 'old calibration'),
+    ('/cal/00112233445566778899AABBCCDDEEFF_0000C2DA.cal', 'old calibration'),
     ('/Screenshots', 'stock'),
     ('/Screenshots/1.bmp', 'stock'),
     ('/Waveform/1.wav', 'stock'),

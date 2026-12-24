@@ -21,6 +21,8 @@ MAX_REQ = 4096                                           # loader.c MAX_REQ (sam
 @pytest.fixture(scope='session')
 def base_image(tmp_path_factory):
     """The "clean" L0-B disk (scenarios.make_disk): /DPOSMCP.BIN = r7j plus the files of the previous system; the image goes to a file."""
+    if not os.path.exists(SC.OLD_FILE):
+        pytest.skip('no ' + os.path.basename(SC.OLD_FILE) + ' (an earlier program, not in this repository)')
     d = M.LdrDisk()
     SC.make_disk(d, SC.CLEAN)
     p = tmp_path_factory.mktemp('img') / 'base.img'

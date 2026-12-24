@@ -84,12 +84,11 @@ class RealLoaderLink(L.Link):
         return self.d.now() / 1000.0
 
     def _finger(self):
-        n, lines = self.d.screen(0, 7, self.d.now())
-        if not n:
+        u = self.d.ui(self.d.now())
+        if not u['q']:
             self.taps = 0
             return 0, (0, 0)
-        work, phase, active = (int(x) for x in lines[0].split()[:3])
-        if work or not phase or not active or self.operator == 'silent':
+        if 'right' not in u or u['dead'] or self.operator == 'silent':       # no keys yet, or the first second
             return 0, (0, 0)
         if self.operator == 'confirm':
             return 1, LM.OK_XY

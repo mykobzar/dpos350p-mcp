@@ -197,7 +197,7 @@ def test_installer_assumptions(two):
     assert two.cmd(M.C_FILE_RENAME, P('/apps/MCP/x.new') + P(M.LDR_FILE))[0] == M.E_RANGE
     for p in ('/apps/MCP', '/apps/MCP/FPGA', '/apps/MCP/CAL', '/apps/MCP/TMP'):
         assert two.cmd(M.C_MKDIR, P(p))[0] == M.OK                                          # (3)
-    cal = '/apps/MCP/CAL/12C00002940046207911891C202E12D0_0000C401'
+    cal = '/apps/MCP/CAL/00112233445566778899AABBCCDDEEFF_0000C401'
     for name, ok in (('.new', True), ('.cal.new', False), ('.cal', False)):                # (4); L2: only .new in CAL/
         assert (two.cmd(M.C_FILE_WRITE, wr(cal + name, b'c'))[0] == M.OK) == ok, name
     for p in ('/apps/MCP/APP.BIN.new', '/apps/MCP/ICON.565.new', '/apps/MCP/FPGA/0000C401.FPG.new'):

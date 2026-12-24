@@ -150,7 +150,11 @@ def test_outside_touch_does_nothing(dev):
     accept(dev)
     show(dev)
     dev.run(1100)
-    for xy in [(5, 5), (511, 300), (M.UB_OK_X + M.UB_W + 5, M.UB_Y + 10), (M.UB_NO_X - 1, M.UB_Y + 50)]:
+    l, r = dev.d.key_box(dev.now, M.K_LEFT), dev.d.key_box(dev.now, M.K_RIGHT)
+    assert l[2] < r[0] and l[1::2] == r[1::2]           # the safe key at the left, a gap between them
+    y = (l[1] + l[3]) // 2
+    for xy in [(5, 5), (511, 300), (l[2] + 2, y), (l[0] - 2, y), (r[2] + 2, y), (r[0] + 20, r[1] - 4), (l[0] + 20, l[3] + 4),
+               (170, 525), (850, 525)]:                 # the last two: the middle of the keys of 2.6.0
         dev.tap(xy, 2500)
     assert dev.stat()['state'] == M.UPD_WAIT
 

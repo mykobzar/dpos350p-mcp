@@ -1,0 +1,7 @@
+An oscilloscope on CH1 that your PC controls: 800 to 1000 MS/s, 8 bit, edge trigger, sine generator. The waveform is shown on the PC only. The screen here shows the status.
+
+Needs: the Wi-Fi module, a battery at 50 % or more to start, a probe on CH1, and the PC software connected over Wi-Fi or USB. Relays click while it starts; this is normal.
+
+USB on / USB off switches the USB data link. While USB carries data, the battery does not charge.
+
+To leave: tap Power off twice, or hold the power button until the screen goes dark. Switch on again and the loader comes back.

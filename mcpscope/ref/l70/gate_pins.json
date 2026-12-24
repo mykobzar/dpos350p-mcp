@@ -1,0 +1,62 @@
+{
+ "gate": "pins",
+ "entries": [
+  {
+   "file": "DPOSMCP.BIN",
+   "sha256": "9d3e69cb4d8d68831f856606855769fa3036b826f0d69cf3aefa5d41b546f2a8",
+   "size": 142848,
+   "version": "3.0.0",
+   "build": "mcpscope-ldr70",
+   "pins_gate": "pass-author",
+   "discrepancies": 0,
+   "gate_date": "2026-12-24",
+   "exceptions": [
+    {
+     "valid_only_on": "2026-12-24",
+     "symbol": "px_fn_font_text15",
+     "address": "0x4311b0a0",
+     "bytes": 4953,
+     "sha256": "af84cef9d4f333288330fb207f324997b73bc0f94f75316376371dc24a755009",
+     "data_words_cleared": 9
+    },
+    {
+     "valid_only_on": "2026-12-24",
+     "symbol": "px_fn_font_text17",
+     "address": "0x4311c850",
+     "bytes": 6103,
+     "sha256": "3c1990862835bdc0286277f1835519c864f476a8be2406050c83cfd688e2f579",
+     "data_words_cleared": 11
+    },
+    {
+     "valid_only_on": "2026-12-24",
+     "symbol": "px_fn_font_text20",
+     "address": "0x4311e47c",
+     "bytes": 7322,
+     "sha256": "bec3c80177230c64bc8d4b046bb2671a68c370082c89777470b1b128f939916f",
+     "data_words_cleared": 7
+    },
+    {
+     "valid_only_on": "2026-12-24",
+     "symbol": "fn_lin6",
+     "address": "0x43120550",
+     "bytes": 128,
+     "sha256": "5ea4620397055201f5b254281684176ac72d0244655ea77cae274b710b15f3e0",
+     "data_words_cleared": 1
+    },
+    {
+     "valid_only_on": "2026-12-24",
+     "symbol": "fn_pair_mid",
+     "address": "0x43120610",
+     "bytes": 9016,
+     "sha256": "46b5dbe39156de2e4650aa667e8707c8268f9e42e21691c17f91ba08731eb408",
+     "data_words_cleared": 1
+    }
+   ],
+   "checked_by": [
+    "loader/check/gate.py check (wrapper ref/l70/gate70.py) \u2014 local rebuild from 58 sources byte for byte; port E test 0 violations, 7 warnings; port E test over paths: 892 scenarios, 0 violations, 0 warnings, 0 collisions on D, 0 calls to stock firmware FPGA exchange functions, 0 port writes in stock mode; pincheck: listing = image True; coverage 19270/19270; PIO write sites 18; discrepancies 0; unresolved 0 (of them awaiting decision: 0); calls outside the listing 144; kit data exception used for 5 symbols, 0 loads for review; manual file l70_manual.txt, six places (four of 2.6.0, moved; two of the style kit)"
+   ],
+   "report": "gate output gate_check.txt",
+   "note": "Loader 3.0.0: tiles, pages, one touch starts, \"i\" panel, screen texts. The kit data exception is valid for the image of that day; a new build needs a new review: a later gate run refuses this same image. The published sources have edited comments and build this image byte for byte. Stays pass-author until an independent re-check."
+  }
+ ]
+}

@@ -1,166 +1,74 @@
-/* Loader 2.6.0 menu screen on the PC (the menu design): the REAL src/ldr_mdraw.c (menu state, list, drawing, tap
- * decision) over a model of the stock drawing routines. Included at the end of host/menu_host.c (build host/menumodel.py), so the real
- * ldr_apps.c (apps[], apps_in_menu), ldr_key.c, ldr_esp.c (ldr_esp_seen), ldr_ask.c (t_*) and ldr_menu.c (menu_tap_now) are present.
- *
- * Model of the stock routines (dpos_named.c, firmware 2025619):
- *  gfx_set_color 0x4002ea38 — RGB565 by truncation (r >> 3, g >> 2, b >> 3); the top byte selects blending: must be 0 here;
- *  gfx_fill_rect 0x4002ecc4 — rows of memset16, NO clipping: a rectangle outside the buffer or with w, h <= 0 is counted as a fault;
- *  gfx_draw_text 0x4002ce7c — glyphs of the current font (synthetic bitmaps loaded by host/mdrawmodel.py; the factory fonts are not
- *    part of this repository), advance = glyph width + 1; a character without a glyph — 14 + 1, nothing drawn
- *    (font S, measured on the device); a dot outside the buffer — a fault (FUN_4002eb70 does not clip either);
- *  gfx_text_width 0x4002d164 — sum of (width + 1) − 1 (−1 for an empty string, as the stock routine);
- *  gfx_set_font 0x4002cccc — only FW_FONT_S / FW_FONT_L are accepted, anything else is a fault.
- * There is no loader logic here: only inputs (items, battery, USB, ESP poll, touch) and outputs (frame, counters). */
-#ifndef FB_W                               /* = src/fw2.h (tests/test_menu_draw.py checks the values) */
-#define FB_W 1022
-#define FB_H 600
-#define FB_STRIDE 0x7fc
-#define FW_FONT_S          0x42e658d8u
-#define FW_FONT_S_STRIP    0x40072d78u
-#define FW_FONT_L          0x42e65d98u
-#define FW_FONT_L_STRIP    0x4006ddecu
-#define FW_FONT_STRIP_OFF  0x4bcu
-#endif
-typedef signed short s16;                  /* src/fw2.h (not included on the PC) */
-#define LDR_VERSION 0x02060000u            /* = src/loader.c (checked by the test) */
-#define PLUGIN_BUILD "mcpscope-ldr60"
+/* Loader 3.0.0 menu on the PC: the REAL src/ldr_mdraw.c — menu_step (the action that waits, polls, list) and
+ * menu_ui_tick (finger, questions, messages, drawing) — with the real src/ldr_ui.c and the style kit, frame buffer in memory. Included at
+ * the end of host/menu_host.c, so the real ldr_apps.c, ldr_key.c, ldr_esp.c, ldr_wifi.c, ldr_menu.c are present.
+ * mu_tick is loader.c run_menu without the battery, the REBOOT and the stock window call. There is no loader logic here. */
+#define LDR_VERSION 0x03000000u            /* = src/loader.c (checked by the test) */
 
-static u16 md_fb[FB_H * (FB_STRIDE / 2)];
-static u16 md_col;
-static u32 md_cur = 0;                     /* font in use: 0 S (inherited at the start, as on the device), 1 L */
-static uintptr_t md_cur_ptr = FW_FONT_S;   /* the stock pointer 0x42e68c74 (FW_GFX_FONT_CUR) */
-static uintptr_t md_host_inherit;          /* another stock font the firmware may have selected (drawn with S glyphs here) */
-static u32 md_faults, md_texts, md_fills, md_fonts_set, md_backs;
-static u32 md_host_usb = 1, md_host_font_ok[2] = { 1, 1 };
-static struct { u8 w; u8 h; u8 bits[18][16]; } md_gl[2][128];
-static char msg[128];
-static u32 msg_bad;
+static u32 mu_usb = 1, mu_presents, mu_launches;
+static char mu_last[APP_FNAME_MAX + 1];
+static u32 mu_draw_ms;                     /* time one present takes: the device draws slower than the PC */
+static u32 mu_prog_n, mu_prog_v[128];      /* starting << 28 | mode << 24 | secs << 16 | prog of each presented frame of a start */
 
 static u32 ldr_batt_level_cached(void) { return l1_batt; }
+static void mu_present(void);
+#define MD_USB_CONNECTED() mu_usb
+#define MD_NOW() ((u32)l0_tick)
+#define MD_PRESENT() mu_present()
 
-#define MD_FB_BACK ((uintptr_t)md_fb)
-#define MD_USB_CONNECTED() md_host_usb
-#define MD_FONT_CUR() ((u32)md_cur_ptr)
-#define MD_FONT_OK(f, strip, w, h) ((void)(strip), (void)(w), (void)(h), md_host_font_ok[(f) == FW_FONT_L])
-
-static void gfx_target_back(void) { md_backs++; }
-
-static void gfx_set_color(u32 c)
+/* Every start goes through here: which folder, how many. */
+static int mu_launch(const char *dir, u32 dl, const char *kind, u32 kl, u32 reason)
 {
-	if (c >> 24)
-		md_faults++;
-	md_col = (u16)(((c >> 19) & 0x1f) << 11 | ((c >> 10) & 0x3f) << 5 | ((c >> 3) & 0x1f));
+	mu_launches++;
+	a_copy(mu_last, dir, dl, sizeof mu_last);
+	return apps_launch(dir, dl, kind, kl, reason);
 }
-
-static void gfx_fill_rect(u32 x, u32 y, int w, int h)
-{
-	int r, i;
-
-	md_fills++;
-	if (w <= 0 || h <= 0 || x + (u32)w > FB_W || y + (u32)h > FB_H) {
-		md_faults++;
-		return;
-	}
-	for (r = 0; r < h; r++)
-		for (i = 0; i < w; i++)
-			md_fb[(y + (u32)r) * (FB_STRIDE / 2) + x + (u32)i] = md_col;
-}
-
-static void gfx_set_font(const void *f)
-{
-	md_fonts_set++;
-	if ((uintptr_t)f == FW_FONT_S)
-		md_cur = 0;
-	else if ((uintptr_t)f == FW_FONT_L)
-		md_cur = 1;
-	else if (md_host_inherit && (uintptr_t)f == md_host_inherit)
-		md_cur = 0;
-	else {
-		md_faults++;
-		return;
-	}
-	md_cur_ptr = (uintptr_t)f;
-}
-
-static void gfx_draw_text(s16 x, u16 y, const char *s)
-{
-	int px = x;
-
-	md_texts++;
-	for (; *s; s++) {
-		u32 c = (u8)*s, r, i;
-		if (c >= 128 || !md_gl[md_cur][c].w) {
-			px += 14 + 1;
-			continue;
-		}
-		for (r = 0; r < md_gl[md_cur][c].h; r++)
-			for (i = 0; i < md_gl[md_cur][c].w; i++)
-				if (md_gl[md_cur][c].bits[r][i]) {
-					int xx = px + (int)i, yy = y + (int)r;
-					if (xx < 0 || xx >= FB_W || yy < 0 || yy >= FB_H)
-						md_faults++;
-					else
-						md_fb[yy * (FB_STRIDE / 2) + xx] = md_col;
-				}
-		px += md_gl[md_cur][c].w + 1;
-	}
-}
-
-static int gfx_text_width(const char *s)
-{
-	int n = 0;
-
-	for (; *s; s++) {
-		u32 c = (u8)*s;
-		n += (c < 128 && md_gl[md_cur][c].w ? md_gl[md_cur][c].w : 14) + 1;
-	}
-	return n - 1;
-}
-
+#define apps_launch mu_launch
+#undef ldr_q_tick                          /* host/files.c puts its own finger-to-key step in front; here ldr_mdraw.c does it itself */
 #include "ldr_mdraw.c"
+#undef apps_launch
 
-/* ---- interface for tests/test_menu_draw.py ---- */
-void md_set_glyph(u32 font, u32 ch, u32 w, u32 h, const char *bits)
+static void mu_present(void)
 {
-	u32 r, i;
-
-	if (font > 1 || ch >= 128 || w > 16 || h > 18)
-		return;
-	md_gl[font][ch].w = (u8)w;
-	md_gl[font][ch].h = (u8)h;
-	for (r = 0; r < h; r++)
-		for (i = 0; i < w; i++)
-			md_gl[font][ch].bits[r][i] = bits[r * w + i] == '#';
+	mu_presents++;
+	l0_tick += mu_draw_ms;
+	if (ui.starting && mu_prog_n < 128)
+		mu_prog_v[mu_prog_n++] = (u32)ui.starting << 28 | (u32)ui.prog_mode << 24 | (u32)ui.secs << 16 | ui.prog;
 }
 
-/* No items; menu, messages and counters cleared; S in use (the inherited font). */
-void md_reset(void)
+/* The loader enters the menu now. */
+void mu_enter(void)
 {
-	memset(apps, 0, sizeof apps);
-	n_apps = 0;
-	m_top = 0;
-	m_sel = -1;
+	l1_crc();
+	mu_usb = 1;
+	mu_presents = mu_launches = mu_draw_ms = mu_prog_n = 0;
+	mu_last[0] = 0;
+	ldr_note(LN_NONE);
 	m_go = -1;
-	m_sel_t = 0;
-	msg[0] = 0;
-	msg_bad = 0;
-	al_msg[0] = 0;
-	al_code = 0;
-	md_cur = 0;
-	md_cur_ptr = FW_FONT_S;
-	md_host_inherit = 0;
-	md_font_saved = 0;
-	md_faults = md_texts = md_fills = md_fonts_set = md_backs = 0;
-	md_host_usb = 1;
-	md_host_font_ok[0] = md_host_font_ok[1] = 1;
-	es.poll_seen = 1;
-	es.poll_fails = 0;
-	es.open = 0;
+	menu_ui_enter();
+	ldr_esp_menu_enter();
 }
 
-/* One /apps entry, in menu order (app_order = insertion order). kinds: "K1\nK2…", dst: design state of each, paths: "p1\np2…". */
-int md_add(const char *dir, const char *name, const char *text, const char *version, u32 state, u32 flags, const char *kinds,
-           const u8 *dst, const char *paths, u32 dflt, const char *reason, const u8 *icon)
+/* One turn of run_menu; -> MS_*. */
+int mu_tick(u32 now, u32 down, u32 x, u32 y)
+{
+	int r;
+
+	l1_crc();
+	if ((int32_t)(now - l0_tick) > 0)
+		l0_tick = now;
+	ep_sync();
+	now = l0_tick;
+	hu_service();
+	ldr_wifi_service(now, menu_nor_waiting(m_go));
+	r = menu_step(now);
+	if (r == MS_ON)
+		menu_ui_tick(now, down, x, y);
+	return r;
+}
+
+/* An entry without files on the disk, for the pictures; mu_build then shows them until the next scan. */
+int mu_add(const char *dir, const char *name, const char *text, const char *version, u32 state, u32 flags, const char *kinds,
+           u32 design_st, const char *data, u32 color, const u8 *icon, const char *about, u32 about_len, u32 about_crc)
 {
 	struct app_info *a;
 	u32 j = 0;
@@ -173,115 +81,82 @@ int md_add(const char *dir, const char *name, const char *text, const char *vers
 	a_copy(a->name, name, a_len(name), sizeof a->name);
 	a_copy(a->text, text, a_len(text), sizeof a->text);
 	a_copy(a->version, version, a_len(version), sizeof a->version);
-	a_copy(a->reason, reason, a_len(reason), sizeof a->reason);
+	a_copy(a->data, data, a_len(data), sizeof a->data);
+	a_copy(a->about, about, a_len(about), sizeof a->about);
+	a->about_len = about_len;
+	a->about_crc = about_crc;
 	a->state = (u8)state;
 	a->flags = (u8)flags;
-	while (kinds && *kinds && j < APP_DESIGNS_MAX) {
-		u32 l = 0, m = 0;
+	a->color = (u8)color;
+	while (*kinds && j < APP_DESIGNS_MAX) {
+		u32 l = 0;
 		while (kinds[l] && kinds[l] != '\n')
 			l++;
 		a_copy(a->d[j].kind, kinds, l, sizeof a->d[j].kind);
-		while (paths && paths[m] && paths[m] != '\n')
-			m++;
-		if (paths)
-			a_copy(a->d[j].path, paths, m, sizeof a->d[j].path);
-		a->d[j].st = dst ? dst[j] : DS_OK;
-		j++;
+		a->d[j++].st = (u8)design_st;
 		kinds += l + (kinds[l] == '\n');
-		if (paths)
-			paths += m + (paths[m] == '\n');
 	}
 	a->n_designs = (u8)j;
-	a->dflt = j ? (u8)dflt : 0xFF;
+	a->dflt = j ? 0 : 0xFF;
 	if (icon) {
-		memcpy(app_icon[n_apps], icon, APP_ICON_BYTES);
-		a->flags |= AF_ICON;
+		memcpy(app_icon96[n_apps], icon, APP_ICON96_BYTES);
+		a->has_icon96 = 1;
 	}
 	app_order[n_apps] = (u8)n_apps;
-	n_apps++;
-	return (int)n_apps - 1;
+	return (int)n_apps++;
 }
-
-void md_build(void) { menu_build(); }
-/* The firmware had font ptr selected when the menu started (run_menu: md_font_save). */
-void md_enter_with_font(u32 ptr) { md_host_inherit = ptr; md_cur_ptr = ptr; md_font_save(); }
-void md_set_view(u32 top, int sel, u32 sel_t) { m_top = top; m_sel = sel; m_sel_t = sel_t; }
-void md_set_env(u32 batt, u32 usb, u32 poll_seen, u32 poll_fails)
+void mu_clear(void) { n_apps = 0; }
+void mu_build(void) { apps_scans++; }          /* menu_step sees a new scan and builds the list */
+void mu_env(u32 batt, u32 usb, u32 poll_seen, u32 poll_fails)
 {
 	l1_batt = batt;
-	md_host_usb = usb;
+	mu_usb = usb;
 	es.poll_seen = poll_seen;
 	es.poll_fails = poll_fails;
+	es.poll_t = l0_tick;                       /* the next poll is a second away: the value stays for the picture */
+	es.dsf_due = 0;
+	es.open = 0;
 }
-/* The ESP module reply window (ldr_esp.c): open, as an unanswered transmission just now leaves it — or closed. */
-void md_set_window(u32 open) { es.open = open; es.last_tx = es_port_ms(); }
-void md_set_font_ok(u32 s_ok, u32 l_ok) { md_host_font_ok[0] = s_ok; md_host_font_ok[1] = l_ok; }
-void md_set_msgs(const char *bar_a, u32 a_code, const char *bar_b, u32 b_bad)
-{
-	a_copy(al_msg, bar_a, a_len(bar_a), sizeof al_msg);
-	al_code = a_code;
-	a_copy(msg, bar_b, a_len(bar_b), sizeof msg);
-	msg_bad = b_bad;
-}
-void md_draw(u32 now) { draw_menu(now); }
-const u16 *md_frame_buf(void) { return md_fb; }
-u32 md_esp_seen(u32 now) { return ldr_esp_seen(now); }
+void mu_start_shown(const char *dir) { if (dir) menu_start_on(dir); else menu_start_off(); }
+void mu_prog(u32 mode, u32 part, u32 secs) { menu_prog(mode, part, secs); }
+void mu_set_draw_ms(u32 ms) { mu_draw_ms = ms; }
+void mu_note(u32 place) { ldr_note(place); }
+void mu_window(u32 open) { es.open = open; es.last_tx = l0_tick; }
+void mu_mode_menu(void) { ldr_mode = LDR_MENU; ldr_other_busy = 0; }   /* after a jump into an app: the test goes on as if it had come back */
+u32 mu_seen(u32 now) { return ldr_esp_seen(now); }
+const char *mu_msg(void) { return ui.msg ? ui.msg : ""; }
+const char *mu_held(void) { return ui.held_msg ? ui.held_msg : ""; }
+const char *mu_held_key(void) { return ui.held_key ? ui.held_key : ""; }
+const char *mu_launched(void) { return mu_last; }
+u32 mu_hit(int x, int y) { ldr_ui_hit_t h = ldr_ui_hit(&ui, x, y); return h.kind | (u32)h.index << 8; }
+u32 mu_progress(u32 i) { return i < mu_prog_n ? mu_prog_v[i] : 0; }
+int mu_blocked(int k) { struct ldr_blocked b; return menu_blocked(k, l0_tick, &b); }
+int mu_dir_index(const char *dir) { return menu_find(dir); }
 
-/* A tap at (x, y) at time now, as run_menu does it: hit test, then the decision. -> item to start now, or −1. */
-int md_tap(u32 now, u32 x, u32 y) { return menu_on_tap(now, menu_hit(x, y)); }
-
-/* A whole touch through the real ldr_menu.c menu_touch (press at y0, finger through ys, release), as run_menu: a drag drops the
- * selection, a tap goes to menu_on_tap. -> item to start now, or −1. */
-int md_gesture(u32 now, u32 x, int y0, const int *ys, u32 n)
-{
-	static struct mtouch t;
-	u32 i;
-	int last = y0, g, r = -1;
-
-	menu_touch_drop(&t);
-	menu_touch(&t, 1, 1, y0, y0, 0, &m_top, m_n, M_ROWS);
-	for (i = 0; i < n; i++) {
-		menu_touch(&t, 0, 1, y0, ys[i], 0, &m_top, m_n, M_ROWS);
-		if (t.drag)
-			m_sel = -1;
-		last = ys[i];
-	}
-	g = menu_touch(&t, 2, 0, y0, 0, last, &m_top, m_n, M_ROWS);
-	if (g == MT_TAP)
-		r = menu_on_tap(now, menu_hit(x, (u32)y0));
-	return r;
-}
-
-/* Row of item k as drawn: type (MT_*), blocked, problem text (or ""). */
-u32 md_row_get(u32 k, u32 now, char *problem, u32 cap)
-{
-	struct md_row r;
-
-	md_row_info(k, now, &r);
-	a_copy(problem, r.problem ? r.problem : "", a_len(r.problem ? r.problem : ""), cap);
-	return r.type | r.blocked << 8;
-}
-
-/* 0 m_n, 1 m_top, 2 m_sel, 3 m_go, 4 faults, 5 texts, 6 fills, 7 font selections, 8 back-buffer selections, 9 font in use at the end,
- * 10 L usable (md_font_l_ok) */
-int64_t md_get(int what)
+enum { MU_N = 0, MU_PAGE, MU_GO, MU_INFO, MU_LAUNCHES, MU_PRESENTS, MU_STARTING, MU_MODE, MU_PROG, MU_SECS, MU_PANEL, MU_PRESS, MU_ABOUT,
+       MU_PROG_N, MU_TILES, MU_WAITING, MU_LDR_MODE, MU_TICK, MU_PRESS_INDEX };
+int64_t mu_get(int what)
 {
 	switch (what) {
-	case 0: return m_n;
-	case 1: return m_top;
-	case 2: return m_sel;
-	case 3: return m_go;
-	case 4: return md_faults;
-	case 5: return md_texts;
-	case 6: return md_fills;
-	case 7: return md_fonts_set;
-	case 8: return md_backs;
-	case 9: return md_cur;
-	case 10: return md_font_l_ok;
-	case 11: return (int64_t)md_cur_ptr;
+	case MU_N: return m_n;
+	case MU_PAGE: return m_page;
+	case MU_GO: return m_go;
+	case MU_INFO: return m_info;
+	case MU_LAUNCHES: return mu_launches;
+	case MU_PRESENTS: return mu_presents;
+	case MU_STARTING: return ui.starting;
+	case MU_MODE: return ui.prog_mode;
+	case MU_PROG: return ui.prog;
+	case MU_SECS: return ui.secs;
+	case MU_PANEL: return ui.panel;
+	case MU_PRESS: return ui.press.kind;
+	case MU_ABOUT: return ui.info.about_first;
+	case MU_PROG_N: return mu_prog_n;
+	case MU_TILES: return ui.n_tiles;
+	case MU_WAITING: return menu_nor_waiting(m_go);
+	case MU_LDR_MODE: return ldr_mode;
+	case MU_TICK: return l0_tick;
+	case MU_PRESS_INDEX: return ui.press.index;
 	}
 	return -1;
 }
-
-/* Width of a string in font f (0 S, 1 L) by the loader's own walk (own "1", character replacement). */
-int md_text_width(u32 f, const char *s) { md_fonts_check(); return md_width(f, s); }

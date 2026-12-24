@@ -137,8 +137,7 @@ def test_full_usb_path_confirm_probe_and_confirm(box):
     assert b.confirm() == 1
     assert b.apply_frames() == 1
     assert b.d.ep(I.EP_EQ_STATE) == EM.EQ_DONE
-    n, note = b.d.screen(1)
-    assert note[1].startswith('Module restarts into the new firmware')
+    assert b.d.ui(b.now)['msg'].startswith('The module restarts with the new version.')
     b.run(2000)                                             # the ESP module restarts no earlier than after 0.5 s
     s = b.state()
     assert s['flags'] & 1 and s['run_ver'] == b'0.14.3' and (s['run_len'], s['run_crc']) == (len(IMG), IMG_CRC)
@@ -201,7 +200,8 @@ def test_wifi_path_poll_question_and_not_repeated(box):
     b.run(1500)
     f = b.fw()
     assert (f['state'], f['ch'], f['flags'] & EM.EQF_POLL) == (EM.EQ_WAIT, EM.CH_WIFI, EM.EQF_POLL)
-    n, lines = b.d.screen(0, 7, b.now)
+    b.run(48)
+    assert b.d.ui(b.now)['body'] == 'Asked from the PC over Wi-Fi.'
     b.decline()
     assert b.fw()['state'] == EM.EQ_DECLINED and b.apply_frames() == 0
     b.run(61000)
@@ -497,104 +497,6 @@ def test_command_duration_bound_vs_pc_timeout(box):
 
 
 # ====================================================================== question texts fit (rule (d))
-# The loader font is the current stock firmware font (the loader does not call gfx_set_font, like r7j launcher.c); its look on the device —
-# from an r7j screenshot of the launcher start (same context, same gfx_draw_text / gfx_text_width): glyph advance in columns
-# 3…12 pixels (M — 11, "w" — 12, space — 8, lowercase — 8…9), lowercase height ≈ 11 pixels. Upper bound — 13 pixels for ANY glyph.
-CHAR_MAX = 13
-ASK_X, ASK_XMAX, ROW = 40, 1000, 36                         # loader.c draw_ask: text_wrap(40, y, 1000, …), line step 36
-NOTE_X, NOTE_XMAX = 7 + 16, 7 + 16 * 63 - 8                 # draw_menu: text_wrap(M_X + 16, …, M_X + M_W − 8, …), two bands
-
-
-def wrap_rows(s, x, xmax, w=CHAR_MAX):
-    """Like loader.c text_wrap (greedy on spaces, gfx_text_width ≤ w · number of glyphs). → lines."""
-    rows, ln = [], ''
-    for word in s.split(' '):
-        if not word:
-            continue
-        cand = ln + ' ' + word if ln else word
-        if ln and x + w * len(cand) > xmax:
-            rows.append(ln)
-            ln = word
-        else:
-            ln = cand
-    if ln or not rows:
-        rows.append(ln)
-    for r in rows:
-        assert x + w * len(r) <= xmax or ' ' not in r, r   # only a word longer than the line does not fit
-    return rows
-
-
-def ask_layout(lines, w=CHAR_MAX):
-    """Like draw_ask: title y = 30, then +50, each line takes as many rows as wrapping produced; a row starting no lower than
-    UB_Y − 30 is drawn, otherwise it (and all after it) is not. → (y of the last row, whether all lines were drawn)."""
-    y = 30 + 50
-    for i, s in enumerate(lines[1:]):
-        if y >= M.UB_Y - 30:
-            return y, False
-        y += ROW * len(wrap_rows(s, ASK_X, ASK_XMAX, w))
-    return y, True
-
-
-def worst_esp_lines():
-    v = 'W' * 31
-    return ['MODULE FIRMWARE UPDATE', 'Now:  v%s  length 4294967295 bytes, CRC-32 FFFFFFFF' % (v + 'W'),
-            'New:  v%s' % (v + 'W'), '      length 4294967295 bytes, CRC-32 FFFFFFFF', 'Request from: Wi-Fi', 'Battery: 100%',
-            'Do not power off the instrument while the module restarts.', 'Answer within 60 s. No answer = cancel.']
-
-
-def worst_del_lines(target):
-    hdr = {1: 'DELETE APPLICATION', 2: 'DELETE CALIBRATION FILE', 3: 'DELETE ALL CALIBRATION'}[target]
-    ls = [hdr, 'App:    %s  v%s' % ('W' * 32, 'W' * 16), 'Folder: /apps/%s' % ('W' * 16)]
-    if target == 2:
-        ls += ['File:   CAL/%s' % ('W' * 48), 'Size:   4294967295 bytes', 'This calibration exists only on this instrument.']
-    else:
-        ls += ['Files:  4294967295, 4294967295 bytes',
-               'Calibration (CAL/): 4294967295 files - they exist only on this instrument' if target == 1 else
-               'This calibration exists only on this instrument.']
-    return ls + ['Request from: Wi-Fi', 'Battery: 100%', 'Deleted files cannot be restored on the instrument.',
-                 'Answer within 60 s. No answer = cancel.']
-
-
-NOTES = ['Module update cancelled: image dropped, nothing changed',
-         'Module update: no answer in 60 s, image dropped, nothing changed',
-         'Module update refused: battery or state changed, nothing changed',
-         'Module update FAILED: module answered BUSY_UPDATE',
-         'Module update: apply sent, result not confirmed - the module may already be restarting into the new firmware',
-         'Module restarts into the new firmware. Confirm it within 5 min or it returns to the old one',
-         'Delete cancelled: nothing deleted', 'Delete: no answer in 60 s, nothing deleted',
-         'Delete refused: battery or state changed, nothing deleted', 'Deleted: /apps/%s/CAL/%s' % ('W' * 16, 'W' * 48),
-         'Delete FAILED: part of the files may remain']
-
-
-@pytest.mark.parametrize('w', [8, 9, CHAR_MAX])
-def test_texts_fit_screen_worst_fields(w):
-    """Worst-case fields (versions of 32 chars, numbers of 10 digits, names of 16/48 chars) at glyph widths 8, 9 and 13 pixels: every question line
-    fits in width with wrapping on spaces, all question lines are above the buttons; the result above the menu is at most two bands."""
-    for lines in [worst_esp_lines()] + [worst_del_lines(t) for t in (1, 2, 3)]:
-        y, all_drawn = ask_layout(lines, w)
-        assert all_drawn and y <= M.UB_Y - 30 + ROW, (lines[0], y)
-    for n in NOTES:
-        assert len(wrap_rows(n, NOTE_X, NOTE_XMAX, w)) <= 2, n
-    for s in ('MODULE UPDATE requested: lift your finger from the screen', 'DELETE requested: lift your finger from the screen',
-              'MODULE UPDATE: sending "apply" to the module...', 'DELETE: removing files...'):
-        assert len(wrap_rows(s, 40, 1000, w)) == 1
-    for s in ('UPDATE', 'DELETE', 'CANCEL', 'hold 2 seconds'):
-        assert 20 + w * len(s) <= M.UB_W - 10                        # button labels are inside the button
-
-
-def test_texts_fit_screen_real_strings(box):
-    """Lines built by the real loader (ldr_espq.c via ldr_q_view) — by the same rules, glyph width 13 pixels."""
-    b = box
-    b.send()
-    b.ok(EM.C_ESP_FW_APPLY, struct.pack('<II', len(IMG), IMG_CRC))
-    b.run(64)
-    n, lines = b.d.screen(0, 10, b.now)
-    assert lines[1] == 'MODULE FIRMWARE UPDATE' and n >= 8
-    y, ok = ask_layout(lines[1:])
-    assert ok
-    assert all(len(wrap_rows(s, ASK_X, ASK_XMAX)) == 1 for s in lines[1:])
-
-
 def test_long_esp_command_breaks_hold(box):
     """Rework 1 ("update" review): "UPDATE" held for 1.2 s, then a PC command holds the tick for ≈ 6 s (the ESP module is silent) — the release
     is not seen during that time; two presses do not add up to a 2 s hold: after the delay a new touch and a full 2 s are needed."""

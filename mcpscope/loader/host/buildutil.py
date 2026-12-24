@@ -48,5 +48,9 @@ def ensure(so, deps, flags, make):
     return real
 
 
+KIT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'fnui'))   # style kit of the screens
+
+
 def cflags():
-    return os.environ.get('LDR_CFLAGS', '').split()
+    return os.environ.get('LDR_CFLAGS', '').split() + ['-DFN_LEVEL=3'] + [a for d in ('include', 'fonts', 'src')
+                                                                           for a in ('-I', os.path.join(KIT, d))]

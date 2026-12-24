@@ -1,0 +1,13 @@
+The factory oscilloscope with a meter for resistors, capacitors and coils: value, ESR, Q, D, a sweep from 100 Hz to 1 MHz and open/short calibration.
+
+Needs: a battery at 20 % or more to start, two probes set to 10X and a resistor of known value, 10 ohm to 100 kohm. Connect generator output - resistor - part - ground. CH1 goes before the resistor, CH2 between resistor and part, both probe grounds to the ground end of the part.
+
+Tap LCR at the top left of the waveform to open the meter. The Wiring tab shows the circuit.
+
+Never measure in a powered circuit, and discharge capacitors first. The generator stays active after you close the meter: set amplitude 0 and offset 0 to silence it.
+
+The accuracy is not verified on real parts. The calibration is lost at power-off.
+
+Do not use Disk formatting in the factory menu: it erases the apps and the loader.
+
+To leave: switch the instrument off and on. The loader comes back.

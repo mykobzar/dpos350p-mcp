@@ -16,6 +16,7 @@ from mcpscope.tools.stockpatch import apply as SP  # noqa: E402
 
 INF_MAX = 2048
 ICON_SIZE = 4608
+ICON96_SIZE, ABOUT_MAX = 4608, 4096                        # menu files of loader 3.0.0
 NAME_MAX, PATH_MAX = 48, 128
 APP_RE = re.compile(r'^[A-Z0-9_]{1,8}$')                  # naming rules
 COMP_RE = re.compile(r'^[A-Za-z0-9_.\-]{1,48}$')
@@ -94,15 +95,17 @@ class AppInf:
         self.blobs = []
         self.extra = []                    # stock-patch: plain data files read by the started program (only a sum. line)
         self.sums = {}                     # path -> (length, CRC-32)
+        self.icon96 = self.about = None    # menu files of loader 3.0.0; None: not named or not usable
 
     def files(self):
-        """Paths of files listed in APP.INF (except itself), in install order: designs, icon, firmware
-        (stock-patch: blocks, patch, icon, data files)."""
+        """Paths of files listed in APP.INF (except itself), in install order: designs, icon, menu files, firmware
+        (stock-patch: blocks, patch, icon, data files; the menu files are among the data files)."""
         if self.kind == STOCK_PATCH:
             return list(dict.fromkeys(self.blobs + [self.patch] + ([self.icon] if self.icon else []) + self.extra))
         out = sorted(set(self.designs.values()))
         if self.icon:
             out.append(self.icon)
+        out += [p for p in (self.icon96, self.about) if p and p not in out and p != self.firmware]
         out.append(self.firmware)
         return out
 
@@ -113,6 +116,24 @@ SCREEN_CHARS, screen_text_errors = SP.SCREEN_CHARS, SP.screen_text_errors   # de
 def _plain_name(v):
     """firmware, icon: a file name without "/" (loader rule 9): allowed characters, 1...48, no trailing dot, no reflash extension."""
     return '/' not in v and rel_ok(v)
+
+
+def about_errors(data):
+    """Content of the text of the "i" panel -> None or the reason."""
+    if not 1 <= len(data) <= ABOUT_MAX:
+        return '%d bytes, 1..%d allowed' % (len(data), ABOUT_MAX)
+    if any(not (0x20 <= b <= 0x7E or b == 10) for b in data.replace(b'\r\n', b'\n')):
+        return 'only characters 0x20..0x7E and LF or CRLF line ends are allowed'
+    return None
+
+
+def _menu_file(kv, key):
+    """icon96, about: the name if it is a plain data file name with its sum. line. Anything else only drops the field
+    (the loader never calls the app damaged for it); the installer then refuses the file as an extra one."""
+    v = kv.get(key)
+    if not v or not _plain_name(v) or v.upper() == 'APP.INF' or v.lower().endswith('.bin') or 'sum.' + v not in kv:
+        return None
+    return v
 
 
 def parse(data):
@@ -148,6 +169,7 @@ def parse(data):
             raise InfError('%s: 1-%d characters required' % (key, hi))
         setattr(a, key, v)
     a.kind = kv.get('kind', 'app')
+    a.icon96, a.about = _menu_file(kv, 'icon96'), _menu_file(kv, 'about')
     if a.kind == STOCK_PATCH:
         _parse_stock_patch(a, kv)
         return a

@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.join(HERE, "porte"))
 sys.path.insert(0, os.path.join(HERE, "pincheck"))
 sys.path.insert(0, os.path.join(REPO, "tools"))
 import armtc  # noqa: E402
+import kit_data  # noqa: E402
 import pincheck  # noqa: E402
 import run_paths  # noqa: E402
 import run_targets  # noqa: E402
@@ -121,11 +122,20 @@ def do(a, check):
             for f, h in p.get("used", []):
                 print(f"  {f} {h}")
         ok &= p.get("rc") == 0 and p.get("meet") == 0 and p.get("stock_calls") == 0 and not p.get("factory_writes")
-    pc = pincheck.check_listing(lst, a.bin, a.notes, secs)
+    pc = pincheck.check_listing(lst, a.bin, a.notes, secs, kit_data_ok=bool(a.loader_dir))   # the exception: loader only
     pend = [e for e in pc["ext_calls"] if e.get("pending")]
     print(f"pincheck: listing = image {pc.get('bin_match')}; coverage {pc['coverage'][0]}/{pc['coverage'][1]}; "
           f"PIO write sites {len(pc['stores'])}; discrepancies {len(pc['mismatches'])}; unresolved {len(pc['unresolved'])} "
           f"(of them awaiting decision: {len(pend)}); calls outside the listing {len(pc['ext_calls'])}")
+    for x in pc.get("exceptions", []):
+        print(f"  EXCEPTION used, valid on {x['valid_on']} only: {x['symbol']} at {x['address']:08x}, {x['length']} bytes, "
+              f"sha256 {x['sha256']}: {x['words']} data words cleared; {x['reason']}")
+    if pc.get("kit_review"):
+        n = sum(len(v) for _, _, v in pc["kit_review"])
+        print(f"  for review (kit data exception): {n} loads of 4 bytes or more through a pointer the analysis does not know, in "
+              f"{len(pc['kit_review'])} functions that take the address of the data (*) or are reachable from those; none may read the data:")
+        for name, takes, at in pc["kit_review"]:
+            print(f"    {'*' if takes else ' '} {name}: {' '.join(f'{x:08x}' for x in at) or 'none'}")
     for u in pc["unresolved"][:40]:
         print("  unresolved:", u[:240])
     for m in pc["mismatches"][:40]:
@@ -133,7 +143,7 @@ def do(a, check):
     ok &= pc["rc"] == 0
     print("not checked:")
     for s in ["length of delays on the device (the delay implementation) — neither by this nor by any other tool (review S-3)"] + \
-            pincheck.NOT_CHECKED[1:2] + pincheck.NOT_CHECKED[3:]:
+            pincheck.NOT_CHECKED[1:2] + pincheck.NOT_CHECKED[3:] + ([kit_data.ASSUMPTION] if pc.get("exceptions") else []):
         print("  - " + s)
     print(f"rebuild done: {armtc.where()}")
     print("GATE RESULT:", "passed" if ok else "NOT passed")

@@ -34,12 +34,76 @@ int l1_disk_free(u32 *out) { return ldr_disk_free(out, out + 1); }
 #include "ldr_ask.c"                       /* L2-B: shared question mechanism */
 #include "ldr_upd.c"
 #include "ldr_esp.h"                       /* L2: channel and question interface (L2-S merge) */
+#include "ldr_text.h"                      /* screen texts and the question panel */
 #include "ldr_espq.c"                      /* L2-B: ESP module firmware question — screen part */
 #include "ldr_appdel.c"                    /* L2-B: APP_DELETE (guarded delete) */
 #include "ldr_key.c"                       /* L4-B: key pressed after a boot failure (loader spec, key after failed boot) */
 #include "ldr_q.c"
 #include "ldr_esp.c"                       /* L2-A: channel to the ESP module and ESP_* commands — the real one */
 #include "esp_port.c"                      /* L2-S: port and environment of the channel to the ESP module model (esp_stubmod.c or esp_mod.c) */
+#include "ldr_text.c"
+
+/* ---- finger -> key, as loader.c does it: the real hit test on the state shown after the previous tick ----
+ * Tests may give the logical points K_OK ("hold" key, right) and K_NO (safe key, left): their centre is looked up on the real layout,
+ * because the panel of every question has its own height. Not found (no question on the screen) - the finger is outside. */
+#define HK_OK 0xFF01u
+#define HK_NO 0xFF02u
+static ldr_ui_state hq_s;
+
+static void hq_state(u32 now)              /* what the menu shows now, without tiles */
+{
+	memset(&hq_s, 0, sizeof hq_s);
+	hq_s.version = "3.0.0";
+	hq_s.bat = (u8)(l1_batt <= 10 ? l1_batt * 10u : 0);
+	if (!ldr_q_ui(&hq_s, now))
+		ldr_note_ui(&hq_s);
+}
+
+/* The rectangle of the key kind on the shown state: out x0, y0, x1, y1 (exclusive). -> 0 - there is no such key. */
+int hq_key_box(u32 now, u32 kind, u32 *out)
+{
+	int x, y, n = 0;
+
+	hq_state(now);
+	for (y = 0; y < 600; y += 2)
+		for (x = 0; x < 1022; x += 2)
+			if (ldr_ui_hit(&hq_s, x, y).kind == kind) {
+				if (!n++) {
+					out[0] = (u32)x;
+					out[1] = (u32)y;
+				}
+				out[2] = (u32)x + 2;
+				out[3] = (u32)y + 2;
+			}
+	return n;
+}
+
+u32 hq_hit(u32 now, u32 x, u32 y)          /* LDR_UI_* under the point */
+{
+	hq_state(now);
+	if (x == HK_OK || x == HK_NO) {
+		u32 want = x == HK_OK ? LDR_UI_RIGHT : LDR_UI_LEFT;
+
+		x = want == LDR_UI_RIGHT ? 700 : 340;  /* a column inside the key; the panel is centred, its keys are at the bottom */
+		for (y = 0; y < 600; y += 8)
+			if (ldr_ui_hit(&hq_s, (int)x, (int)y).kind == want)
+				return want;
+		return LDR_UI_NONE;
+	}
+	return ldr_ui_hit(&hq_s, (int)x, (int)y).kind;
+}
+
+static u32 hq_rescans;
+static int host_q_tick(u32 now, u32 down, u32 x, u32 y)
+{
+	int c;
+
+	ldr_q_key(down ? hq_hit(now, x, y) : LDR_UI_NONE);
+	c = ldr_q_tick(now, down, x, y);
+	hq_rescans += (u32)ldr_note_poll();
+	return c;
+}
+#define ldr_q_tick(now, down, x, y) host_q_tick(now, down, x, y)    /* every model tick below and in the files that include this one */
 
 static void crc_init(void);                /* l0fs.c, after this file */
 
@@ -59,6 +123,7 @@ void l1_reset(void)                        /* the loader has just started: menu,
 		b[i] = 0;
 	ep_reset_loader();                         /* L2: loader reboot — the channel memory and the memory of refusals are lost */
 	memset(&dq, 0, sizeof dq);
+	memset(&lt, 0, sizeof lt);
 	memset(&kh, 0, sizeof kh);                 /* L4-B: the "key pressed" record — in loader memory (the ESP module keeps holding the key) */
 	ask_last_down = 0;                         /* the ESP module is not reset by a loader reboot: l2b_esp_reset / mod_reset */
 	ldr_mode = LDR_MENU;
@@ -155,7 +220,7 @@ int l1_tick(u32 now, u32 down, u32 x, u32 y)
 }
 
 int l1_busy(void) { return upd_busy(); }
-u32 l1_hold_ms(u32 now) { return upd_hold_ms(now); }
+u32 l1_hold_ms(u32 now) { return upd.state == UPD_WAIT && upd.q.holding ? now - upd.q.hold_t : 0; }
 u32 l1_phase(void) { return upd.q.phase; }
 
 /* ---- loader replacement functions — for the disk model with journal (L1-V) ---- */
@@ -234,27 +299,97 @@ u32 l2b_fw_block(u32 now, u8 *o)
 	memcpy(o, b, ESP_FW_LEN);
 	return ESP_FW_LEN;
 }
-/* Screen: kind 0 — new question (ldr_q_view), 1 — result above the menu (ESP module firmware — espq_note, 2 — delq_note). Lines separated by "\n".
- * → for 0: number of lines (0 — no new question); the first output line — "work phase active hold ok_label warn". */
-int l2b_screen(int kind, u32 batt, u32 now, char *out, u32 cap)
+/* The screen as text, one "field=value" a line, only what is set: q (ldr_q_ui), msg, kind, held, heldkey, title, body, line, row0, row1,
+ * warn, warnkind, left, right, secs, dead, hold, work (a panel without keys). */
+static char *hq_put(char *d, char *e, const char *k, const char *v)
 {
-	static struct ask_view v;
-	u32 i, used = 0;
-	int bad;
+	return v ? d + snprintf(d, (size_t)(e - d), "%s=%s\n", k, v) : d;
+}
+static char *hq_num(char *d, char *e, const char *k, u32 v) { return d + snprintf(d, (size_t)(e - d), "%s=%u\n", k, v); }
+int hq_screen(u32 now, char *out, u32 cap)
+{
+	char *d = out, *e = out + cap, b[160];
+	const ldr_ui_ask *q = &hq_s.ask;
+	int i;
 
+	hq_state(now);
+	*d = 0;
+	d = hq_num(d, e, "q", (u32)ldr_q_busy());
+	d = hq_put(d, e, "msg", hq_s.msg);
+	if (hq_s.msg)
+		d = hq_num(d, e, "kind", hq_s.msg_kind);
+	d = hq_put(d, e, "held", hq_s.held_msg);
+	d = hq_put(d, e, "heldkey", hq_s.held_key);
+	if (hq_s.panel != LDR_UI_PANEL_ASK)
+		return (int)(d - out);
+	d = hq_put(d, e, "title", q->title);
+	d = hq_put(d, e, "body", q->body);
+	d = hq_put(d, e, "line", q->line);
+	for (i = 0; i < 2; i++)
+		if (q->label[i]) {
+			snprintf(b, sizeof b, "%s: %s", q->label[i], q->value[i]);
+			d = hq_put(d, e, i ? "row1" : "row0", b);
+		}
+	d = hq_put(d, e, "warn", q->warn);
+	if (q->warn)
+		d = hq_num(d, e, "warnkind", q->warn_kind);
+	d = hq_put(d, e, "left", q->left);
+	d = hq_put(d, e, "right", q->right);
+	if (q->has_secs)
+		d = hq_num(d, e, "secs", q->secs);
+	d = hq_num(d, e, "dead", q->dead);
+	d = hq_num(d, e, "hold", q->held);
+	return (int)(d - out);
+}
+const void *ui_unit_frame(void);
+const void *hq_draw(u32 now)               /* the picture of that state (host/ui_unit.c) */
+{
+	hq_state(now);
+	ldr_ui_invalidate();
+	ldr_ui_draw(&hq_s);
+	return ui_unit_frame();
+}
+/* A question tick as if loader.c had forgotten ldr_q_key (key = 0), or with the hold key given in this tick only (key = 1). */
+int hq_raw_tick(u32 now, u32 down, u32 key)
+{
+	l0_tick = now;
+	if (key)
+		ldr_q_key(LDR_UI_RIGHT);
+	return (ldr_q_tick)(now, down, 700, 400);
+}
+u32 hq_rescan_count(void) { return hq_rescans; }
+/* The message of a place of a start refusal (ldr_text.h LN_*), as loader.c / ldr_apps.c set it. */
+void hq_note(u32 place, const char *name, const char *design, u32 a, u32 b)
+{
+	ldr_note_start(name, (u32)strlen(name));
+	ldr_note_design(design);
+	if (place == LN_BATT_LOW)
+		ldr_note_batt(a, b);
+	else if (place == LN_FPGA_FAILED)
+		ldr_note_fpga(a);
+	else
+		ldr_note(place);
+}
+u32 hq_places(void) { return LQ_COUNT; }
+void hq_note_close(void) { ldr_note_close(); }
+void hq_lowbatt_key(u32 on) { ldr_lowbatt_key(on); }
+/* The tile of an item: text "reason\nsentence\nkind", "" - it can start. */
+void hq_blocked(u32 state, u32 flags, u32 n_designs, u32 st, const char *name, const char *dir, u32 esp_absent, u32 batt, char *out, u32 cap)
+{
+	static struct app_info a;
+	struct ldr_blocked b;
+
+	memset(&a, 0, sizeof a);
+	a.state = (u8)state;
+	a.flags = (u8)flags;
+	a.n_designs = (u8)n_designs;
+	a.dflt = n_designs ? 0 : 0xFF;
+	a.d[0].st = (u8)st;
+	snprintf(a.name, sizeof a.name, "%s", name);
+	snprintf(a.dir, sizeof a.dir, "%s", dir);
 	out[0] = 0;
-	if (kind == 1 || kind == 2) {
-		static char m[128];
-		bad = kind == 1 ? espq_note(m, sizeof m) : delq_note(m, sizeof m);
-		snprintf(out, cap, "%d\n%s", bad, m);
-		return 1;
-	}
-	if (!ldr_q_view(&v, batt, now))
-		return 0;
-	used = (u32)snprintf(out, cap, "%u %u %u %u %s %u", v.work, v.phase, v.active, v.hold, v.ok_label, v.warn);
-	for (i = 0; i < v.n && used + 2 < cap; i++)
-		used += (u32)snprintf(out + used, cap - used, "\n%s", v.line[i]);
-	return (int)v.n;
+	if (ldr_blocked_ui(&a, esp_absent, batt, &b))
+		snprintf(out, cap, "%s\n%s\n%u", b.reason, b.text, b.kind);
 }
 /* L2-S: channel and port state for end-to-end tests (test_l2int.py). */
 enum { EP_C7 = 0, EP_C7_WHERE, EP_WIPES, EP_TX, EP_APPLY, EP_OPEN, EP_EQ_STATE, EP_EQ_FLAGS, EP_EQ_REASON, EP_DECL, EP_NOW,
@@ -325,17 +460,14 @@ void l4b_key(u32 *out)
 {
 	out[0] = kh.on; out[1] = kh.origin; out[2] = kh.q; out[3] = kh.off_res; out[4] = kh.stock;
 }
-/* Label of the right button of the shown question (ask_view.no_label) or "". */
-const char *l4b_no_label(u32 batt, u32 now)
-{
-	static struct ask_view v;
-	return ldr_q_view(&v, batt, now) ? v.no_label : "";
-}
 /* Menu line (ldr_key_line) or "". */
 const char *l4b_key_line(void) { const char *s = ldr_key_line(); return s ? s : ""; }
+int l4b_off_tap(void) { return ldr_key_off_tap(); }
+const char *l4b_status_text(void) { const char *s = ldr_key_status_text(); return s ? s : ""; }
 /* The "key pressed" record without a launch (as after a launch refusal; for channel tests without ldr_apps.c). */
 void l4b_key_set(u32 origin, const char *dir, const char *kind, const char *why, u32 stock)
 {
+	ldr_note_start(dir, (u32)strlen(dir));     /* {name}, as a launch would leave it */
 	ldr_key_held_set(origin, dir, (u32)strlen(dir), kind, (u32)strlen(kind), kind, why, stock, l0_tick);
 }
 

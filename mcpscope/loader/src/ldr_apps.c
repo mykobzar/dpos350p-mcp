@@ -19,8 +19,8 @@ static int ah_lock_set(void);                                /* 0x006C = 1 for a
 static int ah_lock_clear(void);                              /* 0 cleared, 1 stock FPGA design, −1 not cleared / not identified */
 static int ah_check_design(u32 build, u8 id[8], u8 sig[8]);   /* S9, a card from the list, build number = build: 0; −1 */
 static void ah_sleep_ms(u32 ms);
-static void ah_note(const char *s);                          /* the "FPGA design loading…" line on the screen */
-static void ah_wait_note(u32 left_s);                        /* L4.1: the "ESP is starting…" line on the screen, left_s s left */
+static void ah_prog(u32 mode, u32 part);                     /* 3.0.0: progress on the tile: LDR_UI_P_*, 0…1000 of the bar */
+static void ah_wait_note(u32 left_s);                        /* L4.1: "Module starts" on the tile, left_s s left */
 static void ah_wait_sleep(u32 ms);                           /* L4.1: ESP module wait pause, PC requests over USB are answered by apps_wait_gate */
 static void ah_env(struct ldr_bootinfo *bi);                 /* build string, fw_check, SID, screen buffer, USB, charging */
 static u8 *ah_ram(u32 addr);                                 /* device memory at an address (PC — memory model) */
@@ -37,7 +37,8 @@ static int sp_launch(struct app_info *a);
 
 /* ---- state ---- */
 static struct app_info apps[APPS_MAX];
-static u8 app_icon[APPS_MAX][APP_ICON_BYTES] __attribute__((aligned(4)));
+static u8 app_icon96[APPS_MAX][APP_ICON96_BYTES] __attribute__((aligned(4)));   /* 3.0.0: key icon96 */
+static u8 app_about[APP_ABOUT_MAX + 1];                      /* 3.0.0: text of one entry, filled by apps_about */
 static u8 app_order[APPS_MAX];                               /* entries by folder name ("by folder name") */
 static u32 n_apps, apps_truncated, apps_scans;
 static char al_msg[96];                                      /* last start refusal: screen, APP_LIST, GET_STATUS */
@@ -354,6 +355,36 @@ static int ap_sum(struct app_info *a, const char *b, u32 n, const char *path, u3
 	return 0;
 }
 
+/* ---- 3.0.0: optional keys of the menu. None of them marks the app as damaged: a key absent, given twice or with a wrong value
+ * (for a file key: also no single good sum. line) leaves the field empty. ---- */
+static int ap_soft(const char *b, u32 n, const char *key, u32 max, const char **v, u32 *vl)
+{
+	return inf_find(b, n, key, 0, 0, v, vl) == 1 && *vl >= 1 && *vl <= max;
+}
+
+static void ap_soft_file(const char *b, u32 n, const char *key, char name[APP_FNAME_MAX + 1], u32 *len, u32 *crc)
+{
+	const char *v = 0, *s = 0;
+	u32 vl = 0, sl = 0;
+
+	if (ap_soft(b, n, key, APP_FNAME_MAX, &v, &vl) && ap_rel_ok(v, vl, 0) && inf_find(b, n, "sum.", v, vl, &s, &sl) == 1 &&
+	    !ap_lencrc(s, sl, len, crc))
+		a_copy(name, v, vl, APP_FNAME_MAX + 1);
+}
+
+static void ap_look(struct app_info *a, const char *b, u32 n)
+{
+	const char *v = 0;
+	u32 vl = 0;
+
+	if (ap_soft(b, n, "color", 1, &v, &vl) && v[0] >= '1' && v[0] <= (char)('0' + APP_COLOR_MAX))
+		a->color = (u8)(v[0] - '0');
+	if (ap_soft(b, n, "data", APP_DATA_MAX, &v, &vl))
+		a_copy(a->data, v, vl, sizeof a->data);
+	ap_soft_file(b, n, "icon96", a->icon96, &a->icon96_len, &a->icon96_crc);
+	ap_soft_file(b, n, "about", a->about, &a->about_len, &a->about_crc);
+}
+
 /* Parse APP.INF (buffer b, n <= 2048) into a. -> 0 parsed (state is not touched), −1 — damaged (a->reason). */
 static int ap_parse(struct app_info *a, const char *b, u32 n)
 {
@@ -391,6 +422,7 @@ static int ap_parse(struct app_info *a, const char *b, u32 n)
 	if (vl < 1 || vl > APP_VERSION_MAX)
 		return ap_bad(a, "APP.INF: bad value of", "version");
 	a_copy(a->version, v, vl, sizeof a->version);
+	ap_look(a, b, n);                                    /* 3.0.0: both kinds of folder */
 	/* 2.5.0: kind — absent or "app": an app folder as before; "stock-patch": a variant of the factory firmware (ldr_stockpatch.c) */
 	if ((r = ap_opt(a, b, n, "kind", &v, &vl)) < 0)
 		return -1;
@@ -476,10 +508,10 @@ static int ap_parse(struct app_info *a, const char *b, u32 n)
 /* ---- app files ---- */
 static u32 ap_fsize(void) { return fsize(ffil); }
 
-/* Length and CRC-32 of a file; ic — where to put the first 4 608 bytes (icon), or 0. -> DS_OK, DS_MISSING, DS_IO. */
-static int ap_file_crc(const char *path, u32 *len, u32 *crc, u8 *ic)
+/* Length and CRC-32 of a file. -> DS_OK, DS_MISSING, DS_IO. */
+static int ap_file_crc(const char *path, u32 *len, u32 *crc)
 {
-	u32 br = 0, c = 0xffffffffu, got = 0, i;
+	u32 br = 0, c = 0xffffffffu, got = 0;
 	int r;
 
 	if (ff_open(ffil, path, FA_READ) != 0)
@@ -487,8 +519,6 @@ static int ap_file_crc(const char *path, u32 *len, u32 *crc, u8 *ic)
 	*len = ap_fsize();
 	while ((r = ff_read(ffil, fbuf, sizeof fbuf, &br)) == 0 && br) {
 		c = crc_update(c, fbuf, br);
-		for (i = 0; ic && i < br && got + i < APP_ICON_BYTES; i++)
-			ic[got + i] = fbuf[i];
 		got += br;
 	}
 	ff_close(ffil);
@@ -523,7 +553,7 @@ static int ap_check_fw(struct app_info *a, int to_ram)
 	if (ff_read(ffil, h, sizeof h, &br) != 0 || br != sizeof h || !ap_hdr_ok(h, len)) {
 		ff_close(ffil);
 		/* the header cannot be read or is invalid: if the CRC does not match either — that is what is reported (menu example) */
-		if (ap_file_crc(p, &len, &c, 0) == DS_OK && c != a->fw_crc)
+		if (ap_file_crc(p, &len, &c) == DS_OK && c != a->fw_crc)
 			return ap_bad(a, "firmware checksum does not match", 0);
 		return ap_bad(a, "firmware header not valid", 0);
 	}
@@ -564,25 +594,53 @@ static void ap_check_design(struct app_info *a, u32 j)
 		d->st = DS_MISSING;
 		return;
 	}
-	r = ap_file_crc(p, &len, &crc, 0);
+	r = ap_file_crc(p, &len, &crc);
 	d->st = (u8)(r != DS_OK ? r : len != d->len ? DS_LEN : crc != d->crc ? DS_CRC : DS_OK);
 }
 
-/* Icon: there is an icon key, the file is exactly 4 608 bytes and matches sum. — AF_ICON and the pixels in ic; otherwise the item has no
- * icon, the app is not considered damaged because of it. */
-static void ap_check_icon(struct app_info *a, u8 *ic)
+/* The 48 x 48 icon of the loaders up to 2.6.0: there is an icon key, the file is exactly 4 608 bytes and matches sum. — AF_ICON, which
+ * APP_LIST reports to the PC (has_icon). 3.0.0 does not draw it and does not keep its pixels. */
+static void ap_check_icon(struct app_info *a)
 {
 	char p[APP_PATH_MAX];
 	u32 len = 0, crc = 0;
 
 	if (!a->icon[0] || ap_path(p, a->dir, a->icon, a_len(a->icon)))
 		return;
-	if (ap_file_crc(p, &len, &crc, ic) == DS_OK && len == APP_ICON_BYTES && len == a->icon_len && crc == a->icon_crc)
+	if (ap_file_crc(p, &len, &crc) == DS_OK && len == APP_ICON_BYTES && len == a->icon_len && crc == a->icon_crc)
 		a->flags |= AF_ICON;
 }
 
+/* A file of exactly len bytes (1…cap) with this CRC-32 into dst. -> 0; −1 — dst is then not to be used. */
+static int ap_read_exact(const struct app_info *a, const char *rel, u32 len, u32 crc, u8 *dst, u32 cap)
+{
+	char p[APP_PATH_MAX];
+	u32 br = 0, c = 0xffffffffu, got = 0, k, i;
+
+	if (!rel[0] || !len || len > cap || ap_path(p, a->dir, rel, a_len(rel)) || ff_open(ffil, p, FA_READ) != 0)
+		return -1;
+	if (ap_fsize() == len)                                    /* a file of another length is not read at all */
+		for (; got < len; got += k) {
+			k = len - got < sizeof fbuf ? len - got : sizeof fbuf;
+			if (ff_read(ffil, fbuf, k, &br) != 0 || br != k)
+				break;
+			c = crc_update(c, fbuf, k);
+			for (i = 0; i < k; i++)
+				dst[got + i] = fbuf[i];
+		}
+	ff_close(ffil);
+	return got == len && ~c == crc ? 0 : -1;
+}
+
+/* 3.0.0: the 96 × 96 icon into dst (key icon96), its own flag; the state of the entry does not change. */
+static void ap_check_icon96(struct app_info *a, u8 *dst)
+{
+	a->has_icon96 = a->icon96_len == APP_ICON96_BYTES &&
+	                !ap_read_exact(a, a->icon96, a->icon96_len, a->icon96_crc, dst, APP_ICON96_BYTES);
+}
+
 /* One folder: its state per the disk layout spec. dir is already written into a; is_dir — the directory entry is a folder. */
-static void ap_check(struct app_info *a, u8 *ic, int is_dir)
+static void ap_check(struct app_info *a, int is_dir)
 {
 	char p[APP_PATH_MAX], dir[APP_FNAME_MAX + 1];
 	u32 br = 0, n, j;
@@ -629,7 +687,7 @@ static void ap_check(struct app_info *a, u8 *ic, int is_dir)
 	if (a->flags & AF_STOCK_PATCH) {                        /* 2.5.0: files and rows of a stock-patch folder (§5.1) */
 		if (sp_check(a, 0))
 			return;
-		ap_check_icon(a, ic);
+		ap_check_icon(a);
 		a->state = AS_OK;
 		return;
 	}
@@ -637,7 +695,7 @@ static void ap_check(struct app_info *a, u8 *ic, int is_dir)
 		return;
 	for (j = 0; j < a->n_designs; j++)
 		ap_check_design(a, j);
-	ap_check_icon(a, ic);
+	ap_check_icon(a);
 	a->state = AS_OK;
 }
 
@@ -662,7 +720,8 @@ static void apps_scan(void)
 		}
 		a = &apps[n_apps];
 		a_copy(a->dir, nm, a_len(nm), sizeof a->dir);
-		ap_check(a, app_icon[n_apps], (finf[FILINFO_FATTRIB] & 0x10) != 0);
+		ap_check(a, (finf[FILINFO_FATTRIB] & 0x10) != 0);
+		ap_check_icon96(a, app_icon96[n_apps]);
 		app_order[n_apps] = (u8)n_apps;
 		n_apps++;
 	}
@@ -684,6 +743,32 @@ static int apps_find(const char *dir, u32 dl)
 		if (a_eq(dir, dl, apps[i].dir))
 			return (int)i;
 	return -1;
+}
+
+/* 3.0.0, for the "i" panel: the text of entry i (index in apps[]), read from the disk now into the one buffer. -> NUL-terminated,
+ * characters 0x20…0x7E and LF (the CR of CRLF removed), valid until the next call; 0 — no text (no key, no file, length or CRC-32
+ * differs from sum., longer than 4096 bytes, a character not allowed). Uses ffil and fbuf, like apps_scan. */
+static const char *apps_about(u32 i)
+{
+	const struct app_info *a;
+	u32 j, o = 0, len;
+
+	if (i >= n_apps)
+		return 0;
+	a = &apps[i];
+	len = a->about_len;
+	if (ap_read_exact(a, a->about, len, a->about_crc, app_about, APP_ABOUT_MAX))
+		return 0;
+	for (j = 0; j < len; j++) {
+		u8 ch = app_about[j];
+		if (ch == '\r' && j + 1 < len && app_about[j + 1] == '\n')
+			continue;
+		if (ch != '\n' && (ch < 0x20 || ch > 0x7E))
+			return 0;
+		app_about[o++] = ch;
+	}
+	app_about[o] = 0;
+	return (const char *)app_about;
 }
 
 /* Whether the entry is shown in the menu (whole and damaged — yes; 2.6.0: "no description" (AS_NO_INF) — yes as well, as a blocked row
@@ -817,13 +902,17 @@ static int al_select(const struct app_info *a, const char *kind, u32 kl, u32 *di
 	} else {
 		for (j = 0; j < a->n_designs && !a_eq(kind, kl, a->d[j].kind); j++)
 			;
-		if (j == a->n_designs)
+		if (j == a->n_designs) {
+			ldr_note(LN_NO_KIND);
 			return al_fail(AL_NO_KIND, a->n_designs ? "no such design kind in APP.INF" : "the app has no designs", 0);
+		}
 	}
-	if (a->d[j].st != DS_OK)
+	if (a->d[j].st != DS_OK) {
+		ldr_note(a->d[j].st == DS_MISSING ? LN_DESIGN_MISSING : LN_DESIGN_DAMAGED);
 		return al_fail(AL_DESIGN_FILE, a->d[j].st == DS_MISSING ? "design file missing: " :
 		               a->d[j].st == DS_LEN ? "design length does not match: " :
 		               a->d[j].st == DS_CRC ? "design checksum does not match: " : "design file read error: ", a->d[j].path);
+	}
 	*di = j;
 	return AL_OK;
 }
@@ -839,21 +928,31 @@ static int apps_precheck(const char *dir, u32 dl, const char *kind, u32 kl, int 
 
 	al_msg[0] = 0;
 	al_code = 0;
+	ldr_note_start(dir, dl);                                 /* 3.0.0: the message on the screen (ldr_text.h) */
 	/* L4-B: while the key is held, a retry is a start that loads the FPGA design again; the 0x006C lock is set and cleared again by the
 	 * load itself (FPGA design load steps 4, 13), so "the lock is still set" does not stop the retry */
-	if (al_lock_pending && !ldr_key_held())
+	if (al_lock_pending && !ldr_key_held()) {
+		ldr_note(LN_LOCK_PENDING);
 		return al_fail(AL_LOCK_PENDING, "power-button lock 0x6C still on: wait until it clears, then start", 0);
+	}
 	apps_scan();
 	i = apps_find(dir, dl);
-	if (i < 0)
+	if (i < 0) {
+		ldr_note(LN_NO_APP);
 		return al_fail(AL_NO_APP, "no such app folder in /apps", 0);
+	}
 	*idx = i;
-	if (apps[i].state != AS_OK)
+	ldr_note_name(apps[i].name);
+	if (apps[i].state != AS_OK) {
+		ldr_note(apps[i].state == AS_DAMAGED ? LN_DAMAGED : apps[i].state == AS_NO_INF ? LN_NO_INF : LN_NOT_APP);
 		return al_fail(AL_NOT_WHOLE, apps[i].state == AS_DAMAGED ? "damaged: " : apps[i].state == AS_NO_INF ?
 		               "not installed completely (no APP.INF)" : "not an app folder", apps[i].reason);
+	}
 	r = al_select(&apps[i], kind, kl, &di);
-	if (r == AL_OK && di == 0xFF && ldr_key_held())
+	if (r == AL_OK && di == 0xFF && ldr_key_held()) {
+		ldr_note(LN_KEY_HELD);
 		return al_fail(AL_KEY_HELD, "power key held by the ESP module: start an app with a design or ESP_KEY_RELEASE", 0);
+	}
 	return r;
 }
 
@@ -885,6 +984,7 @@ static int apps_lock_poll(u32 now)
 	ldr_key_dsf(al_rep[AR_KEY], al_rep[AR_STOCK], al_rep[AR_STATE]);   /* L4-B; return 1 (S-2, M-4): the record — from what was read */
 	if (al_unlock() < 0)
 		return 0;
+	ldr_note(LN_UNLOCKED);
 	al_fail(AL_OK, "power-button lock 0x6C read back off: power button works", 0);
 	return 1;
 }
@@ -913,9 +1013,12 @@ static int al_batt_ok(void)
 	char *d, *e = al_msg + sizeof al_msg;
 	u32 lv = ah_batt();
 
-	if (lv == LDR_BATT_UNKNOWN)
+	if (lv == LDR_BATT_UNKNOWN) {
+		ldr_note(LN_BATT_UNKNOWN);
 		return al_fail(AL_BATT, "battery not measured: FPGA design not loaded", 0);
+	}
 	if (lv < AE_BATT_MIN) {
+		ldr_note_batt(AE_BATT_MIN * 10u, lv * 10u);
 		d = a_cat(al_msg, "battery ", e);
 		d = a_dec(d, lv * 10u, e);                       /* L3-E: percent; the threshold is the same — 5/10 = 50 % */
 		a_cat(d, "%: FPGA design load needs >= 50%, charge first", e);
@@ -933,7 +1036,6 @@ static int al_load_design(const u8 *img, u32 n, u32 crc, u32 build, struct ldr_b
 
 	if (al_batt_ok())                                    /* load step 1 */
 		return (int)al_code;
-	ah_note("FPGA design: sending to the ESP...");
 	/* L4.1 (Ch-011): the ESP module brings up the SPI link 20–25.5 s after power-on — wait
 	 * for a valid reply up to 30 s from power-on (FW_TICK_MS), but not less than the former 3 s from the request; on the screen — "ESP is starting…",
 	 * to the PC over USB — "busy, ESP module is starting" (apps_wait_gate). The limit on the number of attempts is for the case the counter stands still. */
@@ -945,40 +1047,53 @@ static int al_load_design(const u8 *img, u32 n, u32 crc, u32 build, struct ldr_b
 			left = AE_ANSWER_WAIT_MS - since;                                  /* and not less than 3 s from the request */
 		if (!left || tries >= (AE_BOOT_WAIT_MS + AE_ANSWER_WAIT_MS) / AE_BUSY_STEP_MS) {
 			al_esp_starting = 0;
+			ldr_note(LN_ESP_ABSENT);
 			return al_fail(AL_ESP, "ESP does not answer", 0);
 		}
 		al_esp_starting = 1;
 		ah_wait_note((left + 999u) / 1000u);
 		ah_wait_sleep(AE_BUSY_STEP_MS);
 	}
-	if (al_esp_starting) {
-		al_esp_starting = 0;
-		ah_note("FPGA design: sending to the ESP...");
-	}
+	al_esp_starting = 0;
+	ah_prog(LDR_UI_P_LOAD, 0);                           /* 3.0.0: the module has answered; then the percent (ah_esp_send) */
 	r = ah_esp_send(img, n, crc, al_rep);                /* step 2; step 3 — the ESP module */
-	if (r == -1)
+	if (r == -1) {
+		ldr_note(LN_ESP_SILENT);
 		return al_fail(AL_ESP, "ESP silent in design transfer", 0);
-	if (r)
+	}
+	if (r) {
+		ldr_note(LN_ESP_REFUSED);
 		return al_esp_fail("design transfer to the ESP failed");
-	if (al_rep[AR_STATE] != AE_ST_HAVE || al_rep[AR_CRC] != crc)
+	}
+	if (al_rep[AR_STATE] != AE_ST_HAVE || al_rep[AR_CRC] != crc) {
+		ldr_note(LN_ESP_REFUSED);
 		return al_esp_fail("ESP image check");
+	}
 	if (al_batt_ok())                                    /* once more before ARM — as r7j 1.0.5 (loader_c4.c:490-503) */
 		return (int)al_code;
-	if (ah_esp_cmd_wait(AE_OP_ARM, crc, AE_STATUS_WAIT_MS, al_rep))
+	if (ah_esp_cmd_wait(AE_OP_ARM, crc, AE_STATUS_WAIT_MS, al_rep)) {
+		ldr_note(LN_ESP_SILENT);
 		return al_fail(AL_ESP, "ESP: no answer to ARM - try again", 0);
-	if (al_rep[AR_STATE] != AE_ST_ARMED)
+	}
+	if (al_rep[AR_STATE] != AE_ST_ARMED) {
+		ldr_note(LN_ESP_REFUSED);
 		return al_esp_fail("ESP arm");
+	}
 	/* step 4: a family FPGA design (identified S9) — lock and re-read bit; surely stock — nothing; otherwise — no load */
 	k = ah_kind();
-	if (k == AK_UNKNOWN)
+	if (k == AK_UNKNOWN) {
+		ldr_note(LN_FPGA_UNKNOWN);
 		return al_fail(AL_LOCK, "FPGA design not known (no S9 signature, not stock): no load", 0);
+	}
 	if (k == AK_S9) {
 		locked = 1;
 		if (ah_lock_set()) {
 			if (al_unlock() < 0) {
 				al_lock_pending = 1;
+				ldr_note(LN_LOCK_SET_NB);
 				return al_fail(AL_LOCK, "lock 0x6C not read back; button won't power off till lock clears", 0);
 			}
+			ldr_note(LN_LOCK_SET);
 			return al_fail(AL_LOCK, "lock 0x6C not read back: no load", 0);
 		}
 	}
@@ -990,33 +1105,39 @@ static int al_load_design(const u8 *img, u32 n, u32 crc, u32 build, struct ldr_b
 		if (!r && al_rep[AR_RESULT] != AE_E_BUSY) {          /* the ESP module answered with a refusal: the key was not pressed */
 			if (locked && al_unlock() < 0) {
 				al_lock_pending = 1;
+				ldr_note(LN_ESP_REFUSED_NB);
 				return al_fail(AL_ESP, "ESP refused LOAD; button won't power off till lock clears", 0);
 			}
+			ldr_note(LN_ESP_REFUSED);
 			return al_esp_fail("ESP LOAD");
 		}
 		if (REG32(FW_TICK_MS) - t0 > AE_BUSY_WAIT_MS || tries >= AE_BUSY_WAIT_MS / AE_BUSY_STEP_MS) {
 			if (r) {                                         /* LOAD may have been accepted: the lock stays */
 				al_lock_pending = (u32)locked;
+				ldr_note(locked ? LN_LOAD_SILENT_NB : LN_LOAD_SILENT);
 				return al_fail(AL_ESP, locked ? "no LOAD answer: button won't power off till ESP answers"
 				                              : "ESP: no answer to LOAD", 0);
 			}
 			if (locked && al_unlock() < 0) {
 				al_lock_pending = 1;
+				ldr_note(LN_ESP_BUSY_NB);
 				return al_fail(AL_ESP, "ESP busy; button won't power off till lock clears", 0);
 			}
+			ldr_note(LN_ESP_BUSY);
 			return al_fail(AL_ESP, "ESP busy (JTAG, flash write or restart) - try again", 0);
 		}
 		if (!tries)
-			ah_note("ESP busy: waiting...");
+			ah_prog(LDR_UI_P_BUSY, 1000);
 		ah_sleep_ms(AE_BUSY_STEP_MS);
 	}
-	ah_note("FPGA design: loading (ESP holds the key)...");
+	ah_prog(LDR_UI_P_LOADING, 1000);
 	for (tries = 0, t0 = REG32(FW_TICK_MS);; tries++) {   /* steps 6–11 — the ESP module; wait for the end */
 		ah_sleep_ms(50);
 		if (!ah_esp_cmd(AE_OP_STATUS, 0, 0, 0, al_rep) && al_rep[AR_STATE] != AE_ST_LOADING)
 			break;
 		if (REG32(FW_TICK_MS) - t0 > AE_LOAD_WAIT_MS || tries >= AE_LOAD_WAIT_MS / 50) {
 			al_lock_pending = (u32)locked;
+			ldr_note(locked ? LN_LOAD_TIME_NB : LN_LOAD_TIME);
 			return al_fail(AL_ESP, locked ? "load unfinished: button won't power off till ESP answers"
 			                              : "ESP: load did not finish", 0);
 		}
@@ -1025,8 +1146,10 @@ static int al_load_design(const u8 *img, u32 n, u32 crc, u32 build, struct ldr_b
 	if (al_rep[AR_STATE] != AE_ST_DONE) {
 		if (locked && al_unlock() < 0) {
 			al_lock_pending = 1;
+			ldr_note(LN_FPGA_FAILED_NB);
 			return al_fail(AL_ESP, "FPGA load failed; button won't power off till lock clears", 0);
 		}
+		ldr_note_fpga(al_rep[AR_STOCK]);
 		return al_esp_fail("FPGA load");
 	}
 	bi->flags |= LBI_F_FPGA_LOADED;
@@ -1084,6 +1207,7 @@ static void al_key_sync(void)
 
 	if (al_code != AL_KEY_HELD || ldr_key_held())
 		return;
+	ldr_note(LN_KEY_RELEASED);
 	a_cat(d, "FPGA design load failed; the module key is released now", e);
 	al_code = AL_ESP;
 }
@@ -1145,28 +1269,37 @@ static int apps_launch_do(const char *dir, u32 dl, const char *kind, u32 kl, u32
 	if (a->flags & AF_STOCK_PATCH)                           /* 2.5.0: stock-patch design §5.2 (A1, A2 — apps_precheck above) */
 		return sp_launch(a);
 	al_select(a, kind, kl, &di);
-	if (ap_check_fw(a, 1))
+	if (ap_check_fw(a, 1)) {
+		ldr_note(LN_DAMAGED);
 		return al_fail(AL_FW, a->reason, 0);
+	}
 	for (i = 0; i < LBI_SIZE / 4; i++)
 		((volatile u32 *)bi)[i] = 0;
 	/* steps 2–4 */
 	if (di != 0xFF) {
 		d = &a->d[di];
 		a_copy(al_kind_used, d->kind, a_len(d->kind), sizeof al_kind_used);
-		if (d->len < 1024 || d->len > AE_IMG_MAX)
+		ldr_note_design(d->kind);
+		if (d->len < 1024 || d->len > AE_IMG_MAX) {
+			ldr_note(LN_DESIGN_DAMAGED);
 			return al_fail(AL_DESIGN_FILE, "design file size not 1 KB..1 MB: ", d->path);
+		}
 		img = ah_ram(AE_IMG_ADDR);
 		{
 			char p[APP_PATH_MAX];
-			if (ap_path(p, a->dir, d->path, a_len(d->path)) || ff_open(ffil, p, FA_READ) != 0)
+			if (ap_path(p, a->dir, d->path, a_len(d->path)) || ff_open(ffil, p, FA_READ) != 0) {
+				ldr_note(LN_DESIGN_MISSING);
 				return al_fail(AL_DESIGN_FILE, "design file missing: ", d->path);
+			}
 			n = ap_fsize();
 			r = n == d->len && ff_read(ffil, img, n, &br) == 0 && br == n;
 			ff_close(ffil);
 		}
 		crc = r ? ~crc_update(0xffffffffu, img, n) : 0;
-		if (!r || crc != d->crc)
+		if (!r || crc != d->crc) {
+			ldr_note(LN_DESIGN_DAMAGED);
 			return al_fail(AL_DESIGN_FILE, "design file does not match sum.: ", d->path);
+		}
 		bi->fpga_usercode = d->build;
 		/* step 3: this FPGA design is already on the bus (identification by a new exchange, build number) — no load needed */
 		/* L4-B: while the key is held, load — always (the FPGA design on the bus does not hold pin 6 or there is none: "retry" = load) */
@@ -1178,19 +1311,26 @@ static int apps_launch_do(const char *dir, u32 dl, const char *kind, u32 kl, u32
 			cd = al_unlock();
 			if (cd < 0)
 				al_lock_pending = 1;
-			if (rc)
+			if (rc) {
+				ldr_note(cd < 0 ? LN_IDENT_NB : LN_IDENT);
 				return al_fail(AL_IDENT, "design not recognised after the load (S9, map, build)", 0);
-			if (cd < 0)
+			}
+			if (cd < 0) {
+				ldr_note(LN_LOCK_NOT_CLEARED);
 				return al_fail(AL_LOCK, "lock 0x6C not cleared after the load; button won't power off till it clears", 0);
+			}
 		}
 		bi->flags |= LBI_F_FPGA_SIG;
+		ah_prog(LDR_UI_P_GO, 1000);
 	}
 	/* step 5 */
 	ah_env(bi);
 	at = LBI_DATA;
 	r = al_read_cal(a, bi->sid, "DEVICE", at, &bi->cal_dev, &bi->cal_dev_crc);
-	if (r < 0)
+	if (r < 0) {
+		ldr_note(LN_CAL_READ);
 		return al_fail(AL_CAL, "cannot read the device calibration file", 0);
+	}
 	if (r > 0) {
 		bi->l3_flags |= LBI_L3_CAL_DEV;
 		at += (bi->cal_dev.len + 3u) & ~3u;
@@ -1200,17 +1340,21 @@ static int apps_launch_do(const char *dir, u32 dl, const char *kind, u32 kl, u32
 		char *q = tail;
 		a_hex(q, d->build, 8, tail + sizeof tail);
 		rc = at < LBI_END ? al_read_cal(a, bi->sid, tail, at, &bi->cal, &bi->cal_crc) : -1;
-		if (rc < 0)
+		if (rc < 0) {
+			ldr_note(LN_CAL_READ);
 			return al_fail(AL_CAL, "cannot read the design calibration file", 0);
+		}
 		if (rc > 0) {
 			bi->flags |= LBI_F_CAL;
 			bi->l3_flags |= LBI_L3_CAL_DESIGN;
 		}
 	}
 	/* cal=required: all applicable files are needed — the device one and (if there is an FPGA design) the FPGA design one (interp. P-7) */
-	if ((a->flags & AF_CAL_REQ) && (r <= 0 || (d && rc <= 0)))
+	if ((a->flags & AF_CAL_REQ) && (r <= 0 || (d && rc <= 0))) {
+		ldr_note(LN_CAL_NEEDED);
 		return al_fail(AL_CAL, d ? "cal=required: CAL/<SID>_DEVICE.cal and CAL/<SID>_<build>.cal needed"
 		                         : "cal=required: CAL/<SID>_DEVICE.cal needed", 0);
+	}
 	if (r <= 0 && rc <= 0)
 		bi->l3_flags |= LBI_L3_NO_CAL;                        /* "without calibration" (start step 5) */
 	if (a->flags & AF_CAL_REQ)
@@ -1243,6 +1387,7 @@ static int apps_launch_do(const char *dir, u32 dl, const char *kind, u32 kl, u32
 	bi->magic = LBI_MAGIC;
 	/* step 7 */
 	ah_jump(a->fw_load + a->fw_entry);
+	ldr_note(LN_APP_ENDED);
 	return al_fail(AL_FW, "the app returned to the loader", 0);
 }
 
@@ -1350,12 +1495,16 @@ static int apps_cmd(uint16_t cmd, const u8 *p, u32 n, struct cmd_result *r)
 			return E_BAD_ARG;
 		}
 		if (ldr_key_held()) {                           /* L4-B: "Standard" does not load an FPGA design — not a decision */
+			ldr_note_start("Standard", 8);
+			ldr_note(LN_KEY_HELD);
 			al_fail(AL_KEY_HELD, "power key held by the ESP module: Standard refused (retry a design or ESP_KEY_RELEASE)", 0);
 			r->detail = AL_KEY_HELD;
 			r->text = al_msg;
 			return E_STATE;
 		}
 		if (al_lock_pending) {                          /* Standard is refused while the 0x6C lock may be set */
+			ldr_note_start("Standard", 8);
+			ldr_note(LN_LOCK_PENDING);
 			al_fail(AL_LOCK_PENDING, "power-button lock 0x6C still on: Standard refused until it clears", 0);
 			r->detail = AL_LOCK_PENDING;
 			r->text = al_msg;

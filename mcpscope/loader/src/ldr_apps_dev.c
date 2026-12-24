@@ -224,6 +224,7 @@ static int ah_esp_send(const u8 *img, u32 n, u32 crc, u32 r[AR_WORDS])
 			continue;
 		}
 		off = r[AR_RXNEXT];
+		ah_prog(LDR_UI_P_LOAD, off / (n / 1000u + 1u));   /* n >= 1024 (apps_launch_do); drawn when the percent changed */
 		if (off <= p0)
 			tries++;
 	}
@@ -250,18 +251,21 @@ static int ah_check_design(u32 build, u8 id[8], u8 sig[8])
 }
 
 /* ---- screen, info, handover ---- */
-static void ah_note(const char *s);       /* loader.c: line at the bottom of the menu panel */
+/* 3.0.0: progress on the tile of the app that is starting (ldr_mdraw.c menu_prog): nothing is exchanged, and nothing is drawn while the
+ * number is the same. Called between exchanges only: after a STATUS answer, never inside a burst of frames. */
+static void menu_prog(u32 mode, u32 part, u32 secs);
 
-/* L4.1 (Ch-011): waiting for the ESP module after power-on - a line on the screen and USB servicing (PC requests get the reply
+static void ah_prog(u32 mode, u32 part) { menu_prog(mode, part, 0); }
+
+/* L4.1: waiting for the ESP module after power-on — the seconds left on the tile and USB servicing (PC requests get the reply
  * apps_wait_gate "busy, ESP module starting"; the Wi-Fi channel goes through the ESP module - it is not there yet). Pause step - 10 ms. */
 static void ah_wait_note(u32 left_s)
 {
-	char line[64], *d, *e = line + sizeof line;
+	u32 all = AE_BOOT_WAIT_MS / 1000u;
 
-	d = t_cat(line, "ESP is starting... FPGA design load waits, up to ", e);
-	d = t_dec(d, left_s, e);
-	t_cat(d, " s", e);
-	ah_note(line);
+	if (left_s > all)
+		left_s = all;
+	menu_prog(LDR_UI_P_WAIT, (all - left_s) * 1000u / all, left_s);
 }
 
 static void ah_wait_sleep(u32 ms)

@@ -1,0 +1,19 @@
+The factory oscilloscope with all its functions, plus:
+
+- a protocol decoder on the screen: UART, I2C, SPI, 1-Wire, CAN, IR, 433 MHz and more;
+
+- readings of known sensor chips from the decoded data;
+
+- more generator signals from the PC, and sending of IR and 433 MHz remote codes;
+
+- a link to your PC over USB, or over Wi-Fi with the Wi-Fi module.
+
+Needs: a battery at 20 % or more to start, and probes on the signal. Set each channel to the same 1X or 10X as the switch on its probe.
+
+Tap DEC at the top left of the waveform to open the decoder. Tap DEC again to go back.
+
+The generator output is always active. To silence it, set amplitude 0 and offset 0.
+
+Do not use Disk formatting in the factory menu: it erases the apps and the loader.
+
+To leave: switch the instrument off and on. The loader comes back.

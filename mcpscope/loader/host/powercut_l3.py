@@ -33,7 +33,7 @@ SIZES = {
     'small': dict(fw_size=8000, designs=(('FAST', 6000),)),
     'real': dict(fw_size=226408 - 64, designs=(('FAST', 444426),)),     # app folder spec: example sum.APP.BIN; FPGA design size per the spec
 }
-CAL_NAME = 'CAL/12C00002940046207911891C202E12D0_0000C401.cal'
+CAL_NAME = 'CAL/00112233445566778899AABBCCDDEEFF_0000C401.cal'
 # Temporary calibration name: "NAME.new" (app folder spec, install) would give 49 characters — more than the name limit of 48, the loader
 # would refuse. Here ".cal" is replaced with ".new" (45 characters); the naming is decided by the installer (L3-V) — a spec defect
 # noted in L3-B.

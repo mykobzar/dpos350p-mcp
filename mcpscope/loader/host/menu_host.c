@@ -9,13 +9,13 @@ static int menu_usb_busy(void) { return hu_busy(); }    /* USB channel model (pr
 #include "ldr_menu.c"
 
 static struct {
-	int go, sel;
+	int go;
 	u32 std, pend, retry, gos, reboots;
 	u32 t_std, t_retry, t_go;
 	u32 tx_open;                           /* frames to the ESP module in a tick started with the window open (S-3: must be 0) */
 	u32 lock_s_open;                       /* block frames 8 (substitute's "S" journal) in a tick with the window open */
 	u32 polls_waiting;                     /* frames to the ESP module (not Wi-Fi) in a tick while a NOR action waits */
-} mh = { -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+} mh = { -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
 static u32 mh_count_s(void) { return l3_status_n; }   /* frames 8 op 0 of the host/l3a substitute (block 0x6C, load) */
 
@@ -31,11 +31,11 @@ int mh_tick(u32 now, u32 down, u32 x, u32 y)
 	ep_sync();
 	now = l0_tick;
 	open0 = !ldr_esp_nor_free(now);
-	wait0 = (u32)menu_nor_waiting(mh.go, mh.sel);
+	wait0 = (u32)menu_nor_waiting(mh.go);
 	tx0 = ep.tx_frames;
 	s0 = mh_count_s();
 	hu_service();
-	ldr_wifi_service(now, menu_nor_waiting(mh.go, mh.sel));
+	ldr_wifi_service(now, menu_nor_waiting(mh.go));
 	xchg0 = wl.n_xchg + wl.n_data;
 	if (menu_files_ready(now) && reboot_pending) {
 		ep_c7(30);
@@ -74,8 +74,8 @@ int mh_tick(u32 now, u32 down, u32 x, u32 y)
 		break;
 	}
 	{
-		u32 t1 = ep.tx_frames, s1 = mh_count_s(), w1 = (u32)menu_nor_waiting(mh.go, mh.sel);
-		menu_polls(now, mh.go, mh.sel);
+		u32 t1 = ep.tx_frames, s1 = mh_count_s(), w1 = (u32)menu_nor_waiting(mh.go);
+		menu_polls(now, mh.go);
 		if (w1 && (ep.tx_frames != t1 || mh_count_s() != s1))
 			mh.polls_waiting++;
 		(void)xchg0;
@@ -94,10 +94,10 @@ void mh_restart(void)                      /* loader started anew: memory — fr
 	wh_restart();
 	l3a_reset();
 	memset(&mh, 0, sizeof mh);
-	mh.go = mh.sel = -1;
+	mh.go = -1;
 	ldr_esp_menu_enter();
 }
-void mh_set_go_sel(int go, int sel) { mh.go = go; mh.sel = sel; }
+void mh_set_go(int go) { mh.go = go; }
 void mh_std_request(void) { al_std_request = 1; }
 void mh_retry_arm(const char *dir)         /* "retry" confirmed on the key-after-failed-boot question (the record — as after a refusal by touch) */
 {
@@ -116,7 +116,7 @@ int mh_lb_decide(u32 now, u32 zero_n, u32 t_zero, u32 t_start, u32 charging, u32
 {
 	return lb_decide(now, zero_n, t_zero, t_start, charging, usb, pc_seen, pc_last, q_busy, key_held, off_failed, off_fail_t);
 }
-int mh_nor_waiting(void) { return menu_nor_waiting(mh.go, mh.sel); }
+int mh_nor_waiting(void) { return menu_nor_waiting(mh.go); }
 
 enum { MH_STD = 0, MH_PEND, MH_RETRY, MH_GO, MH_REBOOTS, MH_T_STD, MH_T_RETRY, MH_T_GO, MH_TX_OPEN, MH_LOCK_S_OPEN,
        MH_POLLS_WAITING, MH_OPEN, MH_LAST_TX, MH_LOCK_S, MH_DSF_DUE };
@@ -142,10 +142,5 @@ int64_t mh_get(int what)
 	return -1;
 }
 
-/* 2.5.0: finger drag of the menu list — the real ldr_menu.c menu_touch with 5 visible rows (2.6.0, ldr_mdraw.c M_ROWS) */
-static struct mtouch mh_t;
-int mh_touch(u32 ev, u32 down, int py, int cy, int ry, u32 *top, u32 n) { return menu_touch(&mh_t, ev, down, py, cy, ry, top, n, 5); }
-void mh_touch_drop(void) { menu_touch_drop(&mh_t); }
-
-/* 2.6.0: the menu screen (src/ldr_mdraw.c) over a model of the stock drawing routines — host/mdraw_host.c, tests/test_menu_draw.py */
+/* 3.0.0: the menu itself (src/ldr_mdraw.c: list, pages, touch, state of the screen, menu_step) — tests/test_menu_ui.py */
 #include "mdraw_host.c"
