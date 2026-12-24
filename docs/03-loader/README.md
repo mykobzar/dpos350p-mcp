@@ -50,17 +50,18 @@ Confidence marks are explained in the [root README](../../README.md#confidence-m
 | Go back to an older loader by update | partly | normal update procedure | PC model only |
 | Install 2.6.0 by copying through "USB connect" | partly | done 6 times with earlier loader files | not verified for 2.6.0 |
 | Screenshot by memory read over USB | works | 1 226 400 bytes per frame | 1 unit |
-| Read the SPI NOR flash | not there | — | — |
+| Read the SPI NOR flash | not there; the app [Service](service.md) does it | — | — |
 
 ## Pages
 
 1. [menu.md](menu.md): the menu, "Standard", starting and leaving apps.
 2. [pc-tool.md](pc-tool.md): the PC link, the command-line tool, screenshots.
 3. [apps.md](apps.md): install, start, roll back and delete an app.
-4. [patched-firmware.md](patched-firmware.md): start a variant of the factory firmware from the menu.
+4. [service.md](service.md): check the device, back up its flash, restore its calibration, recovery mode.
+5. [patched-firmware.md](patched-firmware.md): start a variant of the factory firmware from the menu.
    Variants: [factory-mcp10.md](factory-mcp10.md), [factory-lcr.md](factory-lcr.md).
-5. [own-patched-build.md](own-patched-build.md): add your own patched build.
-6. [update.md](update.md): replace the loader with a newer (or older) file.
+6. [own-patched-build.md](own-patched-build.md): add your own patched build.
+7. [update.md](update.md): replace the loader with a newer (or older) file.
 
 ## Known limits
 

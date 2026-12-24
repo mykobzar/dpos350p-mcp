@@ -12,8 +12,8 @@ Use at your own risk: read [Safety](#safety) first.
 
 - **Separate apps, stock mode kept.** Stage 0, a small addition to the official firmware (484 bytes of code), starts
   the **loader** at power-on. The loader's menu offers "Standard" (the unchanged stock oscilloscope) and one item per
-  app folder. An app owns the device until you reboot; the stock oscilloscope keeps working as before, and its
-  calibration is never written.
+  app folder. An app owns the device until you reboot; the stock oscilloscope keeps working as before. Its
+  calibration is written only if you restore your own copy in the app Service.
 - **Own FPGA designs per app.** An app folder can carry FPGA designs. They are loaded into the FPGA's SRAM only, so
   every power-off brings the stock design back.
 - **Wi-Fi.** The ESP module (a XIAO ESP32-C5 board inside the case) gives the Wi-Fi link and loads the FPGA designs
@@ -27,8 +27,9 @@ Use at your own risk: read [Safety](#safety) first.
 
 ## What you get
 
-Two apps exist today: the scope app (driven from a PC or an AI agent) and RADIO (an FM/DAB+ receiver), each with its
-own FPGA design. The menu also starts **patched builds of the factory firmware** without installing them: the
+Three apps exist today: the scope app (driven from a PC or an AI agent) and RADIO (an FM/DAB+ receiver), each with its
+own FPGA design, and Service (checks, backup and calibration of the device), which needs no ESP module. The menu also
+starts **patched builds of the factory firmware** without installing them: the
 changes are applied in RAM, the flash is never written, and a power cycle brings the menu back.
 
 | Part | What it does | Docs |
@@ -40,6 +41,7 @@ changes are applied in RAM, the flash is never written, and a power cycle brings
 | **ESP module** (hardware add-on) | a XIAO ESP32-C5 board fitted inside the case: Wi-Fi control and the JTAG loader for FPGA designs. **Needed for every app with its own FPGA design** | [docs/04-esp32](docs/04-esp32/README.md) |
 | **Scope app, PC library, MCP server** | an oscilloscope driven from a PC or an AI agent: series of up to 1 024 frames at 800–1000 MS/s, 2 151 frames/s, upload at about 45 MB/s | [docs/05-scope](docs/05-scope/README.md), [docs/06-mcp](docs/06-mcp/README.md) |
 | **RADIO app** | FM receiver with RDS and DAB+ receiver on the oscilloscope: antenna into CH2, sound from the generator output, touch control, no PC needed | [docs/07-radio](docs/07-radio/README.md) |
+| **Service app** | checks the device, backs up the firmware flash to the internal disk or the PC, saves and restores this unit's calibration, starts the CPU's USB recovery mode (FEL) without opening the case. No ESP module needed | [docs/03-loader/service.md](docs/03-loader/service.md) |
 | **Patched factory firmware** | builds of the factory firmware with changes, started from the menu: patched in RAM, the flash never written, no ESP module needed. Two variants (Factory + MCP10: protocol analyzer and PC link; Factory + LCR meter) and a guide for your own builds | [docs/03-loader/patched-firmware.md](docs/03-loader/patched-firmware.md), [own-patched-build.md](docs/03-loader/own-patched-build.md) |
 
 ![Loader 2.6.0 menu: "Standard", the scope app, two patched factory firmware variants and a third-party patched build, one entry selected](images/loader-menu-selected.png)
@@ -48,13 +50,14 @@ changes are applied in RAM, the flash is never written, and a power cycle brings
 
 ## Status
 
-State as of 2026-12-22. Everything was verified on **one unit** (the test unit, stock firmware 2025-06-19).
+State as of 2026-12-24. Everything was verified on **one unit** (the test unit, stock firmware 2025-06-19).
 Full table with conditions: [docs/01-overview/status.md](docs/01-overview/status.md).
 
 | Part | State | Key numbers |
 |---|---|---|
 | Stage 0 + loader 2.6.0 | works | loader replaced over Wi-Fi and USB with on-screen confirmation; "Standard" starts the stock firmware |
 | Patched factory firmware from the menu | works | variants built on your PC, started from RAM, flash unchanged; [docs/03-loader](docs/03-loader/patched-firmware.md) |
+| Service app 1.0 | works | flash backup equal in two reads; calibration restored, the whole 2 MB flash equal to the backup afterwards; recovery mode entered and left twice |
 | ESP module firmware 0.15.0 | works | FPGA design load 2.8–3.8 s; Wi-Fi data 8.36–8.47 MB/s |
 | Scope app `C1TEST` 0.2.0 + FAST `0xF2FA` | works, CH1 only | 800–1000 MS/s, 8 bit; 2 151 full frames/s; up to 1 024 frames per series; USB upload 45.20 MB/s; trigger position right on 1 000 of 1 000 frames |
 | ADC quality vs stock firmware | works | at 950 MS/s not worse on 8 of 8 lanes, 0 missing codes; full-scale sine within limits on 8/8 lanes at 800 and 850 MS/s, 7/8 at 950, 4/8 at 1000 |
@@ -68,10 +71,12 @@ Full table with conditions: [docs/01-overview/status.md](docs/01-overview/status
 - **This can make your device unusable.** Most failures are undone by a power cycle, by touching the screen at
   power-on (stock firmware), or by the stock firmware's "USB connect" mode. A hang in the code that runs right after
   the boot ROM can only be fixed through the CPU's FEL mode, which needs the case opened.
-- **Never erase SPI NOR `0x1EB000`–`0x1FFFFF`.** It holds this unit's factory calibration and settings. Nothing in
-  this stack writes it, and nothing can restore it except your own backup.
-- The SPI NOR is written only by the **stock updater**, once, to install stage 0, and only after the stage-0
-  emulation passed on that exact `.iso`. The FPGA's configuration flash is never written. No FNIRSI file is shipped:
+- **Never erase SPI NOR `0x1EB000`–`0x1FFFFF`.** It holds this unit's factory calibration and settings, and
+  nothing can restore it except your own backup. One function of this stack writes there: `Restore` in
+  [Service](docs/03-loader/service.md), which puts back this unit's own saved calibration.
+- The firmware area of the SPI NOR is written only by the **stock updater**, once, to install stage 0, and only after
+  the stage-0 emulation passed on that exact `.iso`. The FPGA's configuration flash is never written. No FNIRSI file
+  is shipped:
   you supply your own official update file (`DPOS350P-FNIRSI-2025619.iso`).
 - Every FPGA design, CPU program and ESP firmware passes a **pin-and-direction check** (the pin check) before it goes
   to the device. If you change them, keep doing it.
@@ -110,11 +115,12 @@ the pin checks import `tools/armtc.py`, `tools/nor_backup.py` imports `host/dpos
 
 | Folder | Content |
 |---|---|
-| `release/` | **prebuilt files**: stage-0 code, loader `DPOSMCP.BIN` 2.6.0, the `C1TEST` and `RADIO` app folders, `SHA256SUMS`; see [release/README.md](release/README.md) |
+| `release/` | **prebuilt files**: stage-0 code, loader `DPOSMCP.BIN` 2.6.0, the `C1TEST`, `RADIO` and `SERVICE` app folders, `SHA256SUMS`; see [release/README.md](release/README.md) |
 | `patch/loader/` | stage 0 sources (the small addition to the stock firmware) |
 | `tools/` | `.iso` checker and patcher (`fnirsi_iso.py`, `mkpatch.py`), stage-0 emulation (`plugin_emu.py`), SPI NOR backup (`nor_backup.py`), app packer (`mkplugin.py`), toolchain helper (`armtc.py`), JTAG pin reader, MCP acceptance runner |
 | `mcpscope/loader/` | the loader: sources (`src/`), PC-side models (`host/`), tests, pin check (`check/`) |
 | `mcpscope/tools/c1/app/` | the app core library and the scope app `C1TEST`: core (`core/`), FatFs (`ff/`), the app (`apps/c1test/`), build, checks, tests |
+| `mcpscope/tools/service/` | the Service app (`app/`) and its PC programs (`pc/`) |
 | `mcpscope/tools/` | PC tools: loader link and installers (`l0`–`l4`), Wi-Fi tool (`wifi`), ESP module tools (`l2`, `m0`), device scenarios and calibration (`c1/scen`), FPGA pin check and simulation (`c1/pins`, `c1/firstload`, `c1/sim`, `f1`, `f2`) |
 | `mcpscope/fpga/` | FPGA designs: shared base and FAST (`fast/`) |
 | `mcpscope/esp/` | ESP module firmware 0.15.0 |
@@ -132,7 +138,8 @@ the pin checks import `tools/armtc.py`, `tools/nor_backup.py` imports `host/dpos
 - The project's own code and documentation: **MIT** (see [LICENSE](LICENSE)).
 - `radio/`: **GPL-2.0** (see [radio/LICENSE](radio/LICENSE)).
 - Third-party code included, each under its own licence: FatFs (ChaN), TJpgDec (ChaN), faad2 (GPL-2.0-or-later, in
-  `radio/`), the Terminus font (SIL OFL 1.1) as generated bitmaps. Full list with versions and sources:
+  `radio/`), the Terminus font (SIL OFL 1.1) and a derivative of Ubuntu Condensed (Ubuntu Font Licence 1.0) as
+  generated bitmaps. Full list with versions and sources:
   [THIRD_PARTY.md](THIRD_PARTY.md).
 - Not included and never redistributed: FNIRSI firmware or update files, NOR dumps, the Gowin primitive simulation
   models, datasheets.

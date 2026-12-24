@@ -1,0 +1,326 @@
+{
+ "ok": true,
+ "proto_minor": 7,
+ "level": 2,
+ "refusals": [],
+ "sites": 38,
+ "gate_c1": {
+  "ok": true,
+  "cal_write": true,
+  "pincheck_rc": 1,
+  "stores": 81,
+  "stores_piox": 0,
+  "mismatches_after_manual": 0,
+  "unresolved_kinds": {
+   "libgcc (Thumb): compiler 64-bit division": 120,
+   "odd bytes of .rodata/.data that the listing shows only as text (data, compared through the rebuild)": 6,
+   "indirect call or exception return, analysed at the site": 13,
+   "store to an address in the peripheral region, analysed at the site (GIC, USB, RAM — not PIO)": 10,
+   "end of a function that does not return, analysed at the site": 2,
+   "return by pop {..., pc} of the registers pushed at the start of the function": 46,
+   "a peripheral address (or a value joined with one) is written to RAM, analysed at the site": 18,
+   "instructions outside the analysis, analysed at the site (unreachable branches, vectors, alignment)": 4,
+   "call of libgcc (Thumb, 64-bit division)": 13,
+   "listing ≠ file: only Thumb-2 libgcc (halfwords, checked by address)": 1,
+   "libgcc (Thumb): bytes inside Thumb code": 36,
+   "bytes of .rodata/.data that look like a peripheral address (none of PIO or SPI0)": 87
+  },
+  "unknown": [],
+  "folder": {
+   "APP.BIN": "fcbcdb58c9b03f31460ffb77208998d5644b14a57b8a6f77632369dab9e11f2c",
+   "APP.INF": "f80906856210b3a234dbd5ac6028fb0a9405a71fd02398c8776bdc9b4847b6ed",
+   "ICON.565": "e58f23359dc79e5591149809280ea779992f1eb63ff79f4b729baaa022bef39e"
+  }
+ },
+ "flash_opcodes": {
+  "43814514": 5,
+  "438147a8": 3,
+  "438148a0": 159,
+  "438148cc": 90,
+  "43814b50": 90
+ },
+ "spi0_transmit": [
+  "core/spi_esp.c spi_esp_xfer",
+  "src/nor.c cmd"
+ ],
+ "registers": {
+  "0x01c00004": [
+   "core/usb_musb.c"
+  ],
+  "0x01c02000": [
+   "core/usb_musb.c"
+  ],
+  "0x01c02010": [
+   "core/usb_musb.c"
+  ],
+  "0x01c02020": [
+   "core/usb_musb.c"
+  ],
+  "0x01c022c0": [
+   "core/usb_musb.c"
+  ],
+  "0x01c022c4": [
+   "core/usb_musb.c"
+  ],
+  "0x01c022c8": [
+   "core/usb_musb.c"
+  ],
+  "0x01c0f000": [
+   "src/sv_sd.c"
+  ],
+  "0x01c0f004": [
+   "src/sv_sd.c"
+  ],
+  "0x01c0f008": [
+   "src/sv_sd.c"
+  ],
+  "0x01c0f00c": [
+   "src/sv_sd.c"
+  ],
+  "0x01c0f010": [
+   "src/sv_sd.c"
+  ],
+  "0x01c0f014": [
+   "src/sv_sd.c"
+  ],
+  "0x01c0f018": [
+   "src/sv_sd.c"
+  ],
+  "0x01c0f01c": [
+   "src/sv_sd.c"
+  ],
+  "0x01c0f030": [
+   "src/sv_sd.c"
+  ],
+  "0x01c0f038": [
+   "src/sv_sd.c"
+  ],
+  "0x01c0f200": [
+   "src/sv_sd.c"
+  ],
+  "0x01c19000": [
+   "core/usb_musb.c"
+  ],
+  "0x01c19004": [
+   "core/usb_musb.c"
+  ],
+  "0x01c19008": [
+   "core/usb_musb.c"
+  ],
+  "0x01c19040": [
+   "core/power.c",
+   "core/usb_musb.c"
+  ],
+  "0x01c19044": [
+   "core/usb_musb.c"
+  ],
+  "0x01c19048": [
+   "core/usb_musb.c"
+  ],
+  "0x01c1904c": [
+   "core/power.c",
+   "core/usb_musb.c"
+  ],
+  "0x01c19050": [
+   "core/power.c",
+   "core/usb_musb.c"
+  ],
+  "0x01c19080": [
+   "core/usb_musb.c"
+  ],
+  "0x01c19084": [
+   "core/usb_musb.c"
+  ],
+  "0x01c19090": [
+   "core/usb_musb.c"
+  ],
+  "0x01c19094": [
+   "core/usb_musb.c"
+  ],
+  "0x01c19098": [
+   "core/usb_musb.c"
+  ],
+  "0x01c19400": [
+   "core/usb_musb.c"
+  ],
+  "0x01c19410": [
+   "core/usb_musb.c"
+  ],
+  "0x01c19420": [
+   "core/usb_musb.c"
+  ],
+  "0x01c19500": [
+   "core/usb_musb.c"
+  ],
+  "0x01c19504": [
+   "core/usb_musb.c"
+  ],
+  "0x01c19540": [
+   "core/usb_musb.c"
+  ],
+  "0x01c19544": [
+   "core/usb_musb.c"
+  ],
+  "0x01c19548": [
+   "core/usb_musb.c"
+  ],
+  "0x01c20044": [
+   "core/spi_esp.c"
+  ],
+  "0x01c20060": [
+   "core/power.c",
+   "core/spi_esp.c",
+   "core/usb_musb.c",
+   "src/sv_sd.c"
+  ],
+  "0x01c20088": [
+   "src/sv_sd.c"
+  ],
+  "0x01c200a0": [
+   "core/spi_esp.c",
+   "src/nor.c"
+  ],
+  "0x01c200cc": [
+   "core/power.c",
+   "core/usb_musb.c"
+  ],
+  "0x01c202c0": [
+   "core/power.c",
+   "core/spi_esp.c",
+   "core/usb_musb.c",
+   "src/sv_sd.c"
+  ],
+  "0x01c20848": [
+   "core/spi_esp.c"
+  ],
+  "0x01c20890": [
+   "core/fpga_bus.c"
+  ],
+  "0x01c20894": [
+   "core/fpga_bus.c"
+  ],
+  "0x01c208a0": [
+   "core/fpga_bus.c"
+  ],
+  "0x01c208ac": [
+   "core/fpga_bus.c"
+  ],
+  "0x01c208b4": [
+   "src/sv_sd.c"
+  ],
+  "0x01c208d0": [
+   "src/sv_sd.c"
+  ],
+  "0x01c208d8": [
+   "core/touch.c"
+  ],
+  "0x01c208e8": [
+   "core/touch.c"
+  ],
+  "0x01c20c00": [
+   "core/core.c",
+   "core/idle.c"
+  ],
+  "0x01c20c04": [
+   "core/core.c",
+   "core/idle.c"
+  ],
+  "0x01c20c10": [
+   "core/idle.c"
+  ],
+  "0x01c20c14": [
+   "core/idle.c"
+  ],
+  "0x01c20c20": [
+   "core/timer.c"
+  ],
+  "0x01c20c24": [
+   "core/timer.c"
+  ],
+  "0x01c20ca0": [
+   "core/wdog.c"
+  ],
+  "0x01c20ca4": [
+   "core/wdog.c"
+  ],
+  "0x01c20cb0": [
+   "core/wdog.c"
+  ],
+  "0x01c20cb4": [
+   "core/wdog.c"
+  ],
+  "0x01c20cb8": [
+   "core/wdog.c"
+  ],
+  "0x01c20cd0": [
+   "core/timer.c"
+  ],
+  "0x01c68004": [
+   "core/spi_esp.c",
+   "src/nor.c"
+  ],
+  "0x01c68008": [
+   "core/spi_esp.c",
+   "src/nor.c"
+  ],
+  "0x01c68010": [
+   "core/spi_esp.c",
+   "src/nor.c"
+  ],
+  "0x01c68014": [
+   "core/spi_esp.c",
+   "src/nor.c"
+  ],
+  "0x01c68018": [
+   "core/spi_esp.c",
+   "src/nor.c"
+  ],
+  "0x01c68024": [
+   "core/spi_esp.c",
+   "src/nor.c"
+  ],
+  "0x01c68030": [
+   "core/spi_esp.c",
+   "src/nor.c"
+  ],
+  "0x01c68034": [
+   "core/spi_esp.c",
+   "src/nor.c"
+  ],
+  "0x01c68038": [
+   "core/spi_esp.c",
+   "src/nor.c"
+  ],
+  "0x01c68200": [
+   "core/spi_esp.c",
+   "src/nor.c"
+  ],
+  "0x01c81000": [
+   "core/irq.c"
+  ],
+  "0x01c81180": [
+   "core/irq.c"
+  ],
+  "0x01c81280": [
+   "core/irq.c"
+  ],
+  "0x01c81380": [
+   "core/irq.c"
+  ],
+  "0x01c81420": [
+   "core/irq.c"
+  ],
+  "0x01c81820": [
+   "core/irq.c"
+  ],
+  "0x01c82000": [
+   "core/irq.c"
+  ],
+  "0x01c82004": [
+   "core/irq.c"
+  ],
+  "0x01c82010": [
+   "core/irq.c"
+  ]
+ }
+}

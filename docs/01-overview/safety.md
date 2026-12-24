@@ -12,8 +12,8 @@ revision, ADC batch or firmware version. You can make your device unusable; the 
 
 | Never | Why |
 |---|---|
-| erase or write SPI NOR `0x1EB000`–`0x1FFFFF` | this unit's factory calibration and settings; there is no copy anywhere unless you made a backup |
-| write SPI NOR in any other way than through the **stock updater** with an `.iso` whose stage-0 emulation passed | a hang after BT0 can only be fixed through FEL mode (case open) |
+| erase or write SPI NOR `0x1EB000`–`0x1FFFFF` | this unit's factory calibration and settings; there is no copy anywhere unless you made a backup. The only exception is `Restore` in [Service](../03-loader/service.md): it writes back this unit's own saved calibration, after a hold on the screen |
+| write the rest of the SPI NOR in any other way than through the **stock updater** with an `.iso` whose stage-0 emulation passed | a hang after BT0 can only be fixed through FEL mode (case open) |
 | write the FPGA's configuration flash or its security bits | the stock design must stay there; this stack only loads designs into SRAM |
 | run the stock "System calibration" procedures from an app or a script, or while experimenting | they write NOR |
 | load an FPGA design that has not passed the pin check | two outputs driving one net can damage the FPGA or the CPU |
@@ -40,9 +40,9 @@ because the data pull-up stops fast charging.
 
 1. A copy of the whole internal disk, read on the PC through "USB connect":
    [02-install/2-backup.md](../02-install/2-backup.md).
-2. A copy of the 2 MB SPI NOR, **especially `0x1EB000`–`0x1FFFFF`**. The NOR reader `tools/nor_backup.py` (read-only,
-   reads twice and compares) works only through the legacy plugin inside the stock firmware. The current loader and
-   apps have no NOR read command ❓. Steps and limits: [02-install/2-backup.md](../02-install/2-backup.md).
+2. A copy of the 2 MB SPI NOR, **especially `0x1EB000`–`0x1FFFFF`**. The app Service makes it, reads twice and
+   compares: [03-loader/service.md](../03-loader/service.md). Other ways:
+   [02-install/2-backup.md](../02-install/2-backup.md).
 3. Every file you replace (loader, apps, designs, calibration): keep a copy on the **PC**, not on the device. The tools
    write these copies to the folder you pass with `--rollback-dir`.
 
@@ -76,9 +76,13 @@ These are open gaps, not solved problems.
 5. **ESP module powered while the device is off.** The module runs from the battery past the power switch. Its
    firmware must not drive pins of unpowered chips; every build is checked for this, and with the device off all
    lines are inputs. The effect of a firmware that broke this rule is unknown ❓.
+6. **A power cut during `Restore` in Service.** The calibration can be left half old and half new; the firmware is not
+   touched. The way back is to repeat the restore from the same file. Tried on a PC model only 🟡.
 
 ## Known limits
 
-- Recovery through FEL mode was never needed or tried ❓:
-  [recovery.md](recovery.md#when-the-device-does-not-boot-at-all).
+- FEL mode of a device that does not start needs the case open and was never tried ❓:
+  [recovery.md](recovery.md#when-the-device-does-not-boot-at-all). The recovery mode started from Service works, but
+  only
+  while the loader works.
 - Stage 0 lives in NOR and is never changed after install, so the damaged-header case above stays as it is.

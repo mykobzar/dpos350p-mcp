@@ -1,7 +1,7 @@
 # How the device boots, and what is in the SPI NOR
 
 For developers and curious device users: the boot sequence, how the stock updater writes the SPI NOR, the NOR map with
-the places stage 0 changes, and why nothing else in this stack writes the NOR. This is how the stack adds its own apps
+the places stage 0 changes, and what this stack does with the NOR. This is how the stack adds its own apps
 while the stock firmware stays intact.
 
 Sources: static analysis of the stock boot code (from a public NOR dump of another DPOS350P on the same firmware) and
@@ -63,7 +63,7 @@ backup matched it in BT0 and the updater ✅; its firmware area matched the patc
 | `0x0DC79C` | stage-0 hook: one `bl` instruction (firmware address `0x4003477c`) | 4 | stock updater, from the patched `.iso` |
 | `0x13BF20`–`0x13CF00` | stage-0 code in a zero gap (firmware addresses `0x40093f00`–`0x40094ee0`) | ≤ `0xfe0` | stock updater, from the patched `.iso` |
 | `0x13E855`–`0x1EAFFF` | free | | nobody |
-| `0x1EB000`–`0x1FFFFF` | **settings and factory calibration of this unit** | | stock firmware menus only (below). **Never erase; nothing replaces it** |
+| `0x1EB000`–`0x1FFFFF` | **settings and factory calibration of this unit** | | stock firmware menus (below) and `Restore` of the app Service. **Never erase; nothing replaces it** |
 
 The NOR offsets of the hook and the gap are computed 🟡: firmware address − `0x40000000` + `0x51020` gives the `.iso`
 offset, and NOR offset = `.iso` offset + `0x57000`.
@@ -79,11 +79,17 @@ From analysis of the stock firmware:
 | `0x1F0000` | generator calibration |
 | `0x1EB000`, `0x1EC000`, `0x1F2000` | the factory test |
 
-## This stack writes nothing to the NOR
+## What this stack does with the NOR
 
-- The loader and the apps contain no NOR write code.
+- The loader, the scope app and RADIO contain no NOR write code.
+- The app Service reads the whole NOR. Its `Restore` writes the calibration blocks `0x1EB000`–`0x1F2FFF` and
+  `0x1FB000`–`0x1FFFFF` (13 sectors of 4 KB), only sectors that differ, and only from a file saved on the same unit. The
+  settings `0x1F3000`–`0x1FAFFF` and everything below `0x1EB000` are never written. The list of sectors is fixed in
+  `mcpscope/tools/service/app/src/nor_wr.c`.
+- For the recovery mode Service puts the NOR to sleep (command `0xB9`) and resets the CPU; the PC program wakes it
+  (`0xAB`).
 - The app core's SPI driver for the ESP module keeps the NOR chip select high and uses only the read command `0x03`
   for the NOR.
-- The only NOR change you make is installing the patched `.iso` with the stock updater, once.
+- The only other NOR change you make is installing the patched `.iso` with the stock updater, once.
 
 Disk and memory maps: [disk-and-memory.md](disk-and-memory.md).

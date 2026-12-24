@@ -1,0 +1,71 @@
+# Manual analysis for gate_service.py: the places its tools cannot decide. Build of the app "Service", APP.BIN
+# c192f951a9beff9ca07fff83cfd032f3747650f9f7d57c3acb580afeb36a16bd (SV_LEVEL 3).
+# Every place was read in the listing below and in the source; the instructions are quoted from the listing.
+# Formats (gate_c1.py): pio ADDRESS WORD PINS reason | nonpio ADDRESS WORD reason | unvisited FUNCTION COUNT reason;
+# (gate_service.py): site ADDRESS WORD reason. After any change of the build read every place again; do not only move addresses.
+listing-sha256 3c418e78cf54d1001235e64416a48a55e227e864fb9b6faef2b5d3b7b0454b7e
+# ---- port registers: the value cannot be determined by pincheck
+pio 43803cb0 e58218a0 PE16..PE31=r put (fpga_bus.c) +0x54: "ldr r3, [r2, #0x8a0]; bic r3, r3, #0xff00; orr r1, r3, r5, lsl #8": r5 = argument b; bits 0...7 and 16...31 go back as read if b <= 0xFF. All 13 calls of put give r1 <= 0xFF: wr_raw "lsr r1, r6, #8" and "uxtb r1, r6" (r6 = address, both callers of wr_raw pass 3: 43804654, 43804670), "ldrb r1, [r4, #1]!"; fpga_r16 "lsr r1, r8, #8" and "uxtb r1, r8" (r8 = address, both callers pass a constant: 2 at 4380e630, 1 at 43817dfc); fpga_id_read r4 = 0 (438042a8), 1, 0, 0x6C; fpga_bus_power_off 3, 1, 3, 1. So only D0...D7 change; PE20, PE21, PE22, PE24 stay as read. pincheck does not derive this across functions
+pio 43804588 e5834894 PE8..PE15=0 fpga_bus_power_off (fpga_bus.c) +0x40: "mov r4, r0" (argument family), "cmp r4, #0; bne 43804644": the store is reached only with r4 = 0; the two calls of put in between save and restore r4 (push/pop {r4...r8}). PE_CFG1 = 0: D0...D7 inputs (P-E1). pincheck does not follow the condition
+pio 4380a4f4 15853848 PC0=3,PC1=3,PC2=3,PC3=3,PC4..PC7=r spi_esp_open (spi_esp.c) +0x118: "ldr r3, [r5, #0x848]" (PC_CFG0), "movw r2, #0x3333; uxth r1, r3; cmp r1, r2; bfcne r3, #0, #16; orrne r3, r3, r2; strne": written only when the field is not 0x3333 yet; PC0...PC3 = function 3 (SPI0), bits 16...31 as read. pincheck does not analyse BFC
+pio 43819948 e58438d0 PF0=1,PF1=1,PF2=1,PF3=1,PF4=1,PF5=1,PF6..PF15=r sdmmc_init (sdmmc.c inside sv_sd.c) +0x68: "ldr r3, [r4, #0x8d0]; bfc r3, #0, #12; orr r3, r3, #0x550; orr r3, r3, #5; str": bits 0...11 = 0x555, PF0...PF5 pull-up (Ch-015), bits 12...31 as read. pincheck does not analyse BFC
+# ---- stores to an address known only as peripheral: not PIO
+nonpio 43800d54 e5832000 irq_init+0x50: r3 = 0x01C81180 ("mov r3, #0x1180; movt r3, #0x1c8" at 43800d44/50), +4 per pass up to r0 = (0x720460 + n/32) * 4 = 0x01C81180 + n/8, n <= 160; GICD_ICENABLER: GIC, not PIO
+nonpio 43800d5c e58320fc irq_init+0x58: r3 = 0x01C81180 ("mov r3, #0x1180; movt r3, #0x1c8" at 43800d44/50), +4 per pass up to r0 = (0x720460 + n/32) * 4 = 0x01C81180 + n/8, n <= 160; [r3 + 0xfc] after the +4 = GICD_ICPENDR (0x01C81280...): GIC, not PIO
+nonpio 43800d60 e58321fc irq_init+0x5c: r3 = 0x01C81180 ("mov r3, #0x1180; movt r3, #0x1c8" at 43800d44/50), +4 per pass up to r0 = (0x720460 + n/32) * 4 = 0x01C81180 + n/8, n <= 160; [r3 + 0x1fc] after the +4 = GICD_ICACTIVER (0x01C81380...): GIC, not PIO
+nonpio 43800d9c e580e000 irq_init+0x98: r0 = r3 + 0x1400, r3 = 0x01C80000 + r2 ("add r3, r2, #0x1c80000"), r2 = 32, 36 ... < r1 <= 160; GICD_IPRIORITYR: GIC, not PIO
+nonpio 43800da0 e583c000 irq_init+0x9c: r3 + 0x1800, r3 = 0x01C80000 + r2 ("add r3, r2, #0x1c80000"), r2 = 32, 36 ... < r1 <= 160; GICD_ITARGETSR: GIC, not PIO
+nonpio 43805558 e5c02000 ep0_tx_next+0xdc: r0 = 0x01C19000 ("movne r0, #0x9000; movtne r0, #0x1c1"; the eq case jumps over the loop at 4380554c): USB endpoint 0 FIFO, not PIO
+nonpio 43806394 15832810 usb_init+0x1c8: r3 = 0x01C1A000 ("movne r3, #0xa000; movtne r3, #0x1c1"), same condition as the store; [r3 + 0x810] = 0x01C1A810, bit 1 off: USB PHY, not PIO
+nonpio 43806d88 e4c32001 usb_events+0x424: reached only when r9 <= 7 ("cmp r9, #7 ... bhi 43806d94"), then r3 = sp + 36 ("addls r3, sp, #36") and at most 3 bytes: stack, not PIO
+nonpio 43807000 e4c10001 usb_events+0x69c: two ways here. After whole words: r1 = 0x4383d1c4 (word at 43807fbc) + 4 * number of words - 4 bytes = the tail (at most 3 bytes) behind the words written from 0x4383d1c0; fewer than 4 bytes (43807740): r1 = 0x4383d1c0. Both inside the buffer ctl_stage (0x4383d1c0...0x4383d3bf, app.syms). The byte is read from 0x01C19008, the store goes to RAM, not PIO
+nonpio 43807d44 05c31042 usb_events+0x13e0: r3 = 0x01C19000 ("moveq r3, #0x9000; movteq r3, #0x1c1"), same condition as the store; [r3 + 0x42]: USB controller register, not PIO
+# ---- instructions the analysis did not reach
+unvisited vectors 7 start.S: vector table, seven "ldr pc, [pc, #...]" at 438000a4...438000bc: jumps to the handlers of this listing, no stores
+unvisited build 1 43802464 "nop": alignment behind an unconditional branch; not reachable, not a store
+unvisited fb_fill 1 43802a74 "word 0": alignment behind an unconditional branch; not reachable, not a store
+unvisited fb_init 1 43802bc4 "nop": alignment behind an unconditional branch; not reachable, not a store
+# ---- a peripheral address, or a value joined with one, written to RAM: could a store through it stay unseen?
+site 43805570 e58c0000 ep0_tx_next+0xf4: the new ep0_ptr = r0 + r4; r0 is [ip] = the old ep0_ptr on both ways here (loaded at 438054d0 or again at 43805560): a RAM pointer to the reply, only read through
+site 43805f70 e5825028 usb_stream_start: the value is half of the 64-bit byte count given to usb_stream_start (r0, r1). Two callers: usb_events 43807fb4 (count from the setup packet at sp+36, or 0) and usb_poll 43809708 (start_total, stored here before): never an address made by the program. Marked only because r0, r1 are loaded conditionally there after registers that held a USB address. Read again only as a number (dma_fill compares and subtracts it)
+site 43805f88 e582402c usb_stream_start: the value is half of the 64-bit byte count given to usb_stream_start (r0, r1). Two callers: usb_events 43807fb4 (count from the setup packet at sp+36, or 0) and usb_poll 43809708 (start_total, stored here before): never an address made by the program. Marked only because r0, r1 are loaded conditionally there after registers that held a USB address. Read again only as a number (dma_fill compares and subtracts it)
+site 43805f90 e5815000 usb_stream_start: the value is half of the 64-bit byte count given to usb_stream_start (r0, r1). Two callers: usb_events 43807fb4 (count from the setup packet at sp+36, or 0) and usb_poll 43809708 (start_total, stored here before): never an address made by the program. Marked only because r0, r1 are loaded conditionally there after registers that held a USB address. Read again only as a number (dma_fill compares and subtracts it)
+site 43805f98 e5814004 usb_stream_start: the value is half of the 64-bit byte count given to usb_stream_start (r0, r1). Two callers: usb_events 43807fb4 (count from the setup packet at sp+36, or 0) and usb_poll 43809708 (start_total, stored here before): never an address made by the program. Marked only because r0, r1 are loaded conditionally there after registers that held a USB address. Read again only as a number (dma_fill compares and subtracts it)
+site 438060c4 e5835000 usb_stream_start: the value is half of the 64-bit byte count given to usb_stream_start (r0, r1). Two callers: usb_events 43807fb4 (count from the setup packet at sp+36, or 0) and usb_poll 43809708 (start_total, stored here before): never an address made by the program. Marked only because r0, r1 are loaded conditionally there after registers that held a USB address. Read again only as a number (dma_fill compares and subtracts it)
+site 438060cc e5834004 usb_stream_start: the value is half of the 64-bit byte count given to usb_stream_start (r0, r1). Two callers: usb_events 43807fb4 (count from the setup packet at sp+36, or 0) and usb_poll 43809708 (start_total, stored here before): never an address made by the program. Marked only because r0, r1 are loaded conditionally there after registers that held a USB address. Read again only as a number (dma_fill compares and subtracts it)
+site 43806fa0 e58d0018 usb_events+0x63c: r0 = ip - 4, ip = min(r9, 512) = length of the packet: a number, spilled to the stack
+site 43806fb0 e58d0014 usb_events+0x64c: r0 = (ip - 4) / 4: a number, spilled to the stack
+site 43807088 e5832008 usb_events+0x724: ring write counter r2 = [r3, #8] + ip, ip = packet length <= 512: a number, used only masked with the size of the ring
+site 438070ac e58530a4 usb_events+0x748: statistics, r3 = [r5, #0xa4] + ip (packet length): a number
+site 438073bc e5823000 usb_events+0xa58: ep0_ptr = address of the reply. The way from 43807394 has r0 = 0 and leaves at 438073a8; the other one is 43807738, reached from nine places: r3 = 0x4384eef0 (reply buffer in RAM; at 438077e0 set under the same condition as the jump) or 0x43823468, 0x4382345c (constant descriptors). Never a peripheral address; ep0_tx_next only reads through it
+site 43808154 e5830000 usb_events+0x17f0: r0 = min(r1, 30000), "movcc r0, r1; movcs r0, r2" cover both cases: a number
+site 43808d88 e5843008 usb_poll+0x938: a real peripheral address: 0x01C19004 (USB endpoint 1 FIFO), the destination word of the DMA descriptor. The DMA writes to the USB FIFO, never to PIO or SPI0; the program does not store through it
+site 43814380 e5837002 sv_buttons+0x4b4: 0x01C402E0 is not an address but two halfwords, x = 736 and y = 452 of a button ("mov r7, #0x2e0; movt r7, #0x1c4" at 43814354, 4381435c); r3 = the list of buttons on the stack of the caller
+site 4381442c e58c5002 sv_buttons+0x560: 0x01C40004 is not an address but two halfwords, x = 4 and y = 452 of a button ("mov r5, #4; movt r5, #0x1c4" at 438143e8, 438143f8)
+site 438144a0 e5834002 sv_buttons+0x5d4: 0x01C402E0 is not an address but two halfwords, x = 736 and y = 452 of a button ("mov r4, #0x2e0; movt r4, #0x1c4" at 438145dc, 438145e0, then the jump from 438145f4 to 4381449c); the two other ways here (straight on and from 438144e0) have r4 = 0x00C40004, x = 4 and y = 196
+site 43819dc4 e58d200c sv_sd_up+0x40: a real peripheral address: 0x01C20000 (CCU) spilled to sp+12. Loaded back at two places: 43819df8, then only a load from +0x28 (PLL_PERIPH0); 43819f08, then "str r2, [r3, #0x88]" at 43819f10 = 0x01C20088 SDMMC0_CLK = 0x8151000B (set_clock of sv_sd.c). pincheck does not see this one store; it is a clock register, not PIO
+# ---- the bytes that go to the flash through memory (step 7)
+site 4381a270 e5c02000 burst (nor_wr.c): sends the n bytes at r0. Called only by wr_cmd, three times. 4381a358 and 4381a470: the buffer at sp, whose byte 0 is the opcode of wr_cmd ("strb r0, [sp]" at 4381a320; the copy of the address starts at sp + 1, "strb ip, [r0, #1]!") and nothing writes byte 0 in between. 4381a3ac: the page data in pieces of 32 bytes, reached only when the first call returned 0 ("cmp r4, #0; movne r3, #0"), in the same transaction: the chip select goes high only at 4381a3e4 (TCR = 0xC4), so the chip takes them as data and not as an opcode. If a burst fails, the controller is reset (4381a408) before the chip select moves
+# ---- the end of a function that does not return
+site 438011a0 ebffffae power_off: the last instruction is "bl sys_reset"; sys_reset ends in "b ." (4380109c) and has no return
+site 4380ea28 ebffc9bb app_main: the last instruction is "bl power_off"; power_off ends in the endless loop 43801198...4380119c or in sys_reset (see 438011a0) and has no return
+# ---- indirect calls: only to functions of this listing, which pincheck analyses with unknown arguments
+site 438000a0 e59ff018 vectors: "ldr pc, [pc, #24]" takes the word 438000c0 = 43800188, a handler of start.S
+site 438000f8 e8fd900f exc_irq: return from the interrupt, "ldm sp!, {r0-r3, ip, pc}^" of the registers pushed at 438000e0
+site 43800ef4 e12fff32 irq_dispatch: handlers[id]; irq_register has two callers with constants: tick0 (438013ec) and usb_isr (43806654)
+site 43809968 e12fff13 send_frame: out() of the protocol context; proto_ctx_init has one caller, usb_set, with link_out (main.c); without a context proto_out, also main.c
+site 43809f84 e12fff32 proto_feed: the same out() of the protocol context
+site 4380f254 e12fff33 fire (sv_app.c): env.stock_design = stock_design (main.c), a constant of app_main (4380e3d8), first word of the state
+site 4381465c e12fff33 sv_screen: constant table pg[] of the seven page functions (service_ui.c), index s->page
+site 43819410 e12fff33 ck_step: constant table step[] (43823ff0) of the six checks (checks.c)
+site 4381d338 e12fff33 compose (fn_core.c): the draw function given by main.c: draws into the frame buffer
+site 4381d3b0 e12fff33 compose (fn_core.c): the draw function given by main.c: draws into the frame buffer
+site 4381d35c e12fff37 compose (fn_core.c): cfg.send = send (main.c, draw_init), the copy to the screen memory
+site 4381d3d4 e12fff36 compose (fn_core.c): cfg.send = send (main.c, draw_init), the copy to the screen memory
+# ---- immediates that become a peripheral address after a shift (pincheck does not tag them)
+site 43800d34 e2800872 irq_init: (0x720460 + n/32) << 2 = the end of the GICD_ICENABLER loop, only compared
+site 43800e10 e2833872 irq_enable: (0x720440 + id/32) << 2 = 0x01C81100 + ..., id < number of lines <= 160: GICD_ISENABLER, not PIO
+site 43800e48 e2833872 irq_disable: (0x720460 + id/32) << 2 = 0x01C81180 + ..., id < number of lines <= 160: GICD_ICENABLER, not PIO
+site 43800eb8 e2833872 irq_dispatch: (0x720460 + id/32) << 2, the same irq_disable inlined, id < number of lines: GICD_ICENABLER, not PIO
+site 43800f8c e2833872 irq_line_level: (0x720460 + id/32) << 2, id 32...159: GICD_ICENABLER and, at +0x100, GICD_ICPENDR, not PIO
+site 43800f90 e28cc872 irq_line_level: (0x720700 + id/16) << 2 = 0x01C81C00 + ..., id 32...159: GICD_ICFGR, not PIO

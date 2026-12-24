@@ -1,0 +1,9 @@
+format=1
+name=Service
+text=Device info, checks, backup, calibration, recovery
+version=1.0
+firmware=APP.BIN
+icon=ICON.565
+tmp=0
+sum.APP.BIN=204128,E7F46EF1
+sum.ICON.565=4608,299565D3

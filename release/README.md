@@ -2,7 +2,7 @@
 
 For anyone who owns the device: the files that let you install the stack without the ARM toolchain and without a Gowin
 licence (the FPGA designs can only be built with Gowin EDA). They are byte-identical to the builds running on the test
-unit (stock firmware 2025-06-19). State as of 2026-12-22.
+unit (stock firmware 2025-06-19). State as of 2026-12-24.
 
 > **Warning.** Verified on one unit only. Read [docs/01-overview/safety.md](../docs/01-overview/safety.md) before you
 > install anything.
@@ -28,14 +28,17 @@ Expected: every line ends with `OK`. If one does not, do not install that file.
 | `loader/DPOSMCP.BIN` | the loader | 2.6.0, build string `mcpscope-ldr60`, 90 772 bytes, sha256 `05b0195f9b685f89895306d426e6b47b5f543a488d79132100261f94f4e98855`; same sha256 as `mcpscope/ref/l60/SHA256SUMS`. Previous published version: 2.4.1 (75 476 bytes, sha256 `c724e5ac8cf6d324dd94d0651ec384ed308a0377f412c63e7d7deeee2aa7a8e6`) | `/DPOSMCP.BIN` in the disk root | [docs/02-install/4-loader.md](../docs/02-install/4-loader.md) |
 | `C1TEST/` (`APP.BIN`, `APP.INF`, `ICON.565`, `FPGA/0000F2FA.FPG`) | the scope app folder | app 0.2.0 (`APP.BIN` 269 168 bytes), FPGA design FAST `0xF2FA`, menu icon `ICON.565`; same hashes as `mcpscope/ref/p10b/pkg/FILES_FOR_DEVICE.sha256` | `/apps/C1TEST/` | [docs/05-scope](../docs/05-scope/README.md) |
 | `RADIO/` (`APP.BIN`, `APP.INF`, `ICON.565`, `FPGA/0000F60{1,2,3}.FPG`) | the RADIO app folder; **GPL-2.0** (see [radio/LICENSE](../radio/LICENSE)), sources in `radio/` | app 0.1.0 (`APP.BIN` 550 068 bytes), default FPGA design `0xF603`; same hashes as `radio/common/pkg/FILES_FOR_DEVICE.sha256` | `/apps/RADIO/` | [docs/07-radio](../docs/07-radio/README.md) |
+| `SERVICE/` (`APP.BIN`, `APP.INF`, `ICON.565`) | the Service app folder | app 1.0 (`APP.BIN` 204 128 bytes), no FPGA design of its own | `/apps/SERVICE/` | [docs/03-loader/service.md](../docs/03-loader/service.md) |
 
 ## Notes
 
-- Both apps need the **ESP module** ([docs/04-esp32](../docs/04-esp32/README.md)): the loader loads an app's FPGA
-  design through it. Without the module only "Standard" and apps without their own design can run.
+- `C1TEST` and `RADIO` need the **ESP module** ([docs/04-esp32](../docs/04-esp32/README.md)): the loader loads an
+  app's FPGA
+  design through it. Without the module only "Standard" and apps without their own design, such as Service, can run.
 - `RADIO/APP.INF` also lists the designs `0xF601` and `0xF602`. They are not the default and the app refuses them; the
   files are included so that the folder matches its `APP.INF`.
-- Both apps read this device's calibration from the disk if it is there (`cal=optional` in `APP.INF`). No calibration
+- `C1TEST` and `RADIO` read this device's calibration from the disk if it is there (`cal=optional` in `APP.INF`). No
+  calibration
   file is included: a calibration belongs to one unit only. See
   [docs/05-scope/calibration.md](../docs/05-scope/calibration.md).
 - Install app folders only with the installer: it checks sizes and CRCs from `APP.INF`, writes `*.new` files first and

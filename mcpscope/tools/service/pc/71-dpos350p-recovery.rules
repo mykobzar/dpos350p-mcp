@@ -1,0 +1,2 @@
+# DPOS350P in the recovery mode of its CPU (FEL, Allwinner 1f3a:efe8): access for the group plugdev
+SUBSYSTEM=="usb", ATTR{idVendor}=="1f3a", ATTR{idProduct}=="efe8", MODE="0660", GROUP="plugdev"

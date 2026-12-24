@@ -52,8 +52,9 @@ loading an app's own FPGA design (the scope app `C1TEST` and `RADIO` both have o
 ## Safety
 
 - **Verified on one unit only.** Nothing was tried on a second device or another firmware version.
-- **Never erase or write SPI NOR `0x1EB000`–`0x1FFFFF`.** It holds this unit's factory calibration and settings. Nothing
-  in this project writes NOR; the stock updater writes only `0x58000`–`0x13E855`
+- **Never erase or write SPI NOR `0x1EB000`–`0x1FFFFF`.** It holds this unit's factory calibration and settings. In
+  this project only `Restore` of the app [Service](../03-loader/service.md) writes there, from this unit's own copy;
+  the stock updater writes only `0x58000`–`0x13E855`
   ([../09-reference/boot-and-flash.md](../09-reference/boot-and-flash.md)).
 - **Flash an `.iso` only after the stage-0 emulation passed on that exact file** ([3-stage0.md](3-stage0.md)). The
   worst case is a stage 0 that hangs on every start; that can only be fixed in FEL mode, with the case open.

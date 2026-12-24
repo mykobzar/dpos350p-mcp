@@ -20,12 +20,14 @@ own FPGA design the ESP module, and 50 % battery to start it.
 |---|---|---|---|---|
 | `release/C1TEST/` | the scope app | 0.2.0 | FAST `0xF2FA` | [../05-scope/README.md](../05-scope/README.md) |
 | `release/RADIO/` | FM and DAB+ receiver | 0.1.0 | `0xF603` (default) | [../07-radio/README.md](../07-radio/README.md) |
+| `release/SERVICE/` | checks, backup, calibration, recovery mode | 1.0 | none (stock design) | [service.md](service.md) |
 
-- Both apps need the **ESP module**: the loader loads their FPGA designs through it. Without the module only
-  "Standard" and apps without their own design can start.
+- `C1TEST` and `RADIO` need the **ESP module**: the loader loads their FPGA designs through it. Without the module only
+  "Standard" and apps without their own design, such as Service, can start.
 - `RADIO/APP.INF` also lists the designs `0xF601` and `0xF602`; the files are in the folder so that it matches its
   `APP.INF`, but the app refuses to run with them.
-- Both apps read this device's calibration from the disk if it is there (`cal=optional` in `APP.INF`). No calibration
+- `C1TEST` and `RADIO` read this device's calibration from the disk if it is there (`cal=optional` in `APP.INF`). No
+  calibration
   is shipped: it belongs to one unit only ([../05-scope/calibration.md](../05-scope/calibration.md)).
 
 Check the files first: `cd release && sha256sum -c SHA256SUMS`.
@@ -51,7 +53,8 @@ rollback folder on the PC (an absolute path).
    ```
    Expected: exit code 0, and `apps` shows the app as whole.
 
-For `RADIO`, use `--name RADIO --src release/RADIO`. Over USB, add `--port usb` (the tool then calls
+For `RADIO`, use `--name RADIO --src release/RADIO`; for Service, `--name SERVICE --src release/SERVICE`. Over USB,
+add `--port usb` (the tool then calls
 `mcpscope/tools/l3/installer.py install --port usb` with the same options).
 
 ### Why an interrupted install is safe
@@ -101,7 +104,8 @@ Or tap the row twice on the device ([menu.md](menu.md#start-an-item)). `--design
 `APP.INF`; without it the default design is loaded. The tool follows the start for up to 30 s (`--follow`) and prints
 the outcome or the refusal.
 
-To stop, reboot into the loader: from the app itself, or with a PC command the app supports, but only while the stock
+To stop, reboot into the loader: from the app itself (in Service the key `Exit`), or with a PC command the app
+supports, but only while the stock
 FPGA design is loaded. With an app's own FPGA design loaded, power the device off and on.
 
 ## Roll back

@@ -14,7 +14,9 @@ explained in the [root README](../README.md#confidence-marks).
 4. [03-loader/README.md](03-loader/README.md) — the menu, "Standard", apps, the PC tool, loader updates.
 5. [03-loader/patched-firmware.md](03-loader/patched-firmware.md) — start patched builds of the factory firmware from
    the menu (no ESP module needed); [03-loader/own-patched-build.md](03-loader/own-patched-build.md) for your own build.
-6. [01-overview/recovery.md](01-overview/recovery.md) — every way back, from easiest to hardest.
+6. [03-loader/service.md](03-loader/service.md) — check the device, back up its flash, restore its calibration (no ESP
+   module needed).
+7. [01-overview/recovery.md](01-overview/recovery.md) — every way back, from easiest to hardest.
 
 ### Module fitter: add the ESP module
 
@@ -54,7 +56,7 @@ explained in the [root README](../README.md#confidence-marks).
 |---|---|
 | [01-overview](01-overview/README.md) | what the stack is, its status, safety, the ways back, the glossary |
 | [02-install](02-install/README.md) | how to install stage 0 and the loader, and how to remove them |
-| [03-loader](03-loader/README.md) | how to use the loader: menu, PC tool, apps, patched firmware variants, updates |
+| [03-loader](03-loader/README.md) | how to use the loader: menu, PC tool, apps, Service, patched firmware variants, updates |
 | [04-esp32](04-esp32/README.md) | how to fit, flash, set up and check the ESP module |
 | [05-scope](05-scope/README.md) | what the scope app does, its calibration and measured performance |
 | [06-mcp](06-mcp/README.md) | how to connect a PC program or an AI agent |

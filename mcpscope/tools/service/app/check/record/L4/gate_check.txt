@@ -1,0 +1,379 @@
+0. pin table: S0 §2, §4 + Ch-015 (--cal-write: PF0…PF5 — only function 2 SDC0, pull-up; level and drive strength — not allowed)
+1. rebuild from scratch: local; toolchain ~/opt/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi (arm-none-eabi-gcc (Arm GNU Toolchain 14.2.Rel1 (Build arm-14.52)) 14.2.1 20241119)
+   APP.BIN: 491368489b27d935595f1d7863690b41bdec0a742bf945a5886fa0de0f30c6cd  rebuilt 491368489b27d935595f1d7863690b41bdec0a742bf945a5886fa0de0f30c6cd — match
+   APP.INF: db36f1b61ec3a3d04b63cee4d9cdf003de328a3e6dc7d6377d88618f817c92f7  rebuilt db36f1b61ec3a3d04b63cee4d9cdf003de328a3e6dc7d6377d88618f817c92f7 — match
+   ICON.565: e58f23359dc79e5591149809280ea779992f1eb63ff79f4b729baaa022bef39e  rebuilt e58f23359dc79e5591149809280ea779992f1eb63ff79f4b729baaa022bef39e — match
+   build sources: build/service/g4/SOURCES.sha256
+2. port E test: violations 0, warnings 22 (WARN FALSEWR_PE1FALL)
+3. pincheck: listing 73121d7bf3073084; listing = image False; coverage 32770/32825; PIO store sites 81; mismatches 46; unanalysed 358; calls outside the listing 49; exit code 1
+4. store sites to port registers (81):
+   wbyte+0x30 (43802d90: str r3, [r4, #0x8e8])  0x01c208e8 PG_DAT ← [0x01c208e8] & 0xffffffbf | ?(0x00000040) :: PG6=?
+   wbyte+0x40 (43802da0: str r3, [r4, #0x8d8])  0x01c208d8 PG_CFG ← [0x01c208d8] & 0xf0ffffff | 0x01000000 :: PG6=1
+   wbyte+0x54 (43802db4: str r3, [r4, #0x8e8])  0x01c208e8 PG_DAT ← [0x01c208e8] & 0xffffff7f | 0x00000080 :: PG7=1
+   wbyte+0x68 (43802dc8: str r3, [r4, #0x8e8])  0x01c208e8 PG_DAT ← [0x01c208e8] & 0xffffff7f :: PG7=0
+   wbyte+0x7c (43802ddc: str r3, [r4, #0x8d8])  0x01c208d8 PG_CFG ← [0x01c208d8] & 0xf0ffffff :: PG6=0
+   wbyte+0x90 (43802df0: str r3, [r4, #0x8e8])  0x01c208e8 PG_DAT ← [0x01c208e8] & 0xffffff7f | 0x00000080 :: PG7=1
+   wbyte+0xac (43802e0c: str r2, [r4, #0x8e8])  0x01c208e8 PG_DAT ← [0x01c208e8] & 0xffffff7f :: PG7=0
+   stop+0x18 (43802e50: str r3, [r4, #0x8e8])  0x01c208e8 PG_DAT ← [0x01c208e8] & 0xffffffbf :: PG6=0
+   stop+0x28 (43802e60: str r3, [r4, #0x8d8])  0x01c208d8 PG_CFG ← [0x01c208d8] & 0xf0ffffff | 0x01000000 :: PG6=1
+   stop+0x3c (43802e74: str r3, [r4, #0x8e8])  0x01c208e8 PG_DAT ← [0x01c208e8] & 0xffffff7f | 0x00000080 :: PG7=1
+   stop+0x50 (43802e88: str r3, [r4, #0x8e8])  0x01c208e8 PG_DAT ← [0x01c208e8] & 0xffffffbf | 0x00000040 :: PG6=1
+   stop+0x60 (43802e98: str r3, [r4, #0x8d8])  0x01c208d8 PG_CFG ← [0x01c208d8] & 0xf0ffffff | 0x01000000 :: PG6=1
+   start+0x18 (43802ebc: str r3, [r4, #0x8e8])  0x01c208e8 PG_DAT ← [0x01c208e8] & 0xffffffbf | 0x00000040 :: PG6=1
+   start+0x28 (43802ecc: str r3, [r4, #0x8d8])  0x01c208d8 PG_CFG ← [0x01c208d8] & 0xf0ffffff | 0x01000000 :: PG6=1
+   start+0x34 (43802ed8: str r3, [r4, #0x8e8])  0x01c208e8 PG_DAT ← [0x01c208e8] & 0xffffff7f | 0x00000080 :: PG7=1
+   start+0x48 (43802eec: str r3, [r4, #0x8e8])  0x01c208e8 PG_DAT ← [0x01c208e8] & 0xffffffbf :: PG6=0
+   start+0x58 (43802efc: str r3, [r4, #0x8d8])  0x01c208d8 PG_CFG ← [0x01c208d8] & 0xf0ffffff | 0x01000000 :: PG6=1
+   start+0x6c (43802f10: str r3, [r4, #0x8e8])  0x01c208e8 PG_DAT ← [0x01c208e8] & 0xffffff7f :: PG7=0
+   gt_read+0x8c (43802fa8: str r3, [r4, #0x8d8])  0x01c208d8 PG_CFG ← [0x01c208d8] & 0xf0ffffff :: PG6=0
+   gt_read+0xa4 (43802fc0: str r3, [r4, #0x8e8])  0x01c208e8 PG_DAT ← [0x01c208e8] & 0xffffff7f | 0x00000080 :: PG7=1
+   gt_read+0xc4 (43802fe0: str r3, [r4, #0x8e8])  0x01c208e8 PG_DAT ← [0x01c208e8] & 0xffffff7f :: PG7=0
+   gt_read+0xe0 (43802ffc: str r3, [r4, #0x8e8])  0x01c208e8 PG_DAT ← [0x01c208e8] & 0xffffffbf | ?(0x00000040) :: PG6=?
+   gt_read+0xf0 (4380300c: str r3, [r4, #0x8d8])  0x01c208d8 PG_CFG ← [0x01c208d8] & 0xf0ffffff | 0x01000000 :: PG6=1
+   gt_read+0x104 (43803020: str r3, [r4, #0x8e8])  0x01c208e8 PG_DAT ← [0x01c208e8] & 0xffffff7f | 0x00000080 :: PG7=1
+   gt_read+0x118 (43803034: str r3, [r4, #0x8e8])  0x01c208e8 PG_DAT ← [0x01c208e8] & 0xffffff7f :: PG7=0
+   gt_read+0x124 (43803040: str r3, [r4, #0x8d8])  0x01c208d8 PG_CFG ← [0x01c208d8] & 0xf0ffffff :: PG6=0
+   touch_poll+0x34 (43803084: str r1, [r2, #0x8e8])  0x01c208e8 PG_DAT ← [0x01c208e8] & 0xffffffbf | 0x00000040 :: PG6=1
+   touch_poll+0x44 (43803094: str r1, [r2, #0x8d8])  0x01c208d8 PG_CFG ← [0x01c208d8] & 0xf0ffffff | 0x01000000 :: PG6=1
+   touch_poll+0x50 (438030a0: str r1, [r2, #0x8e8])  0x01c208e8 PG_DAT ← [0x01c208e8] & 0xffffff7f | 0x00000080 :: PG7=1
+   touch_poll+0x60 (438030b0: str r1, [r2, #0x8d8])  0x01c208d8 PG_CFG ← [0x01c208d8] & 0x0fffffff | 0x10000000 :: PG7=1
+   from_csi+0x18 (43803ab4: str r3, [r4, #0x8ac])  0x01c208ac PE_PUL ← [0x01c208ac] & 0xffffff00 | 0x000000a1 :: PE0=1, PE1=0, PE2=2, PE3=2
+   from_csi+0x30 (43803acc: str r3, [r4, #0x890])  0x01c20890 PE_CFG ← [0x01c20890] & 0xffff00f0 :: PE0=0, PE2=0, PE3=0
+   from_csi+0x3c (43803ad8: str r5, [r4, #0x894])  0x01c20894 PE_CFG ← 0x00000000 :: PE8=0, PE9=0, PE10=0, PE11=0, PE12=0, PE13=0, PE14=0, PE15=0
+   from_csi+0x60 (43803afc: str r3, [r4, #0x8a0])  0x01c208a0 PE_DAT ← [0x01c208a0] & 0xfffffffd :: PE1=0
+   from_csi+0x7c (43803b18: str r3, [r4, #0x8a0])  0x01c208a0 PE_DAT ← [0x01c208a0] & 0xfffffff2 | 0x00000001 :: PE0=1, PE2=0, PE3=0
+   from_csi+0x94 (43803b30: str r3, [r4, #0x890])  0x01c20890 PE_CFG ← [0x01c20890] & 0xffff00f0 | 0x00001101 :: PE0=1, PE2=1, PE3=1
+   from_csi+0xa4 (43803b40: str r3, [r4, #0x8ac])  0x01c208ac PE_PUL ← [0x01c208ac] & 0xffffff00 :: PE0=0, PE1=0, PE2=0, PE3=0
+   strobe+0x30 (43803b90: str r3, [r4, #0x8a0])  0x01c208a0 PE_DAT ← [0x01c208a0] & 0xfffffffe :: PE0=0
+   strobe+0x48 (43803ba8: str r3, [r4, #0x8a0])  0x01c208a0 PE_DAT ← [0x01c208a0] & 0xfffffffe | 0x00000001 :: PE0=1
+   strobe+0x90 (43803bf0: str r2, [r3, #0x8a0])  0x01c208a0 PE_DAT ← [0x01c208a0] & 0xfffffffe :: PE0=0
+   strobe+0xcc (43803c2c: str r2, [r3, #0x8a0])  0x01c208a0 PE_DAT ← [0x01c208a0] & 0xfffffffe | 0x00000001 :: PE0=1
+   put+0x40 (43803c9c: str r3, [r2, #0x8a0])  0x01c208a0 PE_DAT ← [0x01c208a0] & 0xfffffff7 | ?(0x00000008) :: PE3=?
+   put+0x54 (43803cb0: str r1, [r2, #0x8a0])  0x01c208a0 PE_DAT ← [0x01c208a0] & 0x000000ff | ?(0xffffff00) :: PE8=?, PE9=?, PE10=?, PE11=?, PE12=?, PE13=?, PE14=?, PE15=?  [manual analysis: put (fpga_bus.c) +0x54: "ldr r3, [r2, #0x8a0]; bic r3, r3, #0xff00; orr r1, r3, r5, lsl #8": r5 = argument b; bits 0...7 and 16...31 go back as read if b <= 0xFF. All 13 calls of put give r1 <= 0xFF: wr_raw "lsr r1, r6, #8" and "uxtb r1, r6" (r6 = address, both callers of wr_raw pass 3: 43804654, 43804670), "ldrb r1, [r4, #1]!"; fpga_r16 "lsr r1, r8, #8" and "uxtb r1, r8" (r8 = address, both callers pass a constant: 2 at 4380e678, 1 at 43817e84); fpga_id_read r4 = 0 (438042a8), 1, 0, 0x6C; fpga_bus_power_off 3, 1, 3, 1. So only D0...D7 change; PE20, PE21, PE22, PE24 stay as read. pincheck does not derive this across functions]
+   put+0x74 (43803cd0: str r3, [r7, #0x8a0])  0x01c208a0 PE_DAT ← [0x01c208a0] & 0xfffffffb | 0x00000004 :: PE2=1
+   put+0x8c (43803ce8: str r3, [r7, #0x894])  0x01c20894 PE_CFG ← 0x11111111 :: PE8=1, PE9=1, PE10=1, PE11=1, PE12=1, PE13=1, PE14=1, PE15=1
+   fpga_bus_acquire+0x1c (43803da8: str r2, [r4, #0x894])  0x01c20894 PE_CFG ← 0x00000000 :: PE8=0, PE9=0, PE10=0, PE11=0, PE12=0, PE13=0, PE14=0, PE15=0
+   fpga_bus_acquire+0x3c (43803dc8: str r3, [r4, #0x8ac])  0x01c208ac PE_PUL ← [0x01c208ac] & 0xffffff00 | 0x000000a1 :: PE0=1, PE1=0, PE2=2, PE3=2
+   fpga_bus_acquire+0x4c (43803dd8: str r3, [r4, #0x890])  0x01c20890 PE_CFG ← [0x01c20890] & 0xffff00ff :: PE2=0, PE3=0
+   fpga_bus_acquire+0x64 (43803df0: str r3, [r4, #0x890])  0x01c20890 PE_CFG ← [0x01c20890] & 0xfffffff0 :: PE0=0
+   fpga_bus_acquire+0x74 (43803e00: str r3, [r4, #0x8a0])  0x01c208a0 PE_DAT ← [0x01c208a0] & 0xfffffffd :: PE1=0
+   fpga_bus_acquire+0x88 (43803e14: str r3, [r4, #0x890])  0x01c20890 PE_CFG ← [0x01c20890] & 0xffffff0f | 0x00000010 :: PE1=1
+   fpga_bus_acquire+0xb0 (43803e3c: str r3, [r4, #0x8a0])  0x01c208a0 PE_DAT ← [0x01c208a0] & 0xfffffff2 | 0x00000001 :: PE0=1, PE2=0, PE3=0
+   fpga_bus_acquire+0xcc (43803e58: str r3, [r4, #0x890])  0x01c20890 PE_CFG ← [0x01c20890] & 0xffff00f0 | 0x00001101 :: PE0=1, PE2=1, PE3=1
+   fpga_bus_acquire+0xdc (43803e68: str r3, [r4, #0x8ac])  0x01c208ac PE_PUL ← [0x01c208ac] & 0xffffff00 :: PE0=0, PE1=0, PE2=0, PE3=0
+   ready+0x84 (43803f30: str r1, [r2, #0x894])  0x01c20894 PE_CFG ← 0x00000000 :: PE8=0, PE9=0, PE10=0, PE11=0, PE12=0, PE13=0, PE14=0, PE15=0
+   ready+0x98 (43803f44: str r3, [r2, #0x8a0])  0x01c208a0 PE_DAT ← [0x01c208a0] & 0xfffffff7 :: PE3=0
+   ready+0xa8 (43803f54: str r3, [r2, #0x8a0])  0x01c208a0 PE_DAT ← [0x01c208a0] & 0xfffffffb :: PE2=0
+   wr_raw+0x68 (43803fd0: str r0, [r3, #0x894])  0x01c20894 PE_CFG ← 0x00000000 :: PE8=0, PE9=0, PE10=0, PE11=0, PE12=0, PE13=0, PE14=0, PE15=0
+   wr_raw+0x84 (43803fec: str r2, [r3, #0x8a0])  0x01c208a0 PE_DAT ← [0x01c208a0] & 0xfffffff7 :: PE3=0
+   wr_raw+0x94 (43803ffc: str r2, [r3, #0x8a0])  0x01c208a0 PE_DAT ← [0x01c208a0] & 0xfffffffb :: PE2=0
+   fpga_bus_gpio+0x50 (43804070: str r1, [r2, #0x894])  0x01c20894 PE_CFG ← 0x00000000 :: PE8=0, PE9=0, PE10=0, PE11=0, PE12=0, PE13=0, PE14=0, PE15=0
+   fpga_bus_gpio+0x64 (43804084: str r3, [r2, #0x8a0])  0x01c208a0 PE_DAT ← [0x01c208a0] & 0xfffffff7 :: PE3=0
+   fpga_bus_gpio+0x74 (43804094: str r3, [r2, #0x8a0])  0x01c208a0 PE_DAT ← [0x01c208a0] & 0xfffffffb :: PE2=0
+   fpga_r16+0x50 (43804198: str r2, [r5, #0x894])  0x01c20894 PE_CFG ← 0x00000000 :: PE8=0, PE9=0, PE10=0, PE11=0, PE12=0, PE13=0, PE14=0, PE15=0
+   fpga_r16+0x6c (438041b4: str r3, [r5, #0x8a0])  0x01c208a0 PE_DAT ← [0x01c208a0] & 0xfffffff7 :: PE3=0
+   fpga_r16+0x7c (438041c4: str r3, [r5, #0x8a0])  0x01c208a0 PE_DAT ← [0x01c208a0] & 0xfffffffb :: PE2=0
+   fpga_id_read+0x5c (438042ec: str r4, [r7, #0x894])  0x01c20894 PE_CFG ← 0x00000000 :: PE8=0, PE9=0, PE10=0, PE11=0, PE12=0, PE13=0, PE14=0, PE15=0
+   fpga_id_read+0x78 (43804308: str r3, [r7, #0x8a0])  0x01c208a0 PE_DAT ← [0x01c208a0] & 0xfffffff7 :: PE3=0
+   fpga_id_read+0x88 (43804318: str r3, [r7, #0x8a0])  0x01c208a0 PE_DAT ← [0x01c208a0] & 0xfffffffb :: PE2=0
+   fpga_id_read+0x15c (438043ec: str r3, [fp, #0x894])  0x01c20894 PE_CFG ← 0x00000000 :: PE8=0, PE9=0, PE10=0, PE11=0, PE12=0, PE13=0, PE14=0, PE15=0
+   fpga_id_read+0x170 (43804400: str r3, [fp, #0x8a0])  0x01c208a0 PE_DAT ← [0x01c208a0] & 0xfffffff7 :: PE3=0
+   fpga_id_read+0x180 (43804410: str r3, [fp, #0x8a0])  0x01c208a0 PE_DAT ← [0x01c208a0] & 0xfffffffb :: PE2=0
+   fpga_bus_power_off+0x40 (43804588: str r4, [r3, #0x894])  0x01c20894 PE_CFG ← | ?(0xffffffff) :: PE8=0, PE9=0, PE10=0, PE11=0, PE12=0, PE13=0, PE14=0, PE15=0  [manual analysis: fpga_bus_power_off (fpga_bus.c) +0x40: "mov r4, r0" (argument family), "cmp r4, #0; bne 43804644": the store is reached only with r4 = 0; the two calls of put in between save and restore r4 (push/pop {r4...r8}). PE_CFG1 = 0: D0...D7 inputs (P-E1). pincheck does not follow the condition]
+   fpga_bus_power_off+0x5c (438045a4: str r2, [r3, #0x8a0])  0x01c208a0 PE_DAT ← [0x01c208a0] & 0xfffffff7 :: PE3=0
+   fpga_bus_power_off+0x6c (438045b4: str r2, [r3, #0x8a0])  0x01c208a0 PE_DAT ← [0x01c208a0] & 0xfffffffb :: PE2=0
+   fpga_bus_power_off+0xc4 (4380460c: str r1, [r3, #0x894])  0x01c20894 PE_CFG ← 0x00000000 :: PE8=0, PE9=0, PE10=0, PE11=0, PE12=0, PE13=0, PE14=0, PE15=0
+   fpga_bus_power_off+0xe0 (43804628: str r2, [r3, #0x8a0])  0x01c208a0 PE_DAT ← [0x01c208a0] & 0xfffffff7 :: PE3=0
+   fpga_bus_power_off+0xf0 (43804638: str r2, [r3, #0x8a0])  0x01c208a0 PE_DAT ← [0x01c208a0] & 0xfffffffb :: PE2=0
+   spi_esp_open+0x118 (4380a4f4: strne r3, [r5, #0x848])  0x01c20848 PC_CFG ← | ?(0xffffffff) :: PC0=3, PC1=3, PC2=3, PC3=3  [manual analysis: spi_esp_open (spi_esp.c) +0x118: "ldr r3, [r5, #0x848]" (PC_CFG0), "movw r2, #0x3333; uxth r1, r3; cmp r1, r2; bfcne r3, #0, #16; orrne r3, r3, r2; strne": written only when the field is not 0x3333 yet; PC0...PC3 = function 3 (SPI0), bits 16...31 as read. pincheck does not analyse BFC]
+   sdmmc_init+0x50 (438199b8: str r3, [r4, #0x8b4])  0x01c208b4 PF_CFG ← [0x01c208b4] & 0xff000000 | 0x00222222 :: PF0=2, PF1=2, PF2=2, PF3=2, PF4=2, PF5=2
+   sdmmc_init+0x68 (438199d0: str r3, [r4, #0x8d0])  0x01c208d0 PF_PUL ← | 0x00000555 | ?(0xfffffaaa) :: PF0=1, PF1=1, PF2=1, PF3=1, PF4=1, PF5=1  [manual analysis: sdmmc_init (sdmmc.c inside sv_sd.c) +0x68: "ldr r3, [r4, #0x8d0]; bfc r3, #0, #12; orr r3, r3, #0x550; orr r3, r3, #5; str": bits 0...11 = 0x555, PF0...PF5 pull-up (Ch-015), bits 12...31 as read. pincheck does not analyse BFC]
+   PIO store sites in total: 81 (pincheck 81 + step 4a 0)
+   mismatches with S0 after manual analysis: 0
+   listing ≠ file: 74 words, all in libgcc (0x43820178…): True
+5. items pincheck did not analyse, by kind (there are no PIO stores among them — all PIO store sites are listed in step 4):
+     18  a peripheral address (or a value joined with one) is written to RAM, analysed at the site
+         e.g.: tagged value is written to memory 0x4384ef64: ep0_tx_next+0xf4 (43805570: str r0, [ip])
+         e.g.: tagged value is written to memory 0x4384efb8: usb_stream_start+0x94 (43805f70: str r5, [r2, #0x28])
+         e.g.: tagged value is written to memory 0x4384efbc: usb_stream_start+0xac (43805f88: str r4, [r2, #0x2c])
+     87  bytes of .rodata/.data that look like a peripheral address (none of PIO or SPI0)
+         e.g.: word 0x01c000e0 (peripheral region) in the file at offset 0x2251e (address 438224de) not taken by an analysed load
+         e.g.: word 0x01c001c0 (peripheral region) in the file at offset 0x22520 (address 438224e0) not taken by an analysed load
+         e.g.: word 0x01c000e0 (peripheral region) in the file at offset 0x225d0 (address 43822590) not taken by an analysed load
+     13  call of libgcc (Thumb, 64-bit division)
+         e.g.: call "outside the listing" 0x43820218 not resolved in the notes file: time_ms+0x7c (438009bc: blx #0x43820218)
+         e.g.: call "outside the listing" 0x43820218 not resolved in the notes file: core_idle+0x118 (43801350: blx #0x43820218)
+         e.g.: call "outside the listing" 0x43820218 not resolved in the notes file: batt_est_step+0x30 (43803488: blx #0x43820218)
+      2  end of a function that does not return, analysed at the site
+         e.g.: code falls through from the end of function power_off after 438011a0 into the next label (review P2-1)
+         e.g.: code falls through from the end of function app_main after 4380eaf8 into the next label (review P2-1)
+     17  indirect call or exception return, analysed at the site
+         e.g.: return via pop {pc}, but the saved lr is not the return address: exc_irq+0x1c (438000f8: ldm sp!, {r0, r1, r2, r3, ip, pc} ^)
+         e.g.: call "indirect" not resolved in the notes file: vectors+0x0 (438000a0: ldr pc, [pc, #0x18])
+         e.g.: call "indirect" not resolved in the notes file: exc_irq+0x1c (438000f8: ldm sp!, {r0, r1, r2, r3, ip, pc} ^)
+      4  instructions outside the analysis, analysed at the site (unreachable branches, vectors, alignment)
+         e.g.: unanalysed instructions: 7 in vectors (first 438000a4)
+         e.g.: unanalysed instructions: 1 in build (first 43802464)
+         e.g.: unanalysed instructions: 1 in fb_fill (first 43802a74)
+     36  libgcc (Thumb): bytes inside Thumb code
+         e.g.: image bytes 0x43820178…0x43820181 (10 bytes) not covered by the listing — code or data without a check
+         e.g.: image bytes 0x43820186…0x4382018d (8 bytes) not covered by the listing — code or data without a check
+         e.g.: image bytes 0x438201a2…0x438201a9 (8 bytes) not covered by the listing — code or data without a check
+    120  libgcc (Thumb): compiler 64-bit division
+         e.g.: line 33572: not a 32-bit ARM word — Thumb (16 bits): 43820178:	b97b      	cbnz	r3, 4382019a <__aeabi_ldivmod+0x22>
+         e.g.: line 33573: not a 32-bit ARM word — Thumb (16 bits): 4382017a:	b972      	cbnz	r2, 4382019a <__aeabi_ldivmod+0x22>
+         e.g.: line 33574: not a 32-bit ARM word — Thumb (16 bits): 4382017c:	2900      	cmp	r1, #0
+      1  listing ≠ file: only Thumb-2 libgcc (halfwords, checked by address)
+         e.g.: 296 bytes of the listing do not match the file
+      6  odd bytes of .rodata/.data that the listing shows only as text (data, compared through the rebuild)
+         e.g.: line 36151: not parsed: 43823b8a:	                                         ..
+         e.g.: line 37034: not parsed: 43826a28:	                                         ..
+         e.g.: line 37037: not parsed: 43826a2a:	                                         ..
+     44  return by pop {..., pc} of the registers pushed at the start of the function
+         e.g.: return via pop {pc}, but the saved lr is not the return address: kvsnprintf+0x1a8 (4380164c: pop {r4, r5, r6, r7, r8, sb, sl, fp, pc})
+         e.g.: return via pop {pc}, but the saved lr is not the return address: check+0x258 (438020ac: pop {r4, r5, r6, r7, r8, sb, sl, fp, pc})
+         e.g.: return via pop {pc}, but the saved lr is not the return address: check+0x21c (43802070: pop {r4, r5, r6, r7, r8, sb, sl, fp, pc})
+     10  store to an address in the peripheral region, analysed at the site (GIC, USB, RAM — not PIO)
+         e.g.: store to a tagged address not exactly known: irq_init+0x98 (43800d9c: str lr, [r0])
+         e.g.: store to a tagged address not exactly known: irq_init+0x9c (43800da0: str ip, [r3])
+         e.g.: store to a tagged address not exactly known: irq_init+0x50 (43800d54: str r2, [r3])
+   call: vectors+0x0 (438000a0: ldr pc, [pc, #0x18]) [indirect]
+   call: exc_irq+0x1c (438000f8: ldm sp!, {r0, r1, r2, r3, ip, pc} ^) [indirect]
+   call: time_ms+0x7c (438009bc: blx #0x43820218) [outside the listing]
+   call: irq_dispatch+0x90 (43800ef4: blx r2) [indirect]
+   call: core_idle+0x118 (43801350: blx #0x43820218) [outside the listing]
+   call: kvsnprintf+0x1a8 (4380164c: pop {r4, r5, r6, r7, r8, sb, sl, fp, pc}) [indirect]
+   call: check+0x21c (43802070: pop {r4, r5, r6, r7, r8, sb, sl, fp, pc}) [indirect]
+   call: check+0x258 (438020ac: pop {r4, r5, r6, r7, r8, sb, sl, fp, pc}) [indirect]
+   call: batt_est_step+0x30 (43803488: blx #0x43820218) [outside the listing]
+   call: batt_est_step+0x8c (438034e4: blx #0x43820218) [outside the listing]
+   call: batt_est_step+0x10c (43803564: blx #0x43820178) [outside the listing]
+   call: batt_est_step+0x18c (438035e4: blx #0x43820218) [outside the listing]
+   call: batt_est_step+0x1bc (43803614: blx #0x43820178) [outside the listing]
+   call: batt_est_step+0x230 (43803688: blx #0x43820218) [outside the listing]
+   call: batt_est_step+0x3c8 (43803820: blx #0x43820178) [outside the listing]
+   call: batt_est_step+0x51c (43803974: blx #0x43820218) [outside the listing]
+   call: job_end+0x16c (43804e84: blx #0x43820218) [outside the listing]
+   call: job_end+0x1f0 (43804f08: blx #0x43820218) [outside the listing]
+   call: usb_events+0x32c (43806c90: pop {r4, r5, r6, r7, r8, sb, sl, fp, pc}) [indirect]
+   call: usb_events+0x914 (43807278: pop {r4, r5, r6, r7, r8, sb, sl, fp, pc}) [indirect]
+   call: usb_poll+0xd4 (43808524: pop {r4, r5, r6, r7, r8, sb, sl, fp, pc}) [indirect]
+   call: send_frame+0x180 (43809968: bx r3) [indirect]
+   call: proto_feed+0x520 (43809f84: blx r2) [indirect]
+   call: follow_path+0x74 (4380c150: pop {r4, r5, r6, r7, r8, sb, sl, fp, pc}) [indirect]
+   call: follow_path+0x4a4 (4380c580: pop {r4, r5, r6, r7, r8, sb, sl, fp, pc}) [indirect]
+   call: fire+0x11c (4380f254: blx r3) [indirect]
+   call: sv_screen+0x20 (438146f0: blx r3) [indirect]
+   call: sv_screen+0x11c (438147ec: pop {r4, r5, r6, r7, r8, sb, sl, pc}) [indirect]
+   call: sv_screen+0x15c (4381482c: pop {r4, r5, r6, r7, r8, sb, sl, pc}) [indirect]
+   call: block+0x1bc (43817ac8: pop {r4, r5, r6, r7, r8, sb, sl, fp, pc}) [indirect]
+   call: ck_step+0x34 (43819498: blx r3) [indirect]
+   call: sv_sd_up+0x8c (43819e98: pop {r4, r5, r6, r7, r8, sb, sl, fp, pc}) [indirect]
+   call: sv_sd_up+0x254 (4381a060: pop {r4, r5, r6, r7, r8, sb, sl, fp, pc}) [indirect]
+   call: cr_list_step+0x80 (4381b4f4: pop {r4, r5, r6, r7, r8, sb, sl, fp, pc}) [indirect]
+   call: rec_check+0xc (4381d3bc: blx r3) [indirect]
+   call: rec_check+0x38 (4381d3e8: blx r3) [indirect]
+   call: rec_check+0x48 (4381d3f8: blx r3) [indirect]
+   call: rec_enter+0x20c (4381d630: blx r3) [indirect]
+   call: compose+0xf8 (4381d834: blx r3) [indirect]
+   call: compose+0x11c (4381d858: blx r7) [indirect]
+   call: compose+0x170 (4381d8ac: blx r3) [indirect]
+   call: compose+0x194 (4381d8d0: blx r6) [indirect]
+   call: fn_text_n+0x50 (4381e9dc: pop {r4, r5, r6, r7, r8, sb, sl, fp, pc}) [indirect]
+   call: fn_text_n+0x35c (4381ece8: pop {r4, r5, r6, r7, r8, sb, sl, fp, pc}) [indirect]
+   call: fn_num+0x29c (4381f744: pop {r4, r5, r6, r7, r8, sb, sl, fp, pc}) [indirect]
+   call: fn_num+0x3ac (4381f854: pop {r4, r5, r6, r7, r8, sb, sl, fp, pc}) [indirect]
+   call: fn_para+0xe0 (4381faa8: pop {r4, r5, r6, r7, r8, sb, sl, fp, pc}) [indirect]
+   call: fn_mtile+0xe0 (4381fe18: pop {r4, r5, r6, r7, r8, sb, sl, fp, pc}) [indirect]
+   call: fn_bar+0x64 (4381feb8: blx #0x43820178) [outside the listing]
+   kind not recognised: 0
+sums of the folder files (they go to the device):
+   491368489b27d935595f1d7863690b41bdec0a742bf945a5886fa0de0f30c6cd  APP.BIN
+   db36f1b61ec3a3d04b63cee4d9cdf003de328a3e6dc7d6377d88618f817c92f7  APP.INF
+   e58f23359dc79e5591149809280ea779992f1eb63ff79f4b729baaa022bef39e  ICON.565
+not checked:
+   - duration of delays on the device (the delay_us implementation) — neither by this nor by any other tool
+   - what the stock firmware code does with the pins — only by the justification of the allowed calls in the notes file
+   - that the image is built from sources that passed the port E test — checked by gate.py by rebuilding (reviews S-4, P1-4)
+   - a peripheral pointer returned by a stock firmware function (the return of an external call is considered untagged; review P1-6)
+   - a write into the stock firmware code area (self-modification of own code is checked; review P1-5)
+   - a function in the data section (.data) whose address is passed to an allowed stock firmware call as a handler — not analysed (review P2-3)
+pincheck verdict by its "closed by default" rule: exit code 1 (NOT pass: the tool does not close the step 5 unanalysed items itself — a finding)
+GATE VERDICT (steps 1, 2, 4, 5): passed
+---- steps of gate_service.py ----
+2p. port E rules, power-off path: valid - ADDR2 at 0x0003: 15 (stock power-off form), other violations 0
+6. stores to peripheral blocks, exact addresses (address: files):
+   0x01c00004 system control (USB FIFO memory): core/usb_musb.c
+   0x01c02000 DMA: core/usb_musb.c
+   0x01c02010 DMA: core/usb_musb.c
+   0x01c02020 DMA: core/usb_musb.c
+   0x01c022c0 DMA: core/usb_musb.c
+   0x01c022c4 DMA: core/usb_musb.c
+   0x01c022c8 DMA: core/usb_musb.c
+   0x01c0f000 SDC0: src/sv_sd.c
+   0x01c0f004 SDC0: src/sv_sd.c
+   0x01c0f008 SDC0: src/sv_sd.c
+   0x01c0f00c SDC0: src/sv_sd.c
+   0x01c0f010 SDC0: src/sv_sd.c
+   0x01c0f014 SDC0: src/sv_sd.c
+   0x01c0f018 SDC0: src/sv_sd.c
+   0x01c0f01c SDC0: src/sv_sd.c
+   0x01c0f030 SDC0: src/sv_sd.c
+   0x01c0f038 SDC0: src/sv_sd.c
+   0x01c0f200 SDC0: src/sv_sd.c
+   0x01c19000 USB: core/usb_musb.c
+   0x01c19004 USB: core/usb_musb.c
+   0x01c19008 USB: core/usb_musb.c
+   0x01c19040 USB: core/power.c, core/usb_musb.c
+   0x01c19044 USB: core/usb_musb.c
+   0x01c19048 USB: core/usb_musb.c
+   0x01c1904c USB: core/power.c, core/usb_musb.c
+   0x01c19050 USB: core/power.c, core/usb_musb.c
+   0x01c19080 USB: core/usb_musb.c
+   0x01c19084 USB: core/usb_musb.c
+   0x01c19090 USB: core/usb_musb.c
+   0x01c19094 USB: core/usb_musb.c
+   0x01c19098 USB: core/usb_musb.c
+   0x01c19400 USB: core/usb_musb.c
+   0x01c19410 USB: core/usb_musb.c
+   0x01c19420 USB: core/usb_musb.c
+   0x01c19500 USB: core/usb_musb.c
+   0x01c19504 USB: core/usb_musb.c
+   0x01c19540 USB: core/usb_musb.c
+   0x01c19544 USB: core/usb_musb.c
+   0x01c19548 USB: core/usb_musb.c
+   0x01c20044 CCU: core/spi_esp.c
+   0x01c20060 CCU: core/power.c, core/spi_esp.c, core/usb_musb.c, src/sv_sd.c
+   0x01c20088 CCU: src/sv_sd.c
+   0x01c200a0 CCU: core/spi_esp.c, src/nor.c
+   0x01c200cc CCU: core/power.c, core/usb_musb.c
+   0x01c202c0 CCU: core/power.c, core/spi_esp.c, core/usb_musb.c, src/sv_sd.c
+   0x01c20848 PIO: core/spi_esp.c
+   0x01c20890 PIO: core/fpga_bus.c
+   0x01c20894 PIO: core/fpga_bus.c
+   0x01c208a0 PIO: core/fpga_bus.c
+   0x01c208ac PIO: core/fpga_bus.c
+   0x01c208b4 PIO: src/sv_sd.c
+   0x01c208d0 PIO: src/sv_sd.c
+   0x01c208d8 PIO: core/touch.c
+   0x01c208e8 PIO: core/touch.c
+   0x01c20c00 timers, watchdog: core/core.c, core/idle.c
+   0x01c20c04 timers, watchdog: core/core.c, core/idle.c
+   0x01c20c10 timers, watchdog: core/idle.c
+   0x01c20c14 timers, watchdog: core/idle.c
+   0x01c20c20 timers, watchdog: core/timer.c
+   0x01c20c24 timers, watchdog: core/timer.c
+   0x01c20ca0 timers, watchdog: core/wdog.c
+   0x01c20ca4 timers, watchdog: core/wdog.c
+   0x01c20cb0 timers, watchdog: core/wdog.c
+   0x01c20cb4 timers, watchdog: core/wdog.c
+   0x01c20cb8 timers, watchdog: core/wdog.c
+   0x01c20cd0 timers, watchdog: core/timer.c
+   0x01c68004 SPI0: core/spi_esp.c, src/nor.c, src/nor_wr.c
+   0x01c68008 SPI0: core/spi_esp.c, src/nor.c, src/nor_wr.c, src/recovery.c
+   0x01c68010 SPI0: core/spi_esp.c, src/nor.c
+   0x01c68014 SPI0: core/spi_esp.c, src/nor.c
+   0x01c68018 SPI0: core/spi_esp.c, src/nor.c, src/nor_wr.c, src/recovery.c
+   0x01c68024 SPI0: core/spi_esp.c, src/nor.c, src/nor_wr.c
+   0x01c68030 SPI0: core/spi_esp.c, src/nor.c, src/nor_wr.c, src/recovery.c
+   0x01c68034 SPI0: core/spi_esp.c, src/nor.c, src/nor_wr.c, src/recovery.c
+   0x01c68038 SPI0: core/spi_esp.c, src/nor.c, src/nor_wr.c, src/recovery.c
+   0x01c68200 SPI0: core/spi_esp.c, src/nor.c, src/nor_wr.c, src/recovery.c
+   0x01c81000 GIC: core/irq.c
+   0x01c81180 GIC: core/irq.c
+   0x01c81280 GIC: core/irq.c
+   0x01c81380 GIC: core/irq.c
+   0x01c81420 GIC: core/irq.c
+   0x01c81820 GIC: core/irq.c
+   0x01c82000 GIC: core/irq.c
+   0x01c82004 GIC: core/irq.c
+   0x01c82010 GIC: core/irq.c
+   immediates that become a peripheral address after a shift: 6
+7. SPI0 and the flash:
+   SPI0 registers are used by: core/spi_esp.c spi_esp_close, core/spi_esp.c spi_esp_cs_pulse, core/spi_esp.c spi_esp_open, core/spi_esp.c spi_esp_set_clock, core/spi_esp.c spi_esp_xfer, src/nor.c cmd, src/nor.c nor_close, src/nor.c nor_open, src/nor_wr.c burst, src/nor_wr.c wr_cmd, src/recovery.c one_byte
+   transmit register 0x01c68200: core/spi_esp.c spi_esp_xfer, src/nor.c cmd, src/nor_wr.c burst, src/recovery.c one_byte
+   cmd() of src/nor.c called at 43814ab4 (wait_ready): opcode 0x05
+   cmd() of src/nor.c called at 43814d48 (nor_read): opcode 0x03
+   cmd() of src/nor.c called at 43814e40 (nor_probe): opcode 0x9F
+   cmd() of src/nor.c called at 43814e6c (nor_probe): opcode 0x5A
+   cmd() of src/nor.c called at 438150f0 (nor_probe): opcode 0x5A
+   wr_cmd() of src/nor_wr.c called at 4381a524 (prepare): opcode 0x05
+   wr_cmd() of src/nor_wr.c called at 4381a55c (prepare): opcode 0x9F
+   wr_cmd() of src/nor_wr.c called at 4381a5ac (prepare): opcode 0x06
+   wr_cmd() of src/nor_wr.c called at 4381a5cc (prepare): opcode 0x05
+   wr_cmd() of src/nor_wr.c called at 4381a70c (nor_wr_erase): opcode 0x20
+   wr_cmd() of src/nor_wr.c called at 4381a748 (nor_wr_busy): opcode 0x05
+   wr_cmd() of src/nor_wr.c called at 4381a874 (nor_wr_page): opcode 0x02
+   wr_cmd() of src/nor_wr.c called at 4381a8c8 (nor_wr_page): opcode 0x05
+   one_byte() of src/recovery.c called at 4381d558 (rec_enter): opcode 0xAB
+   one_byte() of src/recovery.c called at 4381d594 (rec_enter): opcode 0xB9
+   one_byte() of src/recovery.c called at 4381d638 (rec_enter): opcode 0xAB
+   one_byte() of src/recovery.c called at 4381d674 (rec_enter): opcode 0xAB
+   functions with a name of a flash write or erase: nor_wr_addr, nor_wr_busy, nor_wr_chip, nor_wr_erase, nor_wr_page
+8. Restore and Recovery:
+   table of the 13 calibration sectors in the image: as in tests/wrlib.py
+   the image on a model of the flash, refusals 0:
+      erase and 16 pages of each of the 13 sectors: only this sector changes, commands 02 05 06 20 9F
+      62 wrong sector and page numbers: refused, nothing sent
+      sector table changed on purpose to 18 addresses outside the calibration: the second check refuses, nothing sent
+      waiting for the end of an erase and of a page; a page that never ends; every transfer that hangs: reported, bus put back
+      another chip or type, a larger chip, no answer, busy, write enable refused: no erase and no page command sent
+   nor_wr_erase() is called by: src/calrestore.c cr_step
+   nor_wr_page() is called by: src/calrestore.c cr_step
+   nor_wr_busy() is called by: src/calrestore.c idle
+   cr_start() is called by: src/sv_app.c fire
+   cr_step() is called by: src/sv_app.c sv_app_step
+   rec_enter() is called by: src/main.c app_main
+   functions that the USB commands (sv_cmd.c) reach: ck_firmware, ck_result, ck_wifi_version, cmd, delay_us, fw_version, hex_code, ksnprintf, kvsnprintf, memcpy, memset, nor_close, nor_open, nor_read, proto_cmd, sv_app_json, sv_app_nor_read, sv_app_result, sv_cmd_init, time_ms, time_ticks, time_us, wait_ready, wdog_feed
+   site 438000a0 core/start.S: vectors: "ldr pc, [pc, #24]" takes the word 438000c0 = 43800188, a handler of start.S
+   site 438000f8 core/start.S: exc_irq: return from the interrupt, "ldm sp!, {r0-r3, ip, pc}^" of the registers pushed at 438000e0
+   site 43800d34 core/irq.c: irq_init: (0x720460 + n/32) << 2 = the end of the GICD_ICENABLER loop, only compared
+   site 43800e10 core/irq.c: irq_enable: (0x720440 + id/32) << 2 = 0x01C81100 + ..., id < number of lines <= 160: GICD_ISENABLER, not PIO
+   site 43800e48 core/irq.c: irq_disable: (0x720460 + id/32) << 2 = 0x01C81180 + ..., id < number of lines <= 160: GICD_ICENABLER, not PIO
+   site 43800eb8 core/irq.c: irq_dispatch: (0x720460 + id/32) << 2, the same irq_disable inlined, id < number of lines: GICD_ICENABLER, not PIO
+   site 43800ef4 core/irq.c: irq_dispatch: handlers[id]; irq_register has two callers with constants: tick0 (438013ec) and usb_isr (43806654)
+   site 43800f8c core/irq.c: irq_line_level: (0x720460 + id/32) << 2, id 32...159: GICD_ICENABLER and, at +0x100, GICD_ICPENDR, not PIO
+   site 43800f90 core/irq.c: irq_line_level: (0x720700 + id/16) << 2 = 0x01C81C00 + ..., id 32...159: GICD_ICFGR, not PIO
+   site 438011a0 core/power.c: power_off: the last instruction is "bl sys_reset"; sys_reset ends in "b ." (4380109c) and has no return
+   site 43805570 core/usb_musb.c: ep0_tx_next+0xf4: the new ep0_ptr = r0 + r4; r0 is [ip] = the old ep0_ptr on both ways here (loaded at 438054d0 or again at 43805560): a RAM pointer to the reply, only read through
+   site 43805f70 core/usb_musb.c: usb_stream_start: the value is half of the 64-bit byte count given to usb_stream_start (r0, r1). Two callers: usb_events 43807fb4 (count from the setup packet at sp+36, or 0) and usb_poll 43809708 (start_total, stored here before): never an address made by the program. Marked only because r0, r1 are loaded conditionally there after registers that held a USB address. Read again only as a number (dma_fill compares and subtracts it)
+   site 43805f88 core/usb_musb.c: usb_stream_start: the value is half of the 64-bit byte count given to usb_stream_start (r0, r1). Two callers: usb_events 43807fb4 (count from the setup packet at sp+36, or 0) and usb_poll 43809708 (start_total, stored here before): never an address made by the program. Marked only because r0, r1 are loaded conditionally there after registers that held a USB address. Read again only as a number (dma_fill compares and subtracts it)
+   site 43805f90 core/usb_musb.c: usb_stream_start: the value is half of the 64-bit byte count given to usb_stream_start (r0, r1). Two callers: usb_events 43807fb4 (count from the setup packet at sp+36, or 0) and usb_poll 43809708 (start_total, stored here before): never an address made by the program. Marked only because r0, r1 are loaded conditionally there after registers that held a USB address. Read again only as a number (dma_fill compares and subtracts it)
+   site 43805f98 core/usb_musb.c: usb_stream_start: the value is half of the 64-bit byte count given to usb_stream_start (r0, r1). Two callers: usb_events 43807fb4 (count from the setup packet at sp+36, or 0) and usb_poll 43809708 (start_total, stored here before): never an address made by the program. Marked only because r0, r1 are loaded conditionally there after registers that held a USB address. Read again only as a number (dma_fill compares and subtracts it)
+   site 438060c4 core/usb_musb.c: usb_stream_start: the value is half of the 64-bit byte count given to usb_stream_start (r0, r1). Two callers: usb_events 43807fb4 (count from the setup packet at sp+36, or 0) and usb_poll 43809708 (start_total, stored here before): never an address made by the program. Marked only because r0, r1 are loaded conditionally there after registers that held a USB address. Read again only as a number (dma_fill compares and subtracts it)
+   site 438060cc core/usb_musb.c: usb_stream_start: the value is half of the 64-bit byte count given to usb_stream_start (r0, r1). Two callers: usb_events 43807fb4 (count from the setup packet at sp+36, or 0) and usb_poll 43809708 (start_total, stored here before): never an address made by the program. Marked only because r0, r1 are loaded conditionally there after registers that held a USB address. Read again only as a number (dma_fill compares and subtracts it)
+   site 43806fa0 core/usb_musb.c: usb_events+0x63c: r0 = ip - 4, ip = min(r9, 512) = length of the packet: a number, spilled to the stack
+   site 43806fb0 core/usb_musb.c: usb_events+0x64c: r0 = (ip - 4) / 4: a number, spilled to the stack
+   site 43807088 core/usb_musb.c: usb_events+0x724: ring write counter r2 = [r3, #8] + ip, ip = packet length <= 512: a number, used only masked with the size of the ring
+   site 438070ac core/usb_musb.c: usb_events+0x748: statistics, r3 = [r5, #0xa4] + ip (packet length): a number
+   site 438073bc core/usb_musb.c: usb_events+0xa58: ep0_ptr = address of the reply. The way from 43807394 has r0 = 0 and leaves at 438073a8; the other one is 43807738, reached from nine places: r3 = 0x4384eef0 (reply buffer in RAM; at 438077e0 set under the same condition as the jump) or 0x438239f8, 0x438239ec (constant descriptors). Never a peripheral address; ep0_tx_next only reads through it
+   site 43808154 core/usb_musb.c: usb_events+0x17f0: r0 = min(r1, 30000), "movcc r0, r1; movcs r0, r2" cover both cases: a number
+   site 43808d88 core/usb_musb.c: usb_poll+0x938: a real peripheral address: 0x01C19004 (USB endpoint 1 FIFO), the destination word of the DMA descriptor. The DMA writes to the USB FIFO, never to PIO or SPI0; the program does not store through it
+   site 43809968 core/proto.c: send_frame: out() of the protocol context; proto_ctx_init has one caller, usb_set, with link_out (main.c); without a context proto_out, also main.c
+   site 43809f84 core/proto.c: proto_feed: the same out() of the protocol context
+   site 4380eaf8 src/main.c: app_main: the last instruction is "bl power_off"; power_off ends in the endless loop 43801198...4380119c or in sys_reset (see 438011a0) and has no return
+   site 4380f254 src/sv_app.c: fire (sv_app.c): env.stock_design = stock_design (main.c), a constant of app_main (4380e418), first word of the state
+   site 43814484 src/service_ui.c: sv_buttons+0x450: 0x01C40004 is not an address but two halfwords, x = 4 and y = 452 of a button ("mov r3, #4; movt r3, #0x1c4")
+   site 43814568 src/service_ui.c: sv_buttons+0x534: 0x01C402E0 is not an address but two halfwords, x = 736 and y = 452 of a button ("mov #0x2e0; movt #0x1c4")
+   site 43814680 src/service_ui.c: sv_buttons+0x64c: 0x01C402E0 is not an address but two halfwords, x = 736 and y = 452 of a button ("mov #0x2e0; movt #0x1c4")
+   site 438146f0 src/service_ui.c: sv_screen: constant table pg[] of the seven page functions (service_ui.c), index s->page
+   site 43819498 src/checks.c: ck_step: constant table step[] (43824608) of the six checks (checks.c)
+   site 43819e4c src/sv_sd.c: sv_sd_up+0x40: a real peripheral address: 0x01C20000 (CCU) spilled to sp+12. Loaded back at two places: 43819e80, then only a load from +0x28 (PLL_PERIPH0); 43819f90, then "str r2, [r3, #0x88]" at 43819f98 = 0x01C20088 SDMMC0_CLK = 0x8151000B (set_clock of sv_sd.c). pincheck does not see this one store; it is a clock register, not PIO
+   site 4381a2f8 src/nor_wr.c: burst (nor_wr.c): sends the n bytes at r0. Called only by wr_cmd, three times. 4381a3e0 and 4381a4f8: the buffer at sp, whose byte 0 is the opcode of wr_cmd ("strb r0, [sp]" at 4381a3a8; the copy of the address starts at sp + 1, "strb ip, [r0, #1]!") and nothing writes byte 0 in between. 4381a434: the page data in pieces of 32 bytes, reached only when the first call returned 0 ("cmp r4, #0; movne r3, #0"), in the same transaction: the chip select goes high only at 4381a46c (TCR = 0xC4), so the chip takes them as data and not as an opcode. If a burst fails, the controller is reset (4381a490) before the chip select moves
+   site 4381d3bc src/recovery.c: rec_check: env[2] of the constant table at 43824158 (e of recovery(), main.c; the only caller of rec_enter, 4380e9ec): 4380e358 disk_busy
+   site 4381d3e8 src/recovery.c: rec_check: env[1] of the constant table at 43824158 (e of recovery(), main.c; the only caller of rec_enter, 4380e9ec): 4380e1f4 link_busy
+   site 4381d3f8 src/recovery.c: rec_check: env[0] of the constant table at 43824158 (e of recovery(), main.c; the only caller of rec_enter, 4380e9ec): 4380e23c stock_design
+   site 4381d630 src/recovery.c: rec_enter: env[3] of the constant table at 43824158 (e of recovery(), main.c; the only caller of rec_enter, 4380e9ec): 43801060 sys_reset, reached only when three looks did not give the old code or data
+   site 4381d834 fnui/src_fn_core.c: compose (fn_core.c): the draw function given by main.c: draws into the frame buffer
+   site 4381d858 fnui/src_fn_core.c: compose (fn_core.c): cfg.send = send (main.c, draw_init), the copy to the screen memory
+   site 4381d8ac fnui/src_fn_core.c: compose (fn_core.c): the draw function given by main.c: draws into the frame buffer
+   site 4381d8d0 fnui/src_fn_core.c: compose (fn_core.c): cfg.send = send (main.c, draw_init), the copy to the screen memory
+refusals of steps 5s, 6, 7, 8: 0
+not checked by this gate, besides the list above:
+   - power_off() of core/power.c as a whole: the model runs its bus parts (idle, identification by reading, fpga_bus_power_off)
+   - the levels and clocks inside a register: which bits of SPI0, SDC0, USB and CCU registers are written
+   - what travels over SPI0 to the Wi-Fi module, and that the chip select is high then (guard_ok() in spi_esp.c; tests/test_nor.py)
+   - what is written to the disk (tests/test_bkdisk.py)
+   - a peripheral address computed in another way than from a constant of its region or a shift by 1...4 bits
+   - the Thumb code of libgcc (64-bit division): not disassembled, identified by name and by the rebuild
+GATE VERDICT, app "Service" (all steps): passed

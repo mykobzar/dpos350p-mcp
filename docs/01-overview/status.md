@@ -2,7 +2,7 @@
 
 For every reader: the state of each part, with its measured numbers, and what has never been checked on hardware.
 
-State as of 2026-12-22. Everything was verified on **one unit**, the test unit, with stock firmware 2025-06-19. On the
+State as of 2026-12-24. Everything was verified on **one unit**, the test unit, with stock firmware 2025-06-19. On the
 test unit CH1 is permanently connected to the generator output, so scope test signals are the device's own sine.
 
 ## Main table
@@ -15,6 +15,7 @@ verified** = not tested anywhere.
 | Stage 0 in the stock firmware | works | waits about 1.6 s (60 frames) for a touch; touch keeps the stock firmware; missing, empty, truncated or wrong-sum loader file is skipped | 1 unit; file checks PC model only |
 | Loader 2.6.0 (menu with icons and type badges, app folders, firmware variants, PC link over USB and Wi-Fi, self-update with on-screen confirmation) | works | 90 772 bytes; self-update done 5 times over Wi-Fi (2.6.0 was installed this way) and twice over USB; "Standard" verified with 2.4.0 | 1 unit |
 | Firmware variants from the menu ([03-loader](../03-loader/patched-firmware.md)) | works | the clean factory program, "Factory + MCP10", "Factory + LCR meter" started from RAM; NOR unchanged | 1 unit |
+| Service app 1.0 ([03-loader/service.md](../03-loader/service.md)) | works | 7 checks; flash backup to the disk and over USB, two equal reads in 1.8 s; calibration restore: the whole 2 MB flash equal to the backup afterwards; recovery mode (FEL) entered twice, left once by the PC program and once by the power button, flash unchanged | 1 unit; a power cut during a restore PC model only |
 | ESP module firmware 0.15.0 (Wi-Fi, FPGA design load over JTAG, power key, CPU reset, fan) | works | design load 2.8–3.8 s (444 426 bytes); Wi-Fi UDP data 8.36–8.47 MB/s with a good signal; SPI link to the CPU 3 min / 1.5 GB without CRC errors; after a CPU reset back in the loader in 8 s | 1 unit |
 | Scope app `C1TEST` 0.2.0 + FPGA design FAST `0xF2FA` | works, CH1 only | 800–1000 MS/s, 8 bit; app start 0.2 s; channel settings 20 of 20; frames up to 49 152 samples; **2 151 full frames/s** with and without per-frame measurements; series up to **1 024 frames**, 0 doubtful; USB series upload **45.20 MB/s** (3 runs, 0 errors); series continues while the Wi-Fi client is away (10.6 s, 0 gaps) | 1 unit |
 | ADC quality against the stock firmware | works | at 950 MS/s: not worse than stock on 8 of 8 lanes, 0 missing codes (stock: 1 on lane 0); full-scale sine within ENOB ≥ 5.4, SFDR ≥ 45 dB, 0 missing codes: 800 MS/s 8/8 lanes, 850 MS/s 8/8, 950 MS/s 7/8, 1000 MS/s 4/8 | 1 unit |
@@ -64,7 +65,7 @@ Details: [05-scope/performance.md](../05-scope/performance.md).
 | Restoring the original firmware with the original `.iso` | updater analysis 🟡 | [recovery.md](recovery.md) |
 | The stock updater's behaviour with a broken `.iso` | updater analysis 🟡 | [recovery.md](recovery.md) |
 | `mcpscope/tools/l1/restore.py` | never run on the device ❓ | [recovery.md](recovery.md#the-restore-helper) |
-| Recovery through FEL mode | community notes ❓ | [recovery.md](recovery.md#when-the-device-does-not-boot-at-all) |
+| Recovery of a device that does not start, through FEL mode with the case open | community notes ❓ | [recovery.md](recovery.md#when-the-device-does-not-boot-at-all) |
 | SPI NOR backup with today's build of the old NOR-reading plugin | ❓ | [02-install/2-backup.md](../02-install/2-backup.md) |
 | The ESP module's own access point in 0.15.0 | 🟡 | [04-esp32/6-wifi-setup.md](../04-esp32/6-wifi-setup.md) |
 | Setting the home network or the access-point password through the loader | 🟡 | [04-esp32/6-wifi-setup.md](../04-esp32/6-wifi-setup.md) |

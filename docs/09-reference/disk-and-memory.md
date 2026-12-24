@@ -9,9 +9,10 @@ are left alone; each app keeps everything it needs in its own folder.
 Managed NAND, 128 MB, FAT16 (shown as "120 MB"), long file names supported.
 
 ```text
-/DPOSMCP.BIN            the loader (the only file of this stack outside the app folders)
+/DPOSMCP.BIN            the loader (the only program file of this stack outside the app folders)
 /DPOSMCP.BIN.new        temporary, only during a loader update
 /apps/<NAME>/           one folder per app (format: 08-develop/app-folder.md)
+/BACKUP/                flash and calibration backups made by the app Service
 /Screenshots /Waveform /Captures     stock firmware files; left alone
 *.iso                   starts the stock updater at the next power-on; no tool of this stack creates such a name
 ```
@@ -20,6 +21,7 @@ Managed NAND, 128 MB, FAT16 (shown as "120 MB"), long file names supported.
 |---|---|
 | `/DPOSMCP.BIN` | the loader |
 | `/apps/<NAME>/…` | apps, their FPGA designs and calibration |
+| `/BACKUP/…` | the app Service: `FLASHnnn.BIN`, `FLASHnnn.TXT`, `CALnnn.BIN` |
 | `/Screenshots`, `/Waveform`, `/Captures`, … | the stock firmware |
 | `*.iso` in the root | the stock updater at the next power-on; do not leave one there by accident |
 
@@ -38,9 +40,9 @@ Only on a request from the PC (USB or Wi-Fi), and only while it shows its menu:
 | `/doom`, `/decoders` | delete only | folders left by the legacy line ([10-legacy](../10-legacy/README.md)) |
 | anything else | refused | |
 
-When it starts an app, the loader writes nothing to the disk. Apps do not write to the disk either, except in their
-own folder within narrow rules ([08-develop/device-rules.md](../08-develop/device-rules.md)); in the released apps
-the only disk write is the scope app's calibration write.
+When it starts an app, the loader writes nothing to the disk. Apps do not write to the disk either, except
+within narrow rules ([08-develop/device-rules.md](../08-develop/device-rules.md)). The released apps write in two cases:
+the scope app's calibration write, and the new files of Service in `/BACKUP/`, made only by a key on the screen.
 
 ## DRAM (64 MB at `0x40000000`)
 

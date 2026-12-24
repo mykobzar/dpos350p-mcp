@@ -25,6 +25,7 @@ also work there.
 | An app or its FPGA design misbehaves | switch off (hold the power button), switch on, pick another menu item. Power-off always restores the stock FPGA design from the FPGA's own flash | nothing | 1 unit |
 | An app hangs | its watchdog (16 s in the app core) resets the device to the loader; otherwise power off and on | nothing | 1 unit |
 | Bad calibration file | delete it or put the previous one back from the rollback folder; the app runs uncalibrated | PC | 1 unit |
+| The calibration in the SPI NOR is damaged or was changed by mistake | `Restore` in the app Service, from your own saved copy ([03-loader/service.md](../03-loader/service.md)) | a calibration file saved earlier, battery ≥ 40 % | 1 unit |
 | Bad app file or design file | the loader refuses to start it (reason on screen) and the menu stays; reinstall the old files from the rollback folder, or delete the app | PC | PC model only |
 | A newer loader works but you want the old one | install the old file with the normal loader update ([03-loader/update.md](../03-loader/update.md)) | the loader | PC model only |
 | Loader broken, hangs, or empty after a power cut; the menu does not appear | the main way back above: copy the old `DPOSMCP.BIN` from the rollback folder to the root, or delete it | working touch screen, PC | 1 unit |
@@ -32,6 +33,7 @@ also work there.
 | You want the original firmware back (remove stage 0) | "USB connect" → copy the **original** `DPOS350P-FNIRSI-2025619.iso` to the root (one dot, lower-case `iso`) → power off and on → the stock updater rewrites the firmware area, keeping the calibration. Steps: [02-install/5-uninstall.md](../02-install/5-uninstall.md) | original `.iso` | not verified 🟡 (the updater ran on the test unit only with the patched file) |
 | A broken `.iso` was flashed, or the stock update failed | the updater does not write the firmware magic, deletes the file and starts again as a USB disk by itself → copy the original `.iso` to it → power off and on | original `.iso` | not verified 🟡 (updater analysis) |
 | ESP module firmware broken | an unconfirmed new image rolls back by itself after 5 minutes; otherwise reinstall over Wi-Fi or over USB through the loader; last resort: the module's own USB port inside the case. See [04-esp32/9-troubleshooting.md](../04-esp32/9-troubleshooting.md) | see the module pages | 1 unit, partly |
+| The screen is dark after `Recovery` in Service | `service_recovery.py leave` on the PC, or unplug USB, switch off with the power button, wait 10 seconds, switch on ([03-loader/service.md](../03-loader/service.md#recovery-mode-fel)) | nothing | 1 unit |
 | Code after BT0 hangs on every power-on (stage 0 or the patched firmware) | FEL mode, below | case open, soldering | not verified ❓ |
 
 ## What touch at power-on needs
@@ -54,6 +56,8 @@ Protection against it:
 - it is emulated on the exact `.iso` before flashing ([02-install/3-stage0.md](../02-install/3-stage0.md));
 - the patched image runs on the test unit.
 
+The recovery mode of the app Service is the same FEL mode, but the app has to start first, so it does not help here.
+
 > **Warning.** The FEL steps below need the case opened and were never tried on the test unit ❓. They come from
 > community notes (`mkubi/FNIRSI-DPOS350P-Hack`).
 
@@ -66,7 +70,8 @@ Rules if you ever do this:
 
 - write back only **your own** NOR backup ([02-install/2-backup.md](../02-install/2-backup.md)), or only the firmware
   area;
-- never write `0x1EB000`–`0x1FFFFF` from another unit.
+- never write `0x1EB000`–`0x1FFFFF` from another unit;
+- `xfel` is reported to erase Zbit flash chips and write nothing 🟡.
 
 ## The ESP module
 

@@ -10,7 +10,7 @@ Make a copy of the device's internal disk on the PC before you change anything. 
 
 | Memory | Size | What is on it | Who can change it |
 |---|---|---|---|
-| **SPI NOR flash** (W25Q16JV) | 2 MB | BT0, stock updater, boot logo, stock firmware, **settings and factory calibration of your unit** (`0x1EB000`–`0x1FFFFF`) | only the stock updater (with an `.iso`) and the stock firmware's own settings and calibration menus; this project has no code that writes NOR |
+| **SPI NOR flash** (W25Q16JV) | 2 MB | BT0, stock updater, boot logo, stock firmware, **settings and factory calibration of your unit** (`0x1EB000`–`0x1FFFFF`) | only the stock updater (with an `.iso`) and the stock firmware's own settings and calibration menus; in this project only `Restore` of [Service](../03-loader/service.md), and only the calibration |
 | **internal disk** (SD-NAND, FAT16, about 120 MB) | 128 MB | your screenshots, waveforms, captures; after the install `/DPOSMCP.BIN` and `/apps/…` | the stock firmware ("USB connect"), the loader |
 
 Keep every backup on the PC, never on the device disk.
@@ -61,7 +61,13 @@ To rehearse without the device, run the same tool on an image file: `--from-imag
 
 ## 2. Back up the SPI NOR flash (optional)
 
-The loader has no NOR read command. The only reader in this repository is the older plugin `patch/plugin/mcp9.c`
+**Once the loader is installed, use the app Service.** It copies the whole flash to the internal disk or straight to the
+PC, reads it twice and compares ([../03-loader/service.md](../03-loader/service.md)). A backup made then contains
+stage 0; the calibration area is the unit's own either way.
+
+### Without Service
+
+The loader has no NOR read command. The other reader in this repository is the older plugin `patch/plugin/mcp9.c`
 (command `NOR_READ`, read only), run for a while in place of the loader. `tools/nor_backup.py` reads the full 2 MB
 through it twice and saves the dump only if both reads are equal. On the test unit this gave a dump whose firmware area
 equalled the patched `.iso` and whose calibration area was the unit's own.
@@ -93,7 +99,8 @@ or with the loader file temporarily replaced.
    skipped when that dump is absent.
 5. Put the loader back as `/DPOSMCP.BIN` ([4-loader.md](4-loader.md)).
 
-Without the plugin, the only other known way needs the case open: the SPI/FEL header next to the NOR flash, an
+Without a running loader or plugin, the only other known way needs the case open: the SPI/FEL header next to the NOR
+flash, an
 external programmer, or FEL mode with `xfel` (community documentation: `mkubi/FNIRSI-DPOS350P-Hack`). It was not used
 here ❓.
 

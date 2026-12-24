@@ -21,8 +21,9 @@ device is controlled from a PC, and AI agents can operate it through MCP.
 
 *The parts of the stack and how they connect (drawing, not to scale).*
 
-The stack has six parts. Each can be replaced or rolled back without touching the parts below it. **Nothing writes the
-SPI NOR** after the one-time install of stage 0.
+The stack has six parts. Each can be replaced or rolled back without touching the parts below it. After the
+one-time install of stage 0 **nothing writes the SPI NOR**, with one exception: `Restore` in the app Service puts back
+this unit's own calibration.
 
 ## 1. Stage 0 (inside the stock firmware, in SPI NOR)
 
@@ -63,7 +64,8 @@ leave an app, reboot or power off.
 | `FPGA/<USERCODE>.FPG` | FPGA design files, named by their 8-hex-digit USERCODE (for example `0000F2FA.FPG`) |
 | `CAL/<SID>_<build>.cal` | calibration of *this* device (CPU serial number SID) for one FPGA build |
 
-Apps today: the scope app `C1TEST` ([05-scope](../05-scope/README.md)) and `RADIO` ([07-radio](../07-radio/README.md)).
+Apps today: the scope app `C1TEST` ([05-scope](../05-scope/README.md)), `RADIO` ([07-radio](../07-radio/README.md)) and
+`SERVICE` ([03-loader/service.md](../03-loader/service.md)), which has no FPGA design of its own.
 Full folder format: [08-develop/app-folder.md](../08-develop/app-folder.md).
 
 **The device is self-contained:** calibration and FPGA designs live on the device's disk, the ESP module stores no

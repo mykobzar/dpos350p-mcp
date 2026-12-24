@@ -39,7 +39,7 @@ For every reader: the terms used in this documentation, one meaning each.
 | **ESP module** | a XIAO ESP32-C5 board fitted inside the case: Wi-Fi, FPGA design loading over JTAG, power key, fan |
 | **FAST** | the FPGA design kind that captures full-rate frames into FPGA memory and sends them to the CPU (released build `0xF2FA`) |
 | **FCLK / PCLK / SCLK** | FPGA clocks: FCLK = ADC clock × 5; PCLK = FCLK / 4 (one lane); SCLK = FCLK / 8 (one 16-sample word) |
-| **FEL** | the Allwinner boot-ROM USB recovery mode; on this device it needs the case open |
+| **FEL** | the Allwinner boot-ROM USB recovery mode; started from the app Service while the loader works, otherwise it needs the case open |
 | **FPG file** | an FPGA design file in an app folder, named by its USERCODE, for example `FPGA/0000F2FA.FPG` |
 | **FPGA design** | a configuration for the GW1N-9 FPGA; the stock design lives in the FPGA's own flash, app designs are loaded into its SRAM |
 | **Frame** | one capture stored in FPGA memory (up to 3 072 words × 16 samples in `0xF2FA`), sent to the CPU with a 16-byte header |
@@ -71,6 +71,7 @@ For every reader: the terms used in this documentation, one meaning each.
 | **RXCAL** | scope app command that finds the receive delay window of each lane at a given sample rate and stores it in the CAL file |
 | **Scope app** | the app `C1TEST` with the FAST design: an oscilloscope driven from a PC or an AI agent |
 | **Series** | many frames captured in a row into CPU memory (up to 1 024), uploaded to the PC afterwards |
+| **Service** | the app `SERVICE`: checks, flash backup, calibration save and restore, recovery mode. See [03-loader/service.md](../03-loader/service.md) |
 | **SID** | the CPU's unique serial number; calibration files are bound to it |
 | **SKIP list** | `mcpscope/tools/c1/app/SKIP`: the core source files that are left out of an app build |
 | **SPI NOR** | the 2 MB flash chip with the boot code, the stock updater, the stock firmware and this unit's calibration |

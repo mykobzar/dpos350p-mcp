@@ -79,7 +79,10 @@ it.
 ## Never
 
 - **Never write the SPI NOR**, including the area `0x1EB000`–`0x1FFFFF`, which holds this unit's factory calibration and
-  settings. The core has no NOR write code, and its SPI driver keeps NOR CS high.
+  settings. The core has no NOR write code, and its SPI driver keeps NOR CS high. The app Service is the only
+  exception: its `Restore` writes 13 fixed calibration sectors after a hold on the screen, and its pin check runs that
+  code
+  on a model of the flash (`mcpscope/tools/service/app/check/`).
 - **Never write the FPGA's own flash, its security bits, or eFuses.** Designs go into SRAM only, loaded by the ESP
   module.
 - Do not run the stock calibration procedures.
@@ -90,10 +93,14 @@ it.
 - The only allowed places are in the app's **own** folder:
   - `/apps/<NAME>/TMP/`, if `APP.INF` says `tmp=1`;
   - calibration files in `/apps/<NAME>/CAL/`.
-- Add a write function only when it is really needed, and keep it to these folders. The only disk write in the shipped
-  apps is the scope app's calibration write (`core/caldisk.c`, `core/sdmmc.c`, FatFs). The pin check accepts the SD pins
+- Add a write function only when it is really needed, and keep it to these folders. The shipped
+  apps write to the disk in two places: the scope app's calibration write (`core/caldisk.c`, `core/sdmmc.c`, FatFs)
+  and the
+  backups of Service, new files in `/BACKUP/` (`mcpscope/tools/service/app/src/bkdisk.c`). The pin check accepts the
+  SD pins
   `PF0…PF5` only for a build that declares this write (`gate_c1.py --cal-write`).
-- Everything else (installing, updating, deleting) is done by the PC **through the loader**, never by an app.
+- Apart from these backups, everything else (installing, updating, deleting) is done by the PC **through the loader**,
+  never by an app.
 
 ## Battery and power
 

@@ -1,0 +1,34 @@
+1. f7803fb4a97e2770c10a172f462bea204462a3e478b8fce75ef03bb70e9b7c0f  felwake.bin, 1340 bytes; rebuilt from the source: match
+2. pincheck: reached 333 of 333 instructions, unresolved 0, calls to the outside 0, port registers written 1
+3. stores to peripheral registers; 4. others:
+   8074 0x01c68018 = bits 0x80008000 added
+   8078 0x01c68030 = count or data byte
+   807c 0x01c68034 = count or data byte
+   8080 0x01c68038 = count or data byte
+   8084 0x01c68008 = 0x44
+   8088 0x01c68200 = count or data byte
+   8088 0x01c68200 = count or data byte
+   80a4 0x01c68200 = count or data byte
+   80c0 0x01c68008 = 0x80000044
+   8178 0x01c68004 = 0x80000083
+   8198 0x01c68008 = 0xc4
+   81a8 RAM  [cmd(): "strb r2, [r3], #1", r3 = argument d. Four calls of cmd: d = 0 with n = 0 (no byte is stored), sp + 8 and sp + 12 with n = 3 (id, id2 on the stack), 0xA000 with n <= 0x4000 (checked in run(): 0x8238). The loop stores n bytes at most: r4 counts the bytes still to come]
+   826c 0x01c20060 = bits 0x100000 added
+   8278 0x01c202c0 = bits 0x100000 added
+   8280 0x01c200a0 = 0x80000000
+   828c 0x01c68004 = 0x80000083
+   82c8 0x01c68008 = 0xc4
+   82d0 0x01c68024 = 0x1001
+   82d8 0x01c68010 = 0x0
+   82e0 0x01c68014 = 0xffffffff
+   82f0 0x01c68018 = bits 0x80008000 added
+   830c 0x01c20848 = PC0...PC3 function 3, the rest as read
+   84bc 0x01c20ca0 = 0x0
+   84c0 0x01c20cb4 = 0x1
+   84c4 0x01c20cb8 = 0x0
+   84c8 0x01c20cb0 = 0x14af
+   84cc 0x01c20cb8 = 0x1
+5. calls of cmd(): 834c 0x9F, 8368 0x9F, 83d4 0xAB, 850c 0x03
+refusals: 0
+not checked here: that the chip select is high between commands and what the boot ROM leaves in the other registers (tests/test_felwake.py runs the program on a model)
+GATE VERDICT, felwake.bin: passed
