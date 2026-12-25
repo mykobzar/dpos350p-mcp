@@ -1,5 +1,7 @@
-# Publishes the folder web/ (the browser page that makes the patched update file) to GitHub Pages.
-# Nothing else of the repository is published. It runs only after the repository owner has chosen
+# Publishes to GitHub Pages: the folder web/ (the browser page that makes the patched update file) and, next to it,
+# the starter pack that tools/mk_starter_pack.py builds from release/ (the loader and the Service app; no FNIRSI file).
+# The archive is not kept in the repository. The publication stops if the archive that was built is not the one whose
+# sha256 the page states. Nothing else of the repository is published. It runs only after the repository owner has chosen
 # "GitHub Actions" as the source in Settings -> Pages -> Build and deployment.
 name: Publish web/ to GitHub Pages
 
@@ -9,6 +11,18 @@ on:
     paths:
       - 'web/**'
       - '.github/workflows/pages.yml'
+      # what the starter pack is built from
+      - 'tools/mk_starter_pack.py'
+      - 'tools/mkplugin.py'
+      - 'release/SHA256SUMS'
+      - 'release/loader/**'
+      - 'release/SERVICE/**'
+      # what the check of the page data reads besides them
+      - 'tools/mk_patch_table.py'
+      - 'tools/mkpatch.py'
+      - 'tools/make_stage0_iso.py'
+      - 'tools/fnirsi_iso.py'
+      - 'release/stage0/loader.bin'
   workflow_dispatch:
 
 permissions:
@@ -25,10 +39,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      - name: Put the page and the starter pack into one folder
+        run: |
+          mkdir _site
+          cp -r web/. _site/
+          python3 tools/mk_starter_pack.py --out-dir _site
+          python3 tools/mk_patch_table.py --check
+          ls -l _site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: web
+          path: _site
 
   deploy:
     needs: build

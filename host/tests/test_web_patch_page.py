@@ -3,7 +3,7 @@
 What is checked:
   - the patch data inside the page is the data tools/mk_patch_table.py generates now;
   - the page can load nothing from the network, and the only request it can make is the download of the official
-    archive;
+    archive; the one link that is not a page of the project is the starter pack, at its published address;
   - the code of the page itself, run in a headless Chrome, gives byte for byte the file tools/mkpatch.py gives, and
     gives no file at all for every wrong input and every failed download.
 
@@ -33,6 +33,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 import make_stage0_iso  # noqa: E402
 import mk_patch_table  # noqa: E402
+import mk_starter_pack  # noqa: E402
 import mkpatch  # noqa: E402
 
 PAGE = os.path.join(ROOT, 'web', 'index.html')
@@ -72,9 +73,14 @@ def test_page_can_reach_only_the_official_archive():
         pytest.fail('the page uses ' + call)
     assert len(re.findall(r'\bfetch\s*\(', html)) == 1      # the archive download, checked in the browser cases
 
-    # Addresses in the text: the archive (in the generated data) and plain links to the project's pages.
+    # Addresses in the text: the archive (in the generated data), plain links to the project's pages, and one link
+    # to the starter pack next to the published page. The link is absolute, so a saved copy of the page leads there too.
     links = set(re.findall(r'<a\s[^>]*href="(https?://[^"]+)"', html))
-    assert links and all(u.startswith('https://github.com/mykobzar/dpos350p-mcp') for u in links)
+    assert mk_starter_pack.URL in links
+    assert all(u.startswith('https://github.com/mykobzar/dpos350p-mcp') for u in links - {mk_starter_pack.URL})
+    assert len(re.findall(r'<a\s', html)) == len(re.findall(r'<a\s[^>]*(href="https://|id="make-download")', html))
+    assert re.search(r'<a [^>]*href="%s"[^>]*>Download %s</a>' % (re.escape(mk_starter_pack.URL),
+                                                                 re.escape(mk_starter_pack.NAME)), html)
     others = set(re.findall(r'https?://[^\s"\'<>);]+', html)) - links
     assert others == {ARCHIVE_URL, host}
 
@@ -414,6 +420,15 @@ def test_check_a_file_names_known_files_only(browser, tmp_path):
     state, text = browser.state('check-status')
     assert state == 'refused' and 'Not one of the known files.' in text
     assert hashlib.sha256(changed).hexdigest() in text      # the page's own sha256 agrees with hashlib on any file
+
+    pack, _ = mk_starter_pack.build()
+    browser.choose('check-file', put(tmp_path, mk_starter_pack.NAME, pack))
+    state, text = browser.state('check-status')
+    assert state == 'ok' and 'This is the starter pack ' + mk_starter_pack.NAME in text
+    assert browser.js('document.getElementById("starter-sha").textContent') == hashlib.sha256(pack).hexdigest()
+    browser.choose('check-file', put(tmp_path, 'cut.zip', pack[:-1]))
+    state, text = browser.state('check-status')
+    assert state == 'refused' and 'Not one of the known files.' in text
 
     if os.path.isfile(STOCK):
         browser.choose('check-file', STOCK)

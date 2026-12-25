@@ -12,7 +12,10 @@ uses, so the two cannot drift apart:
   - the sha256 of the official file, of stage 0 and of the result come from tools/mkpatch.py and
     tools/make_stage0_iso.py;
   - the address of the official archive that the button of the page downloads is ARCHIVE_URL below;
-  - the list of known files for "Check a file" is release/SHA256SUMS plus the two update files.
+  - the list of known files for "Check a file" is release/SHA256SUMS plus the two update files, the starter pack
+    and its text file;
+  - the name, the address and the sha256 of the starter pack are those of the archive tools/mk_starter_pack.py
+    builds now from release/.
 
 The data holds no byte of the FNIRSI firmware: only offsets, the project's own bytes and checksums. The checksum
 footer of the result is computed by the page from the user's file (the algorithm of tools/fnirsi_iso.py).
@@ -28,6 +31,7 @@ ROOT = os.path.dirname(TOOLS)
 sys.path.insert(0, TOOLS)
 import fnirsi_iso  # noqa: E402
 import make_stage0_iso  # noqa: E402
+import mk_starter_pack  # noqa: E402
 import mkpatch  # noqa: E402
 
 PAGE = os.path.join(ROOT, 'web', 'index.html')
@@ -44,12 +48,26 @@ ARCHIVE_NAME = 'DPOS350P_Firmware_file.zip'
 FOOTER_LEN = 36                         # 9 big-endian words at the end of the file (tools/fnirsi_iso.py)
 
 
-def known_files():
+def starter_pack():
+    """(bytes of the archive, [(path, bytes)]); a refusal of tools/mk_starter_pack.py ends this tool."""
+    try:
+        return mk_starter_pack.build()
+    except mk_starter_pack.Refusal as e:
+        sys.exit('the starter pack cannot be built: %s' % e)
+
+
+def known_files(pack, entries):
+    readme = dict(entries)[mk_starter_pack.README_NAME]
     known = [
         {'sha256': mkpatch.STOCK_SHA256, 'kind': 'official',
          'name': 'the official FNIRSI update file %s (stock firmware of 2025-06-19)' % STOCK_NAME},
         {'sha256': make_stage0_iso.PATCHED_SHA256, 'kind': 'patched',
          'name': 'the patched update file %s (stock firmware of 2025-06-19 with stage 0)' % OUT_NAME},
+        {'sha256': hashlib.sha256(pack).hexdigest(), 'kind': 'starter',
+         'name': 'the starter pack %s (loader %s and %s)'
+                 % (mk_starter_pack.NAME, mk_starter_pack.LOADER_VERSION, mk_starter_pack.APP_TITLE)},
+        {'sha256': hashlib.sha256(readme).hexdigest(), 'kind': 'starter',
+         'name': 'the text file %s of the starter pack %s' % (mk_starter_pack.README_NAME, mk_starter_pack.VERSION)},
     ]
     with open(SUMS, encoding='ascii') as f:
         for line in f:
@@ -79,6 +97,7 @@ def table():
     ]
     for va, _old, new, what in mkpatch.DATA_PATCHES:
         writes.append({'offset': mkpatch.off(va), 'hex': '%02x' % new, 'what': 'USB descriptor: ' + what})
+    pack, entries = starter_pack()
     return {
         'format': 1,
         'archive': {'name': ARCHIVE_NAME, 'url': ARCHIVE_URL},
@@ -86,7 +105,9 @@ def table():
         'output': {'name': OUT_NAME, 'sha256': make_stage0_iso.PATCHED_SHA256},
         'writes': writes,
         'footer': {'start': fnirsi_iso.compute.__defaults__[0], 'length': FOOTER_LEN},
-        'known': known_files(),
+        'starter': {'name': mk_starter_pack.NAME, 'url': mk_starter_pack.URL, 'bytes': len(pack),
+                    'sha256': hashlib.sha256(pack).hexdigest()},
+        'known': known_files(pack, entries),
     }
 
 

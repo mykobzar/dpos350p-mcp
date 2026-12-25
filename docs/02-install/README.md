@@ -4,8 +4,13 @@ This route is for anyone with a DPOS350P who wants the loader menu on the device
 firmware to a device that starts the loader, and shows how to go back. The loader is the base of the project's goal,
 one device whose functions are separate apps: it adds the app menu and keeps the stock mode "Standard" available.
 
-**Needs:** a Linux PC, the device with at least 40 % battery, a USB-C data cable, your own copy of the official update
+**Needs:** a PC, the device with at least 40 % battery, a USB-C data cable, your own copy of the official update
 file. No ARM or FPGA knowledge.
+
+**Two ways through it.** Without the command line: the [browser page](https://mykobzar.github.io/dpos350p-mcp/) makes the patched update
+file and gives the starter pack (the loader and the app Service in one archive); you copy both to the device disk with
+a file manager, the update file first. With the command line of a Linux PC: the tools of this repository, steps 1 to 4
+below. Both put the same files on the device. Read the safety block below in either case.
 
 **Which firmware you end up with:** step 3 installs the stock firmware of 2025-06-19 with stage 0 added, in place of
 whatever firmware version your device has now. The tools accept only that one official file,
@@ -39,10 +44,10 @@ The loader never writes the SPI NOR flash. Only the stock updater writes it, and
 
 | Step | Page | What it changes on the device | Way back |
 |---|---|---|---|
-| 1 | [1-pc-setup.md](1-pc-setup.md) | nothing | — |
+| 1 | [1-pc-setup.md](1-pc-setup.md) (for the command-line ways only) | nothing | — |
 | 2 | [2-backup.md](2-backup.md) | nothing (reads only) | — |
 | 3 | [3-stage0.md](3-stage0.md) | firmware area of the SPI NOR (stage 0 added) | stock update with the original file ([5-uninstall.md](5-uninstall.md)) |
-| 4 | [4-loader.md](4-loader.md) | one file on the internal disk, `/DPOSMCP.BIN` | delete the file through "USB connect" |
+| 4 | [4-loader.md](4-loader.md) | one file on the internal disk, `/DPOSMCP.BIN`; with the starter pack also the folder `/apps/SERVICE/` | touch the screen at power-on; delete the file through "USB connect" |
 | 5 | [5-uninstall.md](5-uninstall.md) | only if you want to go back | — |
 
 After step 4, continue with [the loader pages](../03-loader/README.md).
@@ -84,7 +89,8 @@ The full lists: [../01-overview/safety.md](../01-overview/safety.md) and
 - [ ] Disk backup done ([2-backup.md](2-backup.md)).
 - [ ] **This** patched `.iso` comes from the browser page, or `tools/make_stage0_iso.py` ended with `PASS` for it
       ([3-stage0.md](3-stage0.md)).
-- [ ] The loader file passes `tools/mkplugin.py check` and has the reference sha256 ([4-loader.md](4-loader.md)).
+- [ ] The loader file has the reference sha256: "Check a file" of the browser page names it, or it passes
+      `tools/mkplugin.py check` ([4-loader.md](4-loader.md)).
 - [ ] Battery at least 40 %. The device must not power off while the updater writes NOR.
 
 Next: [1-pc-setup.md](1-pc-setup.md)

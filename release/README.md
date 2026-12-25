@@ -11,6 +11,19 @@ Nothing here is a FNIRSI file. You still need your own official update file `DPO
 applied to it on your PC ([docs/02-install/3-stage0.md](../docs/02-install/3-stage0.md)). The patched `.iso` is never
 shipped.
 
+## The starter pack
+
+For a first install, the loader and the app Service come as one zip archive, `dpos350p-starter-3.0.0.zip`, whose
+content you copy to the top level of the device disk: `DPOSMCP.BIN`, `apps/SERVICE/` and the text `STARTER.TXT`. Its
+files are the files of this folder, byte for byte. The archive is not kept in the repository:
+
+- download it from step 3 of the [browser page](https://mykobzar.github.io/dpos350p-mcp/), which also shows its sha256;
+- or build it yourself: `python3 tools/mk_starter_pack.py --out-dir /abs/folder`. The bytes of the archive depend
+  only on the files in it, so its sha256 is the one the page shows. The tool refuses to build if a file differs from
+  `SHA256SUMS`.
+
+How to copy it and what the device shows: [docs/02-install/4-loader.md](../docs/02-install/4-loader.md).
+
 ## Check the files
 
 ```sh
@@ -25,10 +38,10 @@ Expected: every line ends with `OK`. If one does not, do not install that file.
 |---|---|---|---|---|
 | `stage0/loader.bin` | stage-0 code (the project's own code, 484 bytes, fits the 4 KB gap in the image); `tools/make_stage0_iso.py` writes it into a copy of your `.iso` | sha256 `c380a06af0f337dc68e6c64ebf84b4663d15273ccaa49c69518bd37d46215fcf` | not copied to the device; used on the PC | [docs/02-install/3-stage0.md](../docs/02-install/3-stage0.md) |
 | `stage0/DPOSMCP-dummy.BIN` | test program for the stage-0 emulation only | sha256 `31359571b43f1442a10c9c63b23e3ed6721ee69d3e69340cb2859b086fb92021`, 344 bytes | not copied to the device; `tools/make_stage0_iso.py` uses it in place on the PC | [docs/02-install/3-stage0.md](../docs/02-install/3-stage0.md) |
-| `loader/DPOSMCP.BIN` | the loader | 3.0.0, build string `mcpscope-ldr70`, 142 848 bytes, sha256 `9d3e69cb4d8d68831f856606855769fa3036b826f0d69cf3aefa5d41b546f2a8`; same sha256 as `mcpscope/ref/l70/SHA256SUMS`. Previous published version: 2.6.0 (90 772 bytes, sha256 `05b0195f9b685f89895306d426e6b47b5f543a488d79132100261f94f4e98855`) | `/DPOSMCP.BIN` in the disk root | [docs/02-install/4-loader.md](../docs/02-install/4-loader.md) |
+| `loader/DPOSMCP.BIN` | the loader | 3.0.0, build string `mcpscope-ldr70`, 142 848 bytes, sha256 `9d3e69cb4d8d68831f856606855769fa3036b826f0d69cf3aefa5d41b546f2a8`; same sha256 as `mcpscope/ref/l70/SHA256SUMS`. Previous published version: 2.6.0 (90 772 bytes, sha256 `05b0195f9b685f89895306d426e6b47b5f543a488d79132100261f94f4e98855`) | `/DPOSMCP.BIN` in the disk root (in the starter pack) | [docs/02-install/4-loader.md](../docs/02-install/4-loader.md) |
 | `C1TEST/` (`APP.BIN`, `APP.INF`, `ICON.565`, `FPGA/0000F2FA.FPG`) | the scope app folder | app 0.2.0 (`APP.BIN` 269 168 bytes), FPGA design FAST `0xF2FA`, menu icon `ICON.565`; program, design and `ICON.565` hashes as in `mcpscope/ref/p10b/pkg/FILES_FOR_DEVICE.sha256`; `APP.INF`, `ABOUT.TXT`, `ICON.A4` (loader 3.0.0 menu fields): `SHA256SUMS` | `/apps/C1TEST/` | [docs/05-scope](../docs/05-scope/README.md) |
 | `RADIO/` (`APP.BIN`, `APP.INF`, `ICON.565`, `FPGA/0000F60{1,2,3}.FPG`) | the RADIO app folder; **GPL-2.0** (see [radio/LICENSE](../radio/LICENSE)), sources in `radio/` | app 0.1.0 (`APP.BIN` 550 068 bytes), default FPGA design `0xF603`; program, design and `ICON.565` hashes as in `radio/common/pkg/FILES_FOR_DEVICE.sha256`; `APP.INF`, `ABOUT.TXT`, `ICON.A4`: `SHA256SUMS` | `/apps/RADIO/` | [docs/07-radio](../docs/07-radio/README.md) |
-| `SERVICE/` (`APP.BIN`, `APP.INF`, `ICON.565`) | the Service app folder | app 1.0 (`APP.BIN` 204 128 bytes), no FPGA design of its own | `/apps/SERVICE/` | [docs/03-loader/service.md](../docs/03-loader/service.md) |
+| `SERVICE/` (`APP.BIN`, `APP.INF`, `ICON.565`) | the Service app folder | app 1.0 (`APP.BIN` 204 128 bytes), no FPGA design of its own | `/apps/SERVICE/` (in the starter pack) | [docs/03-loader/service.md](../docs/03-loader/service.md) |
 
 ## Notes
 
@@ -41,5 +54,7 @@ Expected: every line ends with `OK`. If one does not, do not install that file.
   calibration
   file is included: a calibration belongs to one unit only. See
   [docs/05-scope/calibration.md](../docs/05-scope/calibration.md).
-- Install app folders only with the installer: it checks sizes and CRCs from `APP.INF`, writes `*.new` files first and
-  replaces `APP.INF` last. See [docs/03-loader/apps.md](../docs/03-loader/apps.md).
+- Update app folders with the installer: it checks sizes and CRCs from `APP.INF`, writes `*.new` files first,
+  replaces `APP.INF` last and keeps the replaced files on the PC. A first install can also be a plain copy through
+  "USB connect"; the loader starts an app only if its program matches `APP.INF`. See
+  [docs/03-loader/apps.md](../docs/03-loader/apps.md).

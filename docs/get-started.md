@@ -13,7 +13,8 @@ can stop after any of them.
 |---|---|
 | a FNIRSI DPOS350P, battery at 40 % or more | the battery rule for every install step ([01-overview/safety.md](01-overview/safety.md)) |
 | a USB-C **data** cable | the device has one USB port: it either charges or carries data |
-| a **Linux PC** with `sudo` rights and internet access | the instructions and the tools are written for Linux and its command line |
+| a PC with a web browser and internet access | levels 1 and 2 (Service) can be done with a browser and a file manager: a page makes the update file, and the files are copied to the device disk |
+| for everything else, a **Linux PC** with `sudo` rights | the other instructions and the tools are written for Linux and its command line |
 | **your own copy of the official update file** `DPOS350P-FNIRSI-2025619.iso` | this repository contains no FNIRSI file. You download the file from FNIRSI yourself; the tools check that it is exactly this one ([02-install/1-pc-setup.md](02-install/1-pc-setup.md#5-the-official-update-file)) |
 | for levels 3 and 4 only: a Seeed XIAO ESP32-C5 board, a few small parts, a soldering iron, and the will to **open the case and solder inside it** | the oscilloscope driven from a PC, RADIO and Wi-Fi need this board (the ESP module) fitted inside the device |
 
@@ -34,6 +35,21 @@ Two things to know before you decide:
 | **4. PC programs and AI agents** | the oscilloscope as an instrument for a Python program or an AI agent, through the MCP server | level 3 | nothing more |
 
 ### Level 1: the loader menu
+
+**Without the command line.** The update file goes first, the starter pack second:
+
+1. Back up the internal disk: open **System → "USB connect"** on the device, connect the cable and copy everything
+   that is on the disk to the PC ([02-install/2-backup.md](02-install/2-backup.md)).
+2. Open the [browser page](https://mykobzar.github.io/dpos350p-mcp/) and make the patched update file `DPOS350P-MCP.iso` (its step 1).
+   Read its step 2, copy the file to the top level of the device disk, eject the disk, and switch the device off and
+   on. **Wait until the oscilloscope screen is back** ([02-install/3-stage0.md](02-install/3-stage0.md#2-flash-with-the-stock-updater)).
+3. Download the starter pack from step 3 of the same page. Copy its content, the file `DPOSMCP.BIN` and the folder
+   `apps`, to the top level of the device disk, eject the disk, check the copy with "Check a file", and switch the
+   device off and on ([02-install/4-loader.md](02-install/4-loader.md#way-a-copy-the-starter-pack)).
+4. Result: the device starts into the loader menu with the tiles "Standard" and "Service"
+   ([03-loader/menu.md](03-loader/menu.md)).
+
+**With the command line of a Linux PC:**
 
 1. Get this repository onto the PC:
    ```sh
@@ -57,10 +73,11 @@ remove the loader, delete its file; to put the original firmware back, install t
 
 ### Level 2: Service and firmware variants
 
-No ESP module is needed. The PC talks to the loader over the USB cable; that needs the USB access rule of
-[02-install/1-pc-setup.md](02-install/1-pc-setup.md#3-usb-access-without-root).
+No ESP module is needed. For the installer and the other PC tools, the PC talks to the loader over the USB cable;
+that needs the USB access rule of [02-install/1-pc-setup.md](02-install/1-pc-setup.md#3-usb-access-without-root).
 
-- **Service** is prebuilt in `release/SERVICE/`. Install it with the installer and `--port usb`, then make a backup
+- **Service** is in the starter pack of level 1; with it the tile is already in the menu. Otherwise it is prebuilt in
+  `release/SERVICE/`: install it with the installer and `--port usb`. Then make a backup
   of the firmware flash and copy it to the PC: [03-loader/service.md](03-loader/service.md). How apps are installed,
   started and removed: [03-loader/apps.md](03-loader/apps.md).
 - **Variants of the factory firmware** (a protocol analyzer with a PC link, an LCR meter) are built on your PC from

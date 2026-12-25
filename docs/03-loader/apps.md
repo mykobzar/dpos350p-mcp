@@ -7,8 +7,12 @@ it, roll it back and delete it. App developers install their own folders the sam
 **Needs:** the loader in its menu; battery at least 40 %; the PC link ([pc-tool.md](pc-tool.md)); for an app with its
 own FPGA design the ESP module, and 50 % battery to start it.
 
-> **Warning.** Install only with the installer described here. It checks sizes and sums, writes new files under
-> temporary names first and `APP.INF` last, so an interrupted install never leaves a half-written app that starts.
+> **Warning.** For updates and for installs over Wi-Fi use the installer described here. It checks sizes and sums,
+> writes new files under temporary names first and `APP.INF` last, and copies every file it replaces to the PC, so an
+> interrupted install never leaves a half-written app that starts. A first install can also be a plain copy through
+> "USB connect" ([below](#copy-an-app-folder-through-usb-connect)): the loader starts an app only if its program has
+> the length and the CRC-32 written in `APP.INF`. On the disk, never delete or replace a folder you did not put there:
+> `/apps/<NAME>/CAL/` holds calibration files of this unit.
 > Install only builds that passed the pin check; the prebuilt folders did
 > ([../08-develop/README.md](../08-develop/README.md)). Verified on one unit only. The device has one USB port: over USB
 > it does not charge while you install. If an app misbehaves, power off; if the menu does not come back, power on while
@@ -76,6 +80,39 @@ Running the same install again finishes it.
 | 2 | failure after the first change; the message says what is on the device |
 | 3 | the person at the device declined (delete only) |
 | 4 | not run (arguments, no `DPOS_ROLLOUT_OK`) |
+
+## Copy an app folder through "USB connect"
+
+A prebuilt app folder can also be put on the disk with a file manager, without the PC tools. The starter pack does
+this for Service together with the loader ([../02-install/4-loader.md](../02-install/4-loader.md#way-a-copy-the-starter-pack)).
+For any other folder of `release/`:
+
+1. Check the files on the PC: `cd release && sha256sum -c SHA256SUMS`, or choose a file under "Check a file" on the
+   [browser page](https://mykobzar.github.io/dpos350p-mcp/); it names every file of `release/`.
+2. Battery at least 40 %. Back up the internal disk first ([../02-install/2-backup.md](../02-install/2-backup.md)).
+3. Open the stock **System → "USB connect"** (from the loader menu touch "Standard" first, or power on while touching
+   the screen) and connect the cable.
+4. On the device disk open the folder `apps` at the top level; make it if there is none. Copy the whole app folder
+   into it under the name it has in `release/`, for example `release/SERVICE` as `apps/SERVICE`. Keep the names as they
+   are: the loader takes only folder names of 1–8 characters `A`–`Z`, `0`–`9` and `_`.
+5. Eject the disk on the PC and wait until the PC says it is done.
+6. Connect the disk again and choose `APP.BIN` of the copied folder from the device disk under "Check a file".
+   Expected: `This is release/<NAME>/APP.BIN.` After any other answer, copy the folder again. Eject the disk.
+7. Unplug the cable and power off and on. The tile of the app is in the menu.
+
+What a plain copy does not do:
+
+- **It keeps no copy of what it replaces.** For an app that is already on the disk use the installer, or copy the old
+  folder to the PC first.
+- **It does not protect other folders.** Copy the app folder into `apps`; never let the PC replace the folder `apps`
+  as a whole, and never delete or replace an app folder that holds `CAL/`.
+- **It does not finish an interrupted copy.** A folder without `APP.INF` gives a tile `Not fully installed`; a program
+  whose length or CRC-32 differs from `APP.INF` gives a dimmed tile with the reason. Neither starts. Copy the folder
+  again.
+
+The loader checks the folder every time it shows the menu and again before the start: `APP.INF`, the program, and an
+FPGA design file before it is loaded. Files a PC adds on its own (`.DS_Store`, names starting with `._`) are not read.
+An app with its own FPGA design needs the ESP module to start, however it was installed.
 
 ## What the menu shows for an app
 

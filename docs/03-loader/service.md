@@ -33,7 +33,13 @@ It never writes the boot code, the firmware or your settings, and never overwrit
 
 ## Install and start
 
-Service is installed like any other app; the exit codes and the rollback folder are explained in [apps.md](apps.md).
+**With the starter pack.** Service comes with the loader in one archive that you copy to the device disk, with no PC
+tools: [../02-install/4-loader.md](../02-install/4-loader.md#way-a-copy-the-starter-pack). After that copy the tile
+"Service" is in the menu; go on with step 3 below. The folder alone can be copied the same way:
+[apps.md](apps.md#copy-an-app-folder-through-usb-connect).
+
+**With the installer.** Use it to update Service and to install it over Wi-Fi; the exit codes and the rollback folder
+are explained in [apps.md](apps.md).
 
 1. Check the folder on the PC only:
    ```sh

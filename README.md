@@ -15,7 +15,8 @@ Read [Safety](#safety) first.
 **You need:**
 
 - a DPOS350P and a USB-C data cable;
-- a **Linux PC**: the instructions and the tools are written for Linux and its command line;
+- a PC with a web browser. The loader menu and Service are installed with a browser page and a file manager; the
+  other instructions and the tools are written for **Linux** and its command line;
 - **your own copy of the official update file** `DPOS350P-FNIRSI-2025619.iso`. You download it from FNIRSI yourself;
   no FNIRSI file is in this repository. The install puts the stock firmware of 2025-06-19, with a small addition, on
   the device in place of whatever version it has now, and the tools accept only this file;
@@ -24,15 +25,17 @@ Read [Safety](#safety) first.
 
 | Level | You get | Needs | Start |
 |---|---|---|---|
-| 1 | the loader menu; the stock oscilloscope stays as "Standard" | the PC, the cable and your official file; no soldering | [docs/02-install](docs/02-install/README.md) |
-| 2 | the Service app (device check, flash backup, calibration save and restore) and variants of the factory firmware started from the menu | level 1 | [docs/03-loader/service.md](docs/03-loader/service.md), [patched-firmware.md](docs/03-loader/patched-firmware.md) |
+| 1 | the loader menu; the stock oscilloscope stays as "Standard" | the PC, the cable and your official file; no soldering | [the browser page](https://mykobzar.github.io/dpos350p-mcp/), [docs/02-install](docs/02-install/README.md) |
+| 2 | the Service app (device check, flash backup, calibration save and restore) and variants of the factory firmware started from the menu | level 1; Service comes in the starter pack of level 1 | [docs/03-loader/service.md](docs/03-loader/service.md), [patched-firmware.md](docs/03-loader/patched-firmware.md) |
 | 3 | Wi-Fi and apps with their own FPGA design: the oscilloscope driven from a PC, RADIO | level 1; **opening the case and soldering** the board; building its firmware with ESP-IDF v5.5.6 | [docs/04-esp32](docs/04-esp32/README.md) |
 | 4 | the oscilloscope driven by a program or an AI agent (MCP) | level 3 | [docs/05-scope](docs/05-scope/README.md), [docs/06-mcp](docs/06-mcp/README.md) |
 
 Level 1 writes the firmware flash once, with the device's own updater, and only the one
 patched file whose sha256 the project publishes; [a page in your browser](https://mykobzar.github.io/dpos350p-mcp/) or one command
-makes it from the official file. You can undo it by installing the original file again. Stop after any level: each
-one works without the next.
+makes it from the official file. You can undo it by installing the original file again. When the oscilloscope screen
+is back after that update, the second step is a copy: the starter pack from the same page, with the loader and
+Service, goes to the device's disk ([docs/02-install/4-loader.md](docs/02-install/4-loader.md)). Stop after any level:
+each one works without the next.
 
 The four levels step by step, with what each needs and changes: [docs/get-started.md](docs/get-started.md).
 

@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- The only request this page may make is the download of the official archive from FNIRSI's file server, and it
-     is made only when the button is pressed. The policy below forbids everything else. -->
+<!-- The only request the script of this page may make is the download of the official archive from FNIRSI's file
+     server, and it is made only when the button is pressed. The policy below forbids everything else. The starter
+     pack of step 3 is an ordinary link, which the browser follows only when it is pressed. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://cdn.shopify.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>DPOS350P-MCP: make the patched update file</title>
@@ -79,7 +80,10 @@ footer { color: var(--muted); font-size: 0.92rem; margin-top: 1.5rem; }
 <code>DPOS350P-FNIRSI-2025619.iso</code> and gives you <code>DPOS350P-MCP.iso</code>, the file you install on the
 oscilloscope with its stock updater.</p>
 <p>The work is done in this browser tab. None of your files is sent anywhere. The page contacts the network once, and
-only when you press the button below: it downloads the official archive from FNIRSI's file server.</p>
+only when you press the button below: it downloads the official archive from FNIRSI's file server. The starter pack
+in step 3 is an ordinary download link to the project's own site.</p>
+<p>Two files go to the device, in this order: first the patched update file (steps 1 and 2), then, when the
+oscilloscope screen is back, the starter pack with the loader menu and the Service app (step 3).</p>
 <noscript><p><strong>This page needs JavaScript to read and check the file.</strong></p></noscript>
 
 <section aria-labelledby="h-make">
@@ -123,6 +127,7 @@ root.</li>
 such as <code>DPOS350P-MCP (1).iso</code>. Rename it to <code>DPOS350P-MCP.iso</code> before you copy it. If your
 system hides file extensions, make them visible first, so that you see the whole name.</li>
 <li>Do not share the patched file: it is FNIRSI's firmware with a small part changed.</li>
+<li>When the oscilloscope screen is back, the device works as before. Go on with step 3 only then.</li>
 </ul>
 <p>The full steps, with what the device shows:
 <a href="https://github.com/mykobzar/dpos350p-mcp/blob/main/docs/02-install/3-stage0.md#2-flash-with-the-stock-updater" rel="noopener noreferrer">install
@@ -133,10 +138,52 @@ and the
 back to the stock firmware</a>.</p>
 </section>
 
+<section aria-labelledby="h-starter">
+<h2 id="h-starter">3. Then: the loader menu and Service</h2>
+<p>Do this only after step 2 is finished and the device shows its oscilloscope screen again. The starter pack is
+copied to the device's disk; it does not go through the updater and does not write the firmware flash.</p>
+<p><a class="button" id="starter-link" href="https://mykobzar.github.io/dpos350p-mcp/dpos350p-starter-3.0.0.zip" rel="noopener noreferrer">Download dpos350p-starter-3.0.0.zip</a></p>
+<p class="note">A zip archive from the project's site, <span id="starter-bytes"></span> bytes, sha256
+<span class="hash" id="starter-sha"></span>. It holds the loader 3.0.0 as <code>DPOSMCP.BIN</code>, the app Service 1.0
+as the folder <code>apps/SERVICE</code>, and the text <code>STARTER.TXT</code> with the steps below. No FNIRSI file is
+in it. "Check a file" below names the downloaded archive.</p>
+<ol>
+<li>The battery must be at <strong>40 % or more</strong>. Back up the device's disk first: copy everything that is
+on it to the PC
+(<a href="https://github.com/mykobzar/dpos350p-mcp/blob/main/docs/02-install/2-backup.md" rel="noopener noreferrer">back
+up the device</a>).</li>
+<li>Unpack the archive on the PC. If the PC makes a folder named <code>dpos350p-starter-3.0.0</code>, the things to
+copy are inside it.</li>
+<li>On the device open <strong>System → "USB connect"</strong> and connect the cable. The device's disk appears on
+the PC.</li>
+<li>Copy the file <code>DPOSMCP.BIN</code> and the folder <code>apps</code> to the <strong>top level</strong> of that
+disk. Leave everything else on the disk as it is: do not delete, move or replace other files and folders. If the disk
+already has a folder <code>apps</code>, open it and copy the folder <code>SERVICE</code> into it; <strong>never let the
+PC replace the whole folder <code>apps</code></strong>.</li>
+<li>Eject the disk on the PC and wait until the PC says it is done.</li>
+<li>Connect the disk again and choose <code>DPOSMCP.BIN</code> from the device's disk under "Check a file" below.
+The answer must be "This is release/loader/DPOSMCP.BIN." After any other answer, copy the file again and do not
+start the device with it. Eject the disk again.</li>
+<li>Unplug the cable. Switch the device off and on <strong>without touching the screen</strong>. The stock screen
+shows first; after about 1.6 s the loader menu appears, with <code>Loader 3.0.0</code> in its top left corner and the
+tiles "Standard" and "Service".</li>
+</ol>
+<p><strong>The way back:</strong> switch the device on <strong>while you touch the screen</strong>. The stock
+oscilloscope starts without the loader. Then copy <code>DPOSMCP.BIN</code> again through "USB connect", or delete it
+to keep the plain stock behaviour.</p>
+<p>If the disk already has <code>DPOSMCP.BIN</code> or <code>apps/SERVICE</code> from an earlier version, the copy
+replaces them and keeps no copy of the old ones. Copy the old ones to the PC first, or
+<a href="https://github.com/mykobzar/dpos350p-mcp/blob/main/docs/03-loader/update.md" rel="noopener noreferrer">update
+with the installer</a> instead.</p>
+<p>The full steps:
+<a href="https://github.com/mykobzar/dpos350p-mcp/blob/main/docs/02-install/4-loader.md" rel="noopener noreferrer">install
+the loader</a>.</p>
+</section>
+
 <section aria-labelledby="h-check">
 <h2 id="h-check">Check a file</h2>
-<p>Choose any file to see its sha256 and whether it is one of the project's published files, the official update
-file or the patched update file. To check a copy on the device's disk, eject the disk, connect it again and choose
+<p>Choose any file to see its sha256 and whether it is one of the project's published files, the starter pack, the
+official update file or the patched update file. To check a copy on the device's disk, eject the disk, connect it again and choose
 the file from the disk. The file is only read in this tab.</p>
 <div class="drop" id="check-drop">
 <label for="check-file">File to check</label>
@@ -168,7 +215,8 @@ stage 0</a>.</p>
 
 <footer>
 <p>Part of the <a href="https://github.com/mykobzar/dpos350p-mcp" rel="noopener noreferrer">dpos350p-mcp</a> project.
-This page contains no FNIRSI firmware: only places in the file, the project's own bytes and checksums.</p>
+This page contains no FNIRSI firmware: only places in the file, the project's own bytes and checksums. The starter
+pack contains no FNIRSI file either.</p>
 </footer>
 </main>
 
@@ -224,6 +272,12 @@ This page contains no FNIRSI firmware: only places in the file, the project's ow
   "start": 4096,
   "length": 36
  },
+ "starter": {
+  "name": "dpos350p-starter-3.0.0.zip",
+  "url": "https://mykobzar.github.io/dpos350p-mcp/dpos350p-starter-3.0.0.zip",
+  "bytes": 361630,
+  "sha256": "2f2f938bf59d797f7364b8d2f9b6c1276b3be7159d675ab45fe063b3f94bead7"
+ },
  "known": [
   {
    "sha256": "6635ddd661fa6aa6a36672c1428e74d0f78913a24fd5a425cebedff0acefd58c",
@@ -234,6 +288,16 @@ This page contains no FNIRSI firmware: only places in the file, the project's ow
    "sha256": "64de5791ba7f700455ecbc56298c3f289e6a7af0059b8eccfefdea4a72cbfc38",
    "kind": "patched",
    "name": "the patched update file DPOS350P-MCP.iso (stock firmware of 2025-06-19 with stage 0)"
+  },
+  {
+   "sha256": "2f2f938bf59d797f7364b8d2f9b6c1276b3be7159d675ab45fe063b3f94bead7",
+   "kind": "starter",
+   "name": "the starter pack dpos350p-starter-3.0.0.zip (loader 3.0.0 and Service 1.0)"
+  },
+  {
+   "sha256": "1a160aa0d1315dbc4fa56bac4b1259bd9b0a34126b5851535471cd06b0c13a32",
+   "kind": "starter",
+   "name": "the text file STARTER.TXT of the starter pack 3.0.0"
   },
   {
    "sha256": "86c2bafd47a6ceb54b6453c412239829a5fcae9e37e389b21294cd72389e9322",
@@ -740,7 +804,8 @@ This page contains no FNIRSI firmware: only places in the file, the project's ow
         show(checkBox, 'ok', 'This is ' + known.name + '.', facts);
       } else {
         show(checkBox, 'refused', 'Not one of the known files.', facts.concat(['It is not a file published by the ' +
-          'project, not the official update file ' + TABLE.input.name + ' and not the patched update file. ' +
+          'project, not the starter pack, not the official update file ' + TABLE.input.name + ' and not the ' +
+          'patched update file. ' +
           'A damaged or incomplete copy of one of them also gives this answer.']));
       }
     });
@@ -765,6 +830,8 @@ This page contains no FNIRSI firmware: only places in the file, the project's ow
 
   document.getElementById('how-in').textContent = TABLE.input.sha256;
   document.getElementById('how-out').textContent = TABLE.output.sha256;
+  document.getElementById('starter-bytes').textContent = String(TABLE.starter.bytes);
+  document.getElementById('starter-sha').textContent = TABLE.starter.sha256;
   getButton.addEventListener('click', getAndMake);
   wire('make-drop', makeInput, makeFromFile);
   wire('check-drop', document.getElementById('check-file'), check);
