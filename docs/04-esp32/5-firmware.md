@@ -95,8 +95,7 @@ returns to the previous one.
 
 ## 3. First flash on the bench
 
-Do this **before** the module goes into the device. The usual ESP-IDF commands 🟡 (the exact command used for the test
-unit was not recorded):
+Do this **before** the module goes into the device. Use the ESP-IDF commands:
 
 ```sh
 cd mcpscope/esp

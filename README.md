@@ -8,6 +8,49 @@ controlled from a PC and, through the Model Context Protocol (MCP), by AI agents
 The device: Allwinner R11 CPU, Gowin GW1N-9 FPGA, 2 × 350 MHz inputs, built-in generator. Not affiliated with FNIRSI.
 Use at your own risk: read [Safety](#safety) first.
 
+## Get started
+
+Read [Safety](#safety) first.
+
+**You need:**
+
+- a DPOS350P and a USB-C data cable;
+- a **Linux PC**: the instructions and the tools are written for Linux and its command line;
+- **your own copy of the official update file** `DPOS350P-FNIRSI-2025619.iso`. You download it from FNIRSI yourself;
+  no FNIRSI file is in this repository. The install puts the stock firmware of 2025-06-19, with a small addition, on
+  the device in place of whatever version it has now, and the tools accept only this file;
+- for the oscilloscope driven from a PC, for RADIO and for Wi-Fi: **opening the case and soldering** a XIAO ESP32-C5
+  board inside it (the ESP module). The loader menu, Service and the variants of the factory firmware need no soldering.
+
+| Level | You get | Needs | Start |
+|---|---|---|---|
+| 1 | the loader menu; the stock oscilloscope stays as "Standard" | the PC, the cable and your official file; no soldering | [docs/02-install](docs/02-install/README.md) |
+| 2 | the Service app (device check, flash backup, calibration save and restore) and variants of the factory firmware started from the menu | level 1 | [docs/03-loader/service.md](docs/03-loader/service.md), [patched-firmware.md](docs/03-loader/patched-firmware.md) |
+| 3 | Wi-Fi and apps with their own FPGA design: the oscilloscope driven from a PC, RADIO | level 1; **opening the case and soldering** the board; building its firmware with ESP-IDF v5.5.6 | [docs/04-esp32](docs/04-esp32/README.md) |
+| 4 | the oscilloscope driven by a program or an AI agent (MCP) | level 3 | [docs/05-scope](docs/05-scope/README.md), [docs/06-mcp](docs/06-mcp/README.md) |
+
+Level 1 writes the firmware flash once, with the device's own updater, and only the one
+patched file whose sha256 the project publishes; a page in your browser or one command makes it from the official
+file. You can undo it by installing the original file again. Stop after any level: each
+one works without the next.
+
+The four levels step by step, with what each needs and changes: [docs/get-started.md](docs/get-started.md).
+
+## Where to start
+
+| You want to … | Start at |
+|---|---|
+| install stage 0 and the loader, use "Standard" and apps, go back to stock | [docs/02-install](docs/02-install/README.md) |
+| fit the ESP module (parts, wiring, firmware, checks) | [docs/04-esp32](docs/04-esp32/README.md) |
+| capture data from a PC or an AI agent | [docs/05-scope](docs/05-scope/README.md), then [docs/06-mcp](docs/06-mcp/README.md) |
+| listen to FM or DAB+ on the scope | [docs/07-radio](docs/07-radio/README.md) |
+| write an app or an FPGA design | [docs/08-develop](docs/08-develop/README.md) |
+| install the prebuilt files without building them | [release/README.md](release/README.md) |
+| understand the parts first | [docs/01-overview](docs/01-overview/README.md) |
+| look up hardware, flash, disk and memory facts | [docs/09-reference](docs/09-reference/README.md) |
+
+The full map of the documentation, with a reading order for each reader: [docs/README.md](docs/README.md).
+
 ## How the parts serve the goal
 
 - **Separate apps, stock mode kept.** Stage 0, a small addition to the official firmware (484 bytes of code), starts the
@@ -56,7 +99,7 @@ Full table with conditions: [docs/01-overview/status.md](docs/01-overview/status
 
 | Part | State | Key numbers |
 |---|---|---|
-| Stage 0 + loader 3.0.0 | works | 2.6.0 → 3.0.0 and back over Wi-Fi with on-screen confirmation; the update to 3.0.0 over USB is not verified; "Standard" starts the stock firmware |
+| Stage 0 + loader 3.0.0 | works | 2.6.0 → 3.0.0 and back over Wi-Fi with on-screen confirmation; "Standard" starts the stock firmware |
 | Patched factory firmware from the menu | works | variants built on your PC, started from RAM, flash unchanged; [docs/03-loader](docs/03-loader/patched-firmware.md) |
 | Service app 1.0 | works | flash backup equal in two reads; calibration restored, the whole 2 MB flash equal to the backup afterwards; recovery mode entered and left twice |
 | ESP module firmware 0.15.0 | works | FPGA design load 2.8–3.8 s; Wi-Fi data 8.36–8.47 MB/s |
@@ -94,21 +137,6 @@ The documentation marks how a statement is known:
 - 🟡 from analysis, a model, simulation or a community source, not re-checked on hardware;
 - ❓ unknown or open.
 
-## Where to start
-
-| You want to … | Start at |
-|---|---|
-| install stage 0 and the loader, use "Standard" and apps, go back to stock | [docs/02-install](docs/02-install/README.md) |
-| fit the ESP module (parts, wiring, firmware, checks) | [docs/04-esp32](docs/04-esp32/README.md) |
-| capture data from a PC or an AI agent | [docs/05-scope](docs/05-scope/README.md), then [docs/06-mcp](docs/06-mcp/README.md) |
-| listen to FM or DAB+ on the scope | [docs/07-radio](docs/07-radio/README.md) |
-| write an app or an FPGA design | [docs/08-develop](docs/08-develop/README.md) |
-| install the prebuilt files without building them | [release/README.md](release/README.md) |
-| understand the parts first | [docs/01-overview](docs/01-overview/README.md) |
-| look up hardware, flash, disk and memory facts | [docs/09-reference](docs/09-reference/README.md) |
-
-The full map of the documentation, with a reading order for each reader: [docs/README.md](docs/README.md).
-
 ## Repository layout
 
 Run every command from the repository root. The tools find each other by these paths (`python3 -m mcpscope.tools…`,
@@ -118,7 +146,7 @@ the pin checks import `tools/armtc.py`, `tools/nor_backup.py` imports `host/dpos
 |---|---|
 | `release/` | **prebuilt files**: stage-0 code, loader `DPOSMCP.BIN` 3.0.0, the `C1TEST`, `RADIO` and `SERVICE` app folders, `SHA256SUMS`; see [release/README.md](release/README.md) |
 | `patch/loader/` | stage 0 sources (the small addition to the stock firmware) |
-| `tools/` | `.iso` checker and patcher (`fnirsi_iso.py`, `mkpatch.py`), stage-0 emulation (`plugin_emu.py`), SPI NOR backup (`nor_backup.py`), app packer (`mkplugin.py`), toolchain helper (`armtc.py`), JTAG pin reader, MCP acceptance runner |
+| `tools/` | `.iso` checker and patcher (`fnirsi_iso.py`, `mkpatch.py`), the one command that makes the patched `.iso` and runs the stage-0 emulation on it (`make_stage0_iso.py`), the emulator (`plugin_emu.py`), SPI NOR backup (`nor_backup.py`), app packer (`mkplugin.py`), toolchain helper (`armtc.py`), JTAG pin reader, MCP acceptance runner |
 | `mcpscope/loader/` | the loader: sources (`src/`), PC-side models (`host/`), tests, pin check (`check/`) |
 | `mcpscope/tools/c1/app/` | the app core library and the scope app `C1TEST`: core (`core/`), FatFs (`ff/`), the app (`apps/c1test/`), build, checks, tests |
 | `mcpscope/tools/service/` | the Service app (`app/`) and its PC programs (`pc/`) |

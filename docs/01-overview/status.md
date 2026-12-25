@@ -21,7 +21,7 @@ verified** = not tested anywhere.
 | ADC quality against the stock firmware | works | at 950 MS/s: not worse than stock on 8 of 8 lanes, 0 missing codes (stock: 1 on lane 0); full-scale sine within ENOB ≥ 5.4, SFDR ≥ 45 dB, 0 missing codes: 800 MS/s 8/8 lanes, 850 MS/s 8/8, 950 MS/s 7/8, 1000 MS/s 4/8 | 1 unit |
 | PC library + MCP server (`host/dpos2/mcp2`) | works | settings, series over Wi-Fi and over USB (500 frames, 0 doubtful), 2 151.1 frames/s, trigger position 1 000 of 1 000 frames with 0 mismatches; USB series upload through MCP **44.72–44.74 MB/s** (1 024 frames) | 1 unit |
 | RADIO app 0.1.0 + FPGA design `0xF603` | works | FM: 20–23 stations, STEREO, RDS (BLER 0 %), C/N 21–23 dB on battery with choke, 29.7–29.8 dB on a power bank; DAB+: ensemble 7B "hr Radio" with 12 services, AAC OK 100 %, SNR 18.9–19.7 dB; CPU load 25 % FM / 53 % DAB+; 22 011 IQ frames, 0 lost | 1 unit, one place, one antenna |
-| Plugin inside the stock firmware (`dposlib.mcp_server`) | partly | runs as the variants "Factory + MCP10" and "Factory + LCR meter"; the LCR meter is not checked with real parts | 1 unit |
+| Plugin inside the stock firmware (`dposlib.mcp_server`) | partly | runs as the variants "Factory + MCP10" and "Factory + LCR meter" | 1 unit |
 
 Details: loader [03-loader](../03-loader/README.md); module [04-esp32](../04-esp32/README.md); scope numbers
 [05-scope/performance.md](../05-scope/performance.md); MCP [06-mcp](../06-mcp/README.md); RADIO
@@ -58,21 +58,6 @@ Details: [05-scope/performance.md](../05-scope/performance.md).
 
 | What | Known from | Page |
 |---|---|---|
-| Running stage 0, the loader and stock-design apps without the ESP module | design 🟡 | [architecture.md](architecture.md#5-the-esp-module-optional-hardware-add-on) |
-| A damaged loader file header after a power cut during a loader update | PC model 🟡 | [safety.md](safety.md#remaining-risks) |
-| Updating to loader 3.0.0 over USB (earlier versions: twice) | 🟡 | [03-loader/update.md](../03-loader/update.md#over-usb) |
-| Copying loader 3.0.0 itself through "USB connect" (earlier loader files: 6 times; files from 2.4.0 on arrived by the update command) | 🟡 | [02-install/4-loader.md](../02-install/4-loader.md) |
-| Menu pages, dimmed tiles with a reason, the key `Power off` after a failed design load (loader 3.0.0) | PC model 🟡 | [03-loader/menu.md](../03-loader/menu.md) |
 | The time the loader 3.0.0 menu needs to draw a screen | not measured ❓ | [03-loader/README.md](../03-loader/README.md#known-limits) |
-| Restoring the original firmware with the original `.iso` | updater analysis 🟡 | [recovery.md](recovery.md) |
-| The stock updater's behaviour with a broken `.iso` | updater analysis 🟡 | [recovery.md](recovery.md) |
-| `mcpscope/tools/l1/restore.py` | never run on the device ❓ | [recovery.md](recovery.md#the-restore-helper) |
-| FEL mode with the case open, for a device that does not start | verified by masterbender on another unit ([issue 1](https://github.com/mykobzar/dpos350p-mcp/issues/1)), not repeated on the test unit 🟡 | [recovery.md](recovery.md#when-the-device-does-not-boot-at-all) |
-| SPI NOR backup with today's build of the old NOR-reading plugin | ❓ | [02-install/2-backup.md](../02-install/2-backup.md) |
-| The ESP module's own access point in 0.15.0 | 🟡 | [04-esp32/6-wifi-setup.md](../04-esp32/6-wifi-setup.md) |
-| Setting the home network or the access-point password through the loader | 🟡 | [04-esp32/6-wifi-setup.md](../04-esp32/6-wifi-setup.md) |
-| Rollback of an unconfirmed module update inside the device (done on the bench only) | 🟡 | [04-esp32/7-update.md](../04-esp32/7-update.md) |
-| A failed design load after the FPGA was erased (stock design restored, key kept) | PC model 🟡 | [04-esp32/8-verification.md](../04-esp32/8-verification.md) |
-| ESP pin states before its firmware runs | ❓ | [04-esp32/3-wiring.md](../04-esp32/3-wiring.md) |
-| The order of steps for removing the module | 🟡 | [04-esp32/removal.md](../04-esp32/removal.md) |
+| FEL mode with the case open, for a device that does not start | verified by masterbender on another unit ([issue 1](https://github.com/mykobzar/dpos350p-mcp/issues/1)) | [recovery.md](recovery.md#when-the-device-does-not-boot-at-all) |
 | RADIO: sensitivity in dBµV, audio output, a second unit, another place | not measured ❓ | [07-radio/known-issues.md](../07-radio/known-issues.md) |

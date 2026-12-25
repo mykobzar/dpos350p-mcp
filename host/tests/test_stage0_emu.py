@@ -1,7 +1,12 @@
 """Stage 0 (the loader in the patched .iso) in the Unicorn emulator + checks of the .iso the way the updater and BT0 do them.
 
-Mandatory test before flashing: checks the current image plugin_emu.PATCHED_ISO (patch/build/DPOS350P-MCP-loader-v2.iso).
-Stock and the "dummy" — dpos350p/fw/DPOS350P-FNIRSI-2025619.iso, patch/build/DPOSMCP-dummy-UNTESTED.BIN."""
+Mandatory test before flashing. tools/make_stage0_iso.py runs it on the file it has just made. Run by hand, it checks
+patch/build/DPOS350P-MCP-loader-v2.iso against dpos350p/fw/DPOS350P-FNIRSI-2025619.iso, patch/build/loader.bin and
+patch/build/DPOSMCP-dummy-UNTESTED.BIN. Other files are named by the environment variables DPOS_STAGE0_ISO (read by
+tools/plugin_emu.py), DPOS_STAGE0_STOCK, DPOS_STAGE0_LOADER and DPOS_STAGE0_DUMMY.
+
+A Python without the `unicorn` package makes this file fail at import. It must never be skipped: a skipped run looks
+like a passed one."""
 import os
 import struct
 import sys
@@ -10,13 +15,13 @@ import pytest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
-pytest.importorskip('unicorn')
+import unicorn  # noqa: E402,F401  (a plain import on purpose: no unicorn is an error, not a skip)
 import mkplugin  # noqa: E402
 from plugin_emu import FIL_BUF, LOADER, PATCHED_ISO, Stage0Emu  # noqa: E402
 
-STOCK_ISO = os.path.join(ROOT, 'dpos350p', 'fw', 'DPOS350P-FNIRSI-2025619.iso')
-DUMMY = os.path.join(ROOT, 'patch', 'build', 'DPOSMCP-dummy-UNTESTED.BIN')
-LOADER_BIN = os.path.join(ROOT, 'patch', 'build', 'loader.bin')
+STOCK_ISO = os.environ.get('DPOS_STAGE0_STOCK') or os.path.join(ROOT, 'dpos350p', 'fw', 'DPOS350P-FNIRSI-2025619.iso')
+DUMMY = os.environ.get('DPOS_STAGE0_DUMMY') or os.path.join(ROOT, 'patch', 'build', 'DPOSMCP-dummy-UNTESTED.BIN')
+LOADER_BIN = os.environ.get('DPOS_STAGE0_LOADER') or os.path.join(ROOT, 'patch', 'build', 'loader.bin')
 PATH = '/DPOSMCP.BIN'
 BACK, STRIDE = 0x41bfbf68, 0x7fc
 CAVE = (0x40093f00, 0x40094ee0)

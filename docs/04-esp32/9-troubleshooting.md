@@ -13,7 +13,7 @@ the module fitter. It covers the module only; for the device itself see [Recover
 |---|---|---|
 | new firmware does not start or is not confirmed | automatic return to the previous firmware within 5 minutes (on the next restart of the unconfirmed image) ✅ on the bench | no |
 | firmware confirmed, but its Wi-Fi does not work | update through the loader over the device's USB ([Update](7-update.md#through-the-loader-over-usb)) ✅ | no |
-| wrong home network settings | the module raises its own access point if the network is not seen for 30 s from start-up; or set the network through the loader (`esp_ctl net-set`) 🟡 | USB path: no |
+| wrong home network settings | the module raises its own access point if the network is not seen for 30 s from start-up; or set the network through the loader (`esp_ctl net-set`) | USB path: no |
 | firmware confirmed, but the CPU link does not work | builds with `UPD_WIFI_APPLY=1` (the default): update over Wi-Fi, applied when the CPU has been silent for at least 60 s 🟡 | yes |
 | both Wi-Fi and the CPU link broken in a confirmed firmware | only the XIAO's own USB, **inside the case**. There is no other way back | — |
 | a firmware that holds the CPU reset, the key or JTAG at every start | if it happens at random: a module restart or a flat battery clears it. If at every start and with no network: only by opening the case. The pin check on every build prevents this | — |

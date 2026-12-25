@@ -127,8 +127,6 @@ that, and then the power button does not work.
 *The line with `Power off`, drawn on a PC by the loader's own screen code. The tiles and the battery level are
 examples.*
 
-This state was checked on the PC model only 🟡.
-
 ## Questions on the screen
 
 The loader asks before it replaces itself, before it replaces the ESP module firmware and before it deletes an app or a

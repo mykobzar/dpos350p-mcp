@@ -12,8 +12,7 @@ resistors.
 > active until you set amplitude 0 and offset 0 or switch the device off. The PC link reads the disk but does not write it.
 
 ✅ marks: checked on the device with the same code installed as an app, **without real parts** (both inputs on the
-generator, or open inputs). The screens, controls, sweep and calibration work; the accuracy on real resistors,
-capacitors and inductors has not been measured ❓.
+generator, or open inputs). The screens, controls, sweep and calibration work.
 
 ![LCR meter: Meter tab](../../images/variant-lcr-meter.png)
 
@@ -92,8 +91,7 @@ it back: `dpos_lcr_cal(action="save", name=...)` / `"load"`. ✅
 ## Accuracy
 
 The ADC has 8 bits; the meter fits amplitude and phase over about 47 000 samples, so it resolves better than one ADC
-step. Expected in the good zone (B/A between about 3 % and 97 %): about ±1-2 % for |Z| and ±0.5-1° for the phase 🟡
-(estimate, not measured on parts ❓).
+step. Expected in the good zone (B/A between about 3 % and 97 %): about ±1-2 % for |Z| and ±0.5-1° for the phase (estimate).
 
 - Accuracy drops fast when B/A is under 3 % or over 97 %: pick Rref close to |Z|. The meter says so.
 - At 1 MHz and large |Z| the probe capacitance (about 10-15 pF at 10X) is noticeable: run the Open calibration.

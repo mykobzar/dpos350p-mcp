@@ -50,8 +50,9 @@ tests skip or fail in a fresh clone. That says nothing about the published build
 | `f1/run_sim.sh`, `f1/out_eq.sh`, `f1/fifo_eq.sh`, `f1/lane_dir.sh`, `f1/pe0_dir.sh`, `f2/cdc_sim.sh`, `f2/lane_place.sh`, `f2/u_gates.sh` | stop at the step that builds an old version of a file for comparison | they read that version with `git show <commit>:…`; those commits are not in this repository |
 | stock-firmware scenarios of `f1/run_sim.sh` (`stock1000`, `stock0`), `f1/stock_trace.py` | not there; `f1/test_traces.py` is skipped | the model was written from the decompiled stock firmware and is not included |
 | FPGA simulation with Gowin primitives | needs `PRIM` | Gowin `prim_sim.v` is part of Gowin EDA and not included |
-| two tests of `host/tests/test_stage0_emu.py` | must be deselected | they compare with a first patched image that is not included ([../02-install/3-stage0.md](../02-install/3-stage0.md)) |
-| stage-0 emulation (`host/tests/test_stage0_emu.py`) | errors with "file not found" until you follow [../02-install/3-stage0.md](../02-install/3-stage0.md) | it needs your own official update file `DPOS350P-FNIRSI-2025619.iso`, the patched `.iso` and the test plugin built from it |
+| two tests of `host/tests/test_stage0_emu.py` | must be deselected; `tools/make_stage0_iso.py` does it itself | they compare with a first patched image that is not included ([../02-install/3-stage0.md](../02-install/3-stage0.md)) |
+| stage-0 emulation (`host/tests/test_stage0_emu.py`) | errors with "file not found" until you follow [../02-install/3-stage0.md](../02-install/3-stage0.md); errors at import, and is never skipped, in a Python without `unicorn` | it needs your own official update file `DPOS350P-FNIRSI-2025619.iso`, the patched `.iso` and the test plugin built from it |
+| two tests of `host/tests/test_make_stage0_iso.py` | skipped | they need your own official update file at `dpos350p/fw/DPOS350P-FNIRSI-2025619.iso` or at the path in `DPOS_STAGE0_STOCK` |
 | RADIO tests that check exact station text | need recordings | they expect recordings of specific stations; see [../07-radio/build-and-test.md](../07-radio/build-and-test.md) |
 
 ## Tool locations

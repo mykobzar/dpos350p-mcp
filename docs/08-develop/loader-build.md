@@ -9,7 +9,7 @@ loader's own model tests. Installing the prebuilt files needs none of this
 
 > **Warning.** A loader build that has not passed the pin check of section 3 must not go to the device. A changed stage
 > 0 must pass the stage-0 emulation on the patched `.iso` before flashing
-> ([../02-install/3-stage0.md](../02-install/3-stage0.md#4-run-the-stage-0-emulation-mandatory)).
+> ([../02-install/3-stage0.md](../02-install/3-stage0.md#by-hand-with-your-own-stage-0-build)).
 
 Run every command from the repository root.
 
@@ -28,7 +28,8 @@ sha256sum patch/build/loader.bin
 Expected: 484 bytes, sha256 `c380a06af0f337dc68e6c64ebf84b4663d15273ccaa49c69518bd37d46215fcf`, the same as
 `release/stage0/loader.bin`. The linker prints a warning about a LOAD segment with RWX permissions; it is expected.
 
-Then continue with [../02-install/3-stage0.md](../02-install/3-stage0.md) from step 2.
+Then continue with [../02-install/3-stage0.md](../02-install/3-stage0.md#by-hand-with-your-own-stage-0-build): the
+one command of its step 1 if the hash is the one above, the steps by hand if you changed stage 0.
 
 ## 2. The loader
 

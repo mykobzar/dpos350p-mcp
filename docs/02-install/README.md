@@ -7,6 +7,10 @@ one device whose functions are separate apps: it adds the app menu and keeps the
 **Needs:** a Linux PC, the device with at least 40 % battery, a USB-C data cable, your own copy of the official update
 file. No ARM or FPGA knowledge.
 
+**Which firmware you end up with:** step 3 installs the stock firmware of 2025-06-19 with stage 0 added, in place of
+whatever firmware version your device has now. The tools accept only that one official file,
+`DPOS350P-FNIRSI-2025619.iso` (sha256 `6635ddd6…d58c`, [1-pc-setup.md](1-pc-setup.md#5-the-official-update-file)).
+
 > **Warning.** Everything here was verified on one unit only (the test unit, stock firmware 2025-06-19). Step 3 writes
 > the SPI NOR flash through the stock updater. Read the safety block below before you start.
 
@@ -56,7 +60,8 @@ loading an app's own FPGA design (the scope app `C1TEST` and `RADIO` both have o
   this project only `Restore` of the app [Service](../03-loader/service.md) writes there, from this unit's own copy;
   the stock updater writes only `0x58000`–`0x13E855`
   ([../09-reference/boot-and-flash.md](../09-reference/boot-and-flash.md)).
-- **Flash an `.iso` only after the stage-0 emulation passed on that exact file** ([3-stage0.md](3-stage0.md)). The
+- **Flash only a patched `.iso` that the browser page offered for download or for which `tools/make_stage0_iso.py`
+  ended with `PASS`** ([3-stage0.md](3-stage0.md)). Both give the one file that passed the stage-0 emulation. The
   worst case is a stage 0 that hangs on every start; that can only be fixed in FEL mode, with the case open.
 - **The way back for everything above stage 0** (a bad loader file, a bad app, a bad FPGA design file):
   1. Power on while touching the screen. You get the stock firmware.
@@ -77,7 +82,8 @@ The full lists: [../01-overview/safety.md](../01-overview/safety.md) and
 ## Checklist before flashing
 
 - [ ] Disk backup done ([2-backup.md](2-backup.md)).
-- [ ] `host/tests/test_stage0_emu.py` passed on **this** patched `.iso` ([3-stage0.md](3-stage0.md)).
+- [ ] **This** patched `.iso` comes from the browser page, or `tools/make_stage0_iso.py` ended with `PASS` for it
+      ([3-stage0.md](3-stage0.md)).
 - [ ] The loader file passes `tools/mkplugin.py check` and has the reference sha256 ([4-loader.md](4-loader.md)).
 - [ ] Battery at least 40 %. The device must not power off while the updater writes NOR.
 

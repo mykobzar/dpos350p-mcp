@@ -36,7 +36,7 @@ and charge the device battery from it.
 | State | Current | Verified |
 |---|---|---|
 | deep sleep (device off), whole module from BAT+ | **0.01 mA** on a multimeter with 10 µA resolution (so roughly 5–15 µA) | ✅ |
-| awake, Wi-Fi active | not measured on the battery ❓. Total device load estimated at 1.5–2.5 A at 3.7 V; one long session drained the battery from 75 % to 5 % in 3.5–4 h | 🟡 |
+| awake, Wi-Fi active | total device load estimated at 1.5–2.5 A at 3.7 V; one long session drained the battery from 75 % to 5 % in 3.5–4 h | 🟡 |
 
 ## Sleep and wake-up
 

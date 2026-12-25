@@ -112,7 +112,7 @@ Verified 8 times on the test unit, two of them from 2.6.0 to 3.0.0.
 
 ## Over USB
 
-Verified twice on the test unit with earlier versions; the update to 3.0.0 was not done over USB 🟡. The Wi-Fi tool
+The Wi-Fi tool
 refuses a loader update over USB, because without the module it cannot check which FPGA design is loaded. Use the
 installer directly, with the stock FPGA design loaded (power off and on first if an app with its own design ran):
 

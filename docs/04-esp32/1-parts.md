@@ -8,7 +8,7 @@ was soldered in and tested, not a recommendation of a "better" part.
 | Item | Exact part | Notes | Verified |
 |---|---|---|---|
 | ESP board | **Seeed Studio XIAO ESP32-C5** (chip ESP32-C5HR8, revision 1.0; 8 MB flash, 8 MB PSRAM) | chosen for dual-band Wi-Fi 6, an external antenna connector (U.FL) and built-in USB for flashing. The pins were chosen from the board's schematic (Seeed V1.1) and the ESP32-C5 datasheet v0.5 | ✅ chip read when flashing |
-| Antenna | external antenna on the board's U.FL connector | the U.FL shell is ground (Seeed schematic) | ❓ antenna model not recorded |
+| Antenna | external antenna on the board's U.FL connector | the U.FL shell is ground (Seeed schematic) | — |
 
 The module uses **11 lines** to the device: 4 JTAG, 4 SPI, RESET, the power-button key and the fan. The XIAO has 11
 edge GPIOs; the design also uses its back-side pads.

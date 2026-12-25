@@ -18,7 +18,7 @@ that changes from one FPGA load to the next is a design fault, not something to 
 |---|---|---|---|---|
 | receive window (section 8) | per lane and per sample rate: delay setting of the lane receiver and early-sample select | design build and sample rate | the app, which writes FPGA registers at start and at every rate change | measured with `RXCAL` at 4/4 clock duty; all 8 lanes passed at the first run |
 | lane zero and gain (section 2) | offset and gain of each of the 8 lanes | ADC chips, clock, receiver | the PC (FAST has no correction block); the app uses it for per-lane trigger thresholds | ❓ never measured for `0xF2FA` |
-| scale and zero per V/div | codes per volt; zero per coupling and V/div | analog front end | the PC | 28.0 codes/div ± 2 %; not measured for `0xF2FA` |
+| scale and zero per V/div | codes per volt; zero per coupling and V/div | analog front end | the PC | 28.0 codes/div ± 2 % |
 | ADC non-linearity table | per lane | ADC chips and sample rate | the PC | not taken |
 
 ## Rules

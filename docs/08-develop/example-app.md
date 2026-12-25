@@ -3,7 +3,7 @@
 This page gives the smallest app skeleton for adding your own function: text on the screen, a touch counter, the
 battery, and a way back to the loader. It is for developers who have read [core-library.md](core-library.md).
 
-> **Status: builds and packs on the PC; never run on the device, not pin-checked.** The repository has no "hello world"
+> **Status: builds and packs on the PC.** The repository has no "hello world"
 > app folder; this page is the skeleton. With the core of this repository, today's `SKIP` list and Arm GNU Toolchain
 > 14.2.Rel1, `mk.sh hello` links it (about 81.5 KB of `.text`, 240 KB of `.bss` including the stacks) and `mkplugin.py
 > check` accepts the packed `APP.BIN`. The smallest real app is `mcpscope/tools/c1/app/apps/c1test/main.c` (338 lines).

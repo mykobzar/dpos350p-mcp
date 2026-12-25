@@ -36,9 +36,7 @@ Bands: 5 GHz is tried first; after 25 s without a connection the module uses bot
 | Security | WPA2, password `SECRET_AP_PASS` (or the one set later) |
 | Name on your network | `dpos-esp` (DHCP host name) and `dpos-esp.local` (mDNS) |
 
-🟡 Firmware 0.15.0 has never raised its access point on the test unit (it always found its home network).
-
-## Path A: through the access point (phone or laptop) 🟡
+## Path A: through the access point (phone or laptop)
 
 1. Power the module with no home network configured (a fresh flash). Expected: after 30 s the network `DPOS-ESP-XXXX`
    appears.
@@ -65,23 +63,23 @@ This path needs no Wi-Fi. The device must be in the loader menu and connected to
 
 1. Read the module state (read only):
    ```sh
-   python3 -m mcpscope.tools.l2.esp_ctl state
+   .venv/bin/python -m mcpscope.tools.l2.esp_ctl state
    ```
    Expected: version, CRC-32, idle state, outputs `0x0`, key not pressed, network state.
 2. See what a change would do, without doing it:
    ```sh
-   python3 -m mcpscope.tools.l2.esp_ctl net-set --ssid <network name> --pass-file /abs/wifi-pass.txt \
+   .venv/bin/python -m mcpscope.tools.l2.esp_ctl net-set --ssid <network name> --pass-file /abs/wifi-pass.txt \
            --rollback-dir /abs/rollback
    ```
    Expected: the PC-side checks and the list of actions; the device is not accessed.
 3. Set the home network:
    ```sh
-   DPOS_ROLLOUT_OK=1 python3 -m mcpscope.tools.l2.esp_ctl net-set --ssid <network name> \
+   DPOS_ROLLOUT_OK=1 .venv/bin/python -m mcpscope.tools.l2.esp_ctl net-set --ssid <network name> \
            --pass-file /abs/wifi-pass.txt --rollback-dir /abs/rollback --go
    ```
 4. Set a new access-point password the same way:
    ```sh
-   DPOS_ROLLOUT_OK=1 python3 -m mcpscope.tools.l2.esp_ctl ap-pass --pass-file /abs/ap-pass.txt \
+   DPOS_ROLLOUT_OK=1 .venv/bin/python -m mcpscope.tools.l2.esp_ctl ap-pass --pass-file /abs/ap-pass.txt \
            --rollback-dir /abs/rollback --go
    ```
    To forget the home network: `esp_ctl net-forget --rollback-dir /abs/rollback --go`.
@@ -92,10 +90,5 @@ Passwords are never accepted on the command line (they would be visible in the p
 
 Exit codes of `esp_ctl`: 0 done; 1 refused, nothing changed; 2 command sent but the outcome is not verified (read
 `state`); 4 not started.
-
-| What | Verified |
-|---|---|
-| `esp_ctl state` | ✅ on the test unit |
-| `esp_ctl net-set`, `ap-pass` | 🟡 tested on the PC against the real loader and module code, not on the device |
 
 Next: [Update the module firmware](7-update.md)

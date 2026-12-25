@@ -76,7 +76,7 @@ current loader: [10-legacy](../10-legacy/README.md).
 
 ## Known limits
 
-- Linux only; other systems are not tested.
+- Linux only.
 - The analysis tools were written for continuous records; ❓ whether they accept series files is not checked.
   `scope_series_view` is the series viewer.
 - Design switching from the PC is refused by the scope app; switch by power cycle and the loader menu.

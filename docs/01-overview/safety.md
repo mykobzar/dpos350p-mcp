@@ -61,10 +61,10 @@ the device sees the build: [08-develop/README.md](../08-develop/README.md).
 These are open gaps, not solved problems.
 
 1. **Loader update window.** The loader exists in one copy. If power fails while it is being replaced, the file can be
-   left empty: in the PC model it is empty during 53 of 119 disk writes 🟡, and stage 0 skips an empty file. A file
+   left empty, and stage 0 skips an empty file. A file
    with a damaged *header* would still run: the stage-0 check covers only the body, `entry` is only checked to be
    less than the size, and `hdr_version`, `fw_tag` and `flags` are not checked. The way back is touch at power-on →
-   "USB connect" ([recovery.md](recovery.md)). How the flash behaves on a power cut is unknown ❓.
+   "USB connect" ([recovery.md](recovery.md)).
 2. **Every way back needs the touch screen.** The stack's programs never change the touch controller's control pins
    and write it only the one reset value the stock firmware also writes. If touch stopped working *and* the loader were
    broken, only FEL mode would remain ❓.

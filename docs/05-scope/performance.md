@@ -40,7 +40,7 @@ in the [root README](../../README.md#confidence-marks).
 *Plot made on the PC from series files of the test unit read through the MCP server. Left: 500 frames of one series over
 USB, overlaid, rising-edge trigger on CH1 at t = 0. Right: one long frame of 48 032 samples (50.6 µs at 950 MS/s).
 **Raw ADC codes, no per-lane correction.** The small comb with an 8-sample period is the mismatch between the ADC's
-interleaved lanes: `LANECAL` was never taken for `0xF2FA`, so the codes are shown as they arrive.*
+interleaved lanes: there is no `LANECAL` for `0xF2FA`, so the codes are shown as they arrive.*
 
 ### Two numbers for the USB upload
 

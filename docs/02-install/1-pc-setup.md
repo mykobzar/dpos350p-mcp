@@ -17,7 +17,7 @@ Run every command from the repository root.
 
 | Package | Version | Needed for |
 |---|---|---|
-| `unicorn` | 2.1.4 | stage-0 emulation (`host/tests/test_stage0_emu.py`, `tools/plugin_emu.py`) |
+| `unicorn` | 2.1.4 | stage-0 emulation (`tools/make_stage0_iso.py`, `host/tests/test_stage0_emu.py`, `tools/plugin_emu.py`) |
 | `capstone` | 5.0.9 | pin check of listings (`mcpscope/loader/check/pincheck/`) |
 | `pytest` | 9.1.1 | all tests |
 | `pyusb` | 1.3.1 | USB link to the loader (`host/dposlib/transport.py`) |
@@ -95,7 +95,7 @@ This repository contains no FNIRSI firmware. You supply the official file yourse
 2. Check that you have exactly the file the patch is made for:
    ```sh
    sha256sum DPOS350P-FNIRSI-2025619.iso
-   python3 tools/fnirsi_iso.py DPOS350P-FNIRSI-2025619.iso
+   .venv/bin/python tools/fnirsi_iso.py DPOS350P-FNIRSI-2025619.iso
    ```
    Expected:
    ```text
@@ -107,6 +107,9 @@ This repository contains no FNIRSI firmware. You supply the official file yourse
 
    If the hash is different, **stop**. `tools/mkpatch.py` refuses any other file, and nothing here was checked against
    another firmware version.
+
+   The install puts this firmware, the stock firmware of 2025-06-19, with stage 0 added on your device, in place of
+   whatever version the device has now.
 3. Put the file where the tools expect it:
    ```sh
    mkdir -p dpos350p/fw

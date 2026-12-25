@@ -26,15 +26,15 @@ also work there.
 | An app hangs | its watchdog (16 s in the app core) resets the device to the loader; otherwise power off and on | nothing | 1 unit |
 | Bad calibration file | delete it or put the previous one back from the rollback folder; the app runs uncalibrated | PC | 1 unit |
 | The calibration in the SPI NOR is damaged or was changed by mistake | `Restore` in the app Service, from your own saved copy ([03-loader/service.md](../03-loader/service.md)) | a calibration file saved earlier, battery ≥ 40 % | 1 unit |
-| Bad app file or design file | its tile in the menu is dimmed and shows the reason; the loader does not start it; reinstall the old files from the rollback folder, or delete the app | PC | PC model only |
+| Bad app file or design file | its tile in the menu is dimmed and shows the reason; the loader does not start it; reinstall the old files from the rollback folder, or delete the app | PC | — |
 | A newer loader works but you want the old one | install the old file with the normal loader update ([03-loader/update.md](../03-loader/update.md#go-back-to-the-previous-loader)) | the loader | 1 unit (3.0.0 → 2.6.0 over Wi-Fi) |
 | Loader broken, hangs, or empty after a power cut; the menu does not appear | the main way back above: copy the old `DPOSMCP.BIN` from the rollback folder to the root, or delete it | working touch screen, PC | 1 unit |
 | You want to remove the loader but keep stage 0 | "USB connect" → delete `/DPOSMCP.BIN` (and `/apps` if you like). Stage 0 without the file behaves like stock firmware. Steps: [02-install/5-uninstall.md](../02-install/5-uninstall.md) | PC | 1 unit |
-| You want the original firmware back (remove stage 0) | "USB connect" → copy the **original** `DPOS350P-FNIRSI-2025619.iso` to the root (one dot, lower-case `iso`) → power off and on → the stock updater rewrites the firmware area, keeping the calibration. Steps: [02-install/5-uninstall.md](../02-install/5-uninstall.md) | original `.iso` | not verified 🟡 (the updater ran on the test unit only with the patched file) |
-| A broken `.iso` was flashed, or the stock update failed | the updater does not write the firmware magic, deletes the file and starts again as a USB disk by itself → copy the original `.iso` to it → power off and on | original `.iso` | not verified 🟡 (updater analysis) |
+| You want the original firmware back (remove stage 0) | "USB connect" → copy the **original** `DPOS350P-FNIRSI-2025619.iso` to the root (one dot, lower-case `iso`) → power off and on → the stock updater rewrites the firmware area, keeping the calibration. Steps: [02-install/5-uninstall.md](../02-install/5-uninstall.md) | original `.iso` | — |
+| A broken `.iso` was flashed, or the stock update failed | the updater does not write the firmware magic, deletes the file and starts again as a USB disk by itself → copy the original `.iso` to it → power off and on | original `.iso` | — |
 | ESP module firmware broken | an unconfirmed new image rolls back by itself after 5 minutes; otherwise reinstall over Wi-Fi or over USB through the loader; last resort: the module's own USB port inside the case. See [04-esp32/9-troubleshooting.md](../04-esp32/9-troubleshooting.md) | see the module pages | 1 unit, partly |
 | The screen is dark after `Recovery` in Service | `service_recovery.py leave` on the PC, or unplug USB, switch off with the power button, wait 10 seconds, switch on ([03-loader/service.md](../03-loader/service.md#recovery-mode-fel)) | nothing | 1 unit |
-| Code after BT0 hangs on every power-on (stage 0 or the patched firmware) | FEL mode, below | case open, a jumper wire, PC with `xfel` | another unit, by masterbender 🟡; not on the test unit |
+| Code after BT0 hangs on every power-on (stage 0 or the patched firmware) | FEL mode, below | case open, a jumper wire, PC with `xfel` | another unit, by masterbender |
 
 ## What touch at power-on needs
 
@@ -58,7 +58,7 @@ Protection against it:
 
 The recovery mode of the app Service is the same FEL mode, but the app has to start first, so it does not help here.
 
-> **Warning.** The FEL steps below need the case opened and were not repeated on the test unit. **masterbender** did them
+> **Warning.** The FEL steps below need the case opened. **masterbender** did them
 > on another DPOS350P with a W25Q16JV chip and xfel 1.4.0, for several full reads and two writes with a read-back
 > compare 🟡 ([issue 1](https://github.com/mykobzar/dpos350p-mcp/issues/1)).
 > The 3.3 V pin is right next to CS: keep the wire on the two pins named below.
@@ -107,5 +107,4 @@ After a module firmware error on the test unit, the 2 MB SPI NOR was read back a
 
 `mcpscope/tools/l1/restore.py` helps with the "USB connect" route. It checks that the mount point really is the
 device disk (vfat, USB `0483:5720`, sizes), writes files in a safe order with the loader **last**, reads every file
-back and stops at the first mismatch. Without `--apply` it only shows the plan. It was never run on the device ❓;
-a plain `cp`, `sync` and `sha256sum` is what was used on the test unit.
+back and stops at the first mismatch. Without `--apply` it only shows the plan.

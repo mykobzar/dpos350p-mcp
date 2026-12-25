@@ -13,7 +13,7 @@ Use the prebuilt loader 3.0.0, `release/loader/DPOSMCP.BIN`, or your own build
 ([../08-develop/loader-build.md](../08-develop/loader-build.md)).
 
 ```sh
-python3 tools/mkplugin.py check release/loader/DPOSMCP.BIN
+.venv/bin/python tools/mkplugin.py check release/loader/DPOSMCP.BIN
 sha256sum release/loader/DPOSMCP.BIN
 ```
 
@@ -27,22 +27,26 @@ If the hash of your own build differs, your toolchain or sources differ. Do not 
 
 1. Power on and open **System → "USB connect"**. Connect the cable and mount the disk:
    ```sh
+   sudo mkdir -p /mnt/dpos
    sudo mount -o rw,uid=$(id -u) /dev/sdX1 /mnt/dpos
    ```
-2. Copy the loader to the root as `DPOSMCP.BIN` and read it back:
+2. Copy the loader to the root as `DPOSMCP.BIN` and unmount the disk, so that everything is written to the device:
    ```sh
    cp release/loader/DPOSMCP.BIN /mnt/dpos/DPOSMCP.BIN
-   sync && sha256sum /mnt/dpos/DPOSMCP.BIN && sudo umount /mnt/dpos
+   sync && sudo umount /mnt/dpos
    ```
-   Check: the sha256 read back equals the one in step 1.
-3. Leave "USB connect" on the device screen, unplug the cable, and power off and on **without touching the screen**.
-4. Expected: the stock screen appears first. After about 1.6 s stage 0 starts the loader, and the **loader menu**
+3. Mount the disk again, read-only, and read the file back from the device:
+   ```sh
+   sudo mount -o ro /dev/sdX1 /mnt/dpos
+   sha256sum /mnt/dpos/DPOSMCP.BIN
+   sudo umount /mnt/dpos
+   ```
+   Check: the sha256 equals the one in step 1. A hash taken before the unmount is answered from the PC's memory and
+   says nothing about the file on the device. If it differs, copy the file again; do not start the device with it.
+4. Leave "USB connect" on the device screen, unplug the cable, and power off and on **without touching the screen**.
+5. Expected: the stock screen appears first. After about 1.6 s stage 0 starts the loader, and the **loader menu**
    appears, with `Loader 3.0.0` in its top left corner ([../03-loader/menu.md](../03-loader/menu.md)).
    One touch on a tile starts it.
-
-Status: copying a loader file through "USB connect" was done 6 times on the test unit with earlier loader files. The
-files from 2.4.0 on reached the test unit through the loader's update command, so the direct copy of 3.0.0 was not
-done 🟡. Stage 0 checks the file the same way in both cases.
 
 ## If the menu does not appear
 

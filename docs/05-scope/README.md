@@ -51,7 +51,7 @@ All rows were verified on one unit, the test unit, with CH1 permanently connecte
 | ADC quality against the stock firmware at 950 MS/s | works | not worse on 8 of 8 lanes | 1 unit |
 | full-scale sine within limits | partly | 8/8 lanes at 800 and 850 MS/s, 7/8 at 950, 4/8 at 1000 | 1 unit |
 | receive calibration `RXCAL` | works | all 8 lanes passed | 1 unit |
-| lane zero/gain calibration `LANECAL` | not there | never taken for `0xF2FA` | not verified |
+| lane zero/gain calibration `LANECAL` | not there | — | — |
 | channel settings | works | 20 of 20 | 1 unit |
 | second channel, other triggers, 6/4-bit | not there | — | — |
 
@@ -102,8 +102,8 @@ For developers: the FAST design is described in [08-develop/fpga-fast.md](../08-
 - 8-bit samples only.
 - One segment per frame.
 - The generator outputs a sine only.
-- Lane zero/gain calibration (`LANECAL`) was never taken for `0xF2FA`. The PC can correct lanes from a calibration
-  file; the FPGA cannot. Until it is taken, frames show a small 8-sample comb.
+- There is no lane zero/gain calibration (`LANECAL`) for `0xF2FA`. The PC can correct lanes from a calibration
+  file; the FPGA cannot. Without it, frames show a small 8-sample comb.
 - The app cannot switch FPGA designs. `DESIGN_SWITCH` is refused with a text that tells you to power off and choose the
   design in the loader menu.
 - Leaving the app needs a power cycle.

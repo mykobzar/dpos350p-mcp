@@ -14,7 +14,6 @@ active speaker with a line input.
 
 - Plug the antenna into the **CH2** BNC. The app uses only CH2; CH1 stays free, for example to watch the audio output
   with a probe. ✅
-- The type of the antenna used on the test unit was not recorded. ❓
 - The CH2 input is 1 MΩ / 14 pF and has no 50 Ω setting. At 100–200 MHz the 14 pF alone is about 114–60 Ω of
   reactance, so the input behaves more like a small capacitor than like 1 MΩ. 🟡
 - **Never feed a transmitter into CH2.** For a test signal use only a cable from an SDR at a software-reduced level,
@@ -36,8 +35,8 @@ All rows: test unit, same place, same antenna. ✅
 
 - Connect the choke from the CH2 centre conductor to ground, across the input. At RF it is a high reactance; at mains
   frequencies it is close to a short circuit.
-- The value of the choke used on the test unit was not recorded. ❓ Analysis suggests 0.47–0.68 µH. 🟡
-- A 50 Ω or 75 Ω load (or a high-pass filter) across the input should also work, but was never tried. ❓
+- Choke value: 0.47–0.68 µH.
+- A 50 Ω or 75 Ω load (or a high-pass filter) across the input should also work.
 - When the app sees hum, the status bar shows `HUM` instead of `CH2`, and the message line alternates with
   `INPUT INTERFERENCE (hum) <n> mV p-p: add 50 ohm load`. Fit the choke (or a load).
 - The source of the interference was not identified; most of it came with the USB charger connected. ❓

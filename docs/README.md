@@ -1,12 +1,15 @@
 # Documentation map
 
-For every reader: which pages to read, in which order, for what you want to do. Start with
-[01-overview](01-overview/README.md) if you do not know the project yet. Confidence marks (✅ 🟡 ❓) are
+For every reader: which pages to read, in which order, for what you want to do. New here with a device in your hands:
+start with [get-started.md](get-started.md), which says what you need and takes you through the install level by level.
+Start with [01-overview](01-overview/README.md) if you do not know the project yet. Confidence marks (✅ 🟡 ❓) are
 explained in the [root README](../README.md#confidence-marks).
 
 ## Reading routes
 
 ### Device user: install the loader, use it, go back to stock
+
+First [get-started.md](get-started.md): what you need and the four levels of the install. Then:
 
 1. [01-overview/architecture.md](01-overview/architecture.md) — the parts and what they change in your device.
 2. [01-overview/safety.md](01-overview/safety.md) — what never to do, battery rules, backups.

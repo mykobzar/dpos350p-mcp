@@ -37,12 +37,12 @@ Service is installed like any other app; the exit codes and the rollback folder 
 
 1. Check the folder on the PC only:
    ```sh
-   python3 -m mcpscope.tools.wifi install --name SERVICE --src release/SERVICE --rollback-dir /abs/rollback --dry-run
+   .venv/bin/python -m mcpscope.tools.wifi install --name SERVICE --src release/SERVICE --rollback-dir /abs/rollback --dry-run
    ```
    Expected: `--dry-run: PC checks passed, did not contact the device`.
 2. Install (add `--port usb` if you have no ESP module):
    ```sh
-   DPOS_ROLLOUT_OK=1 python3 -m mcpscope.tools.wifi install --name SERVICE --src release/SERVICE \
+   DPOS_ROLLOUT_OK=1 .venv/bin/python -m mcpscope.tools.wifi install --name SERVICE --src release/SERVICE \
            --rollback-dir /abs/rollback --yes
    ```
    Expected: exit code 0.
@@ -120,7 +120,7 @@ Do not use **Disk formatting** of the stock menu to repair the disk: it erases `
 1. Open `Backup`, tap `Copy to PC` and connect the USB cable.
 2. On the PC:
    ```sh
-   python3 mcpscope/tools/service/pc/service_backup.py save --out /abs/flash-backup
+   .venv/bin/python mcpscope/tools/service/pc/service_backup.py save --out /abs/flash-backup
    ```
    Expected: `Good copy saved:` with the path, and `Backup complete` on the device.
    If it prints `UNRELIABLE copy saved:`, the reads differed. The text file lists where; repeat the backup.
@@ -129,7 +129,7 @@ Three files are written: the image `.bin`, its `.sha256` and a `.txt` with the d
 overwritten. To see what differs between two backups, area by area:
 
 ```sh
-python3 mcpscope/tools/service/pc/service_backup.py compare A.bin B.bin
+.venv/bin/python mcpscope/tools/service/pc/service_backup.py compare A.bin B.bin
 ```
 
 Differences in the settings are normal if you used the device in between.
@@ -143,7 +143,7 @@ With `Copy to PC` on the screen, this command saves the device info and the chec
 first, in the same session.
 
 ```sh
-python3 mcpscope/tools/service/pc/service_backup.py report --out report.txt
+.venv/bin/python mcpscope/tools/service/pc/service_backup.py report --out report.txt
 ```
 
 The report holds no serial number and no name or path from your PC, so it is suitable for a public issue. Read it
@@ -206,16 +206,16 @@ It starts from Service, so it **cannot help a device that no longer reaches the 
    USB cable.
 3. Check the connection:
    ```sh
-   python3 mcpscope/tools/service/pc/service_recovery.py info
+   .venv/bin/python mcpscope/tools/service/pc/service_recovery.py info
    ```
    Expected: the device and the code of its flash chip.
 4. Read the flash, if you need a copy:
    ```sh
-   python3 mcpscope/tools/service/pc/service_recovery.py save --out /abs/flash-backup
+   .venv/bin/python mcpscope/tools/service/pc/service_recovery.py save --out /abs/flash-backup
    ```
 5. **Always finish with:**
    ```sh
-   python3 mcpscope/tools/service/pc/service_recovery.py leave
+   .venv/bin/python mcpscope/tools/service/pc/service_recovery.py leave
    ```
    Expected: the device starts normally.
    Without a PC, or if it does not start: unplug USB, switch the device off with the power button, wait 10 seconds and

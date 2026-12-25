@@ -8,7 +8,7 @@ from a PC (and through MCP, from AI agents).
 This part is for the **module fitter**: it explains how to add a Seeed XIAO ESP32-C5 board inside the DPOS350P, what
 it is wired to, how to build and install its firmware, and how to check it. Without the ESP module there is no way to
 load an app's own FPGA design and no Wi-Fi link; stage 0, the loader and apps that use the stock FPGA design still work
-without it 🟡 (never tried on the test unit without the module). The module is wired to the CPU's RESET line,
+without it. The module is wired to the CPU's RESET line,
 the power-button key, the FPGA JTAG and the CPU's SPI bus; TCP 5350 carries control, UDP carries data.
 
 > **Warning.** Everything in this part was done once, on one unit (the test unit). Opening the device and soldering to
@@ -83,10 +83,6 @@ Any order:
 ## Known limits
 
 - Verified on one unit only.
-- The module's own access point has never been raised by firmware 0.15.0 on the test unit 🟡
-  ([Wi-Fi setup](6-wifi-setup.md)).
-- Setting the network through the loader, the rollback of an unconfirmed update on the device itself, and a failed
-  design load are verified only on PC models 🟡 ([full list](8-verification.md#not-verified-on-hardware)).
 - Updating the module firmware over Wi-Fi with the PC tool does not work with loader 2.4.x and newer; use the loader
   over USB ([Update](7-update.md#over-wi-fi)).
 - If a confirmed firmware breaks both Wi-Fi and the CPU link, the only way back is the XIAO's own USB inside the

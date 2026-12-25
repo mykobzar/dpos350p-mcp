@@ -21,7 +21,9 @@ sys.path.insert(0, os.path.dirname(__file__))
 import mkplugin  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-PATCHED_ISO = os.path.join(ROOT, 'patch', 'build', 'DPOS350P-MCP-loader-v2.iso')
+# The patched .iso that is run. DPOS_STAGE0_ISO names another file: tools/make_stage0_iso.py sets it to the file it
+# has just made.
+PATCHED_ISO = os.environ.get('DPOS_STAGE0_ISO') or os.path.join(ROOT, 'patch', 'build', 'DPOS350P-MCP-loader-v2.iso')
 EXE_OFF, EXE_LEN = 0x51020, 0x957e0
 DRAM, DRAM_SIZE = 0x40000000, 0x04000000
 STACK_TOP = 0x43ff0000          # emulation-only stack (top of free DRAM)

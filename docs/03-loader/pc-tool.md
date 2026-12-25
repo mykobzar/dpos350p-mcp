@@ -8,7 +8,9 @@ and AI agents use ([../06-mcp/README.md](../06-mcp/README.md)).
 ([../02-install/1-pc-setup.md](../02-install/1-pc-setup.md#3-usb-access-without-root)); for Wi-Fi the ESP module in your
 network ([../04-esp32/6-wifi-setup.md](../04-esp32/6-wifi-setup.md)).
 
-Run every command from the repository root.
+Run every command from the repository root, with the Python of the virtual environment, `.venv/bin/python`
+([../02-install/1-pc-setup.md](../02-install/1-pc-setup.md#2-python-packages)): the USB link needs the `pyusb` package
+installed there.
 
 ## The two links
 
@@ -35,8 +37,8 @@ mode. If the module is misbehaving, you can still repair it over the cable.
 ```sh
 export DPOS_WIFI_PASS=...            # module password
 export DPOS_ESP_HOST=192.168.x.y     # module address
-python3 -m mcpscope.tools.wifi info
-python3 -m mcpscope.tools.wifi info --port usb
+.venv/bin/python -m mcpscope.tools.wifi info
+.venv/bin/python -m mcpscope.tools.wifi info --port usb
 ```
 
 Expected from `info`: `answering: loader; build "mcpscope-ldr70"; protocol 1.…; version 3.0.0 (0x03000000)`, the
@@ -97,13 +99,13 @@ Reading memory changes nothing and needs no `DPOS_ROLLOUT_OK`. It works while th
    ```sh
    for i in $(seq 0 18); do
      off=$((i * 65536)); len=$((1226400 - off)); [ $len -gt 65536 ] && len=65536
-     python3 -m mcpscope.tools.wifi mem $((0x41FB8FE8 + off)) $len --port usb --out fb_$(printf %02d $i).part
+     .venv/bin/python -m mcpscope.tools.wifi mem $((0x41FB8FE8 + off)) $len --port usb --out fb_$(printf %02d $i).part
    done
    ```
    Expected: 19 lines `read N bytes from 0x… → fb_NN.part`.
 2. Join the pieces and convert them to an image (PPM, which most viewers open):
    ```sh
-   python3 - <<'EOF'
+   .venv/bin/python - <<'EOF'
    import glob, struct
    raw = b''.join(open(p, 'rb').read() for p in sorted(glob.glob('fb_*.part')))
    assert len(raw) == 1226400

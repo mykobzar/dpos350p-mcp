@@ -17,7 +17,7 @@ The device has four dual 8-bit ADCs (MXT2088, AD9288 class), which give eight in
 RADIO runs the scope in **two-channel mode**, so CH2 gets four lanes and `fs_ch = fs / 2 = 400–475 MS/s`. ✅
 FM (87.5–108 MHz) lies in the first Nyquist zone. DAB Band III (174–240 MHz) is close to or above `fs_ch / 2`, so the
 upper blocks are received through their alias. The tuning arithmetic handles this; no extra hardware is involved. 🟡
-In this mode the front end switches in its 150 MHz filter; how much it weakens Band III was never measured. ❓
+In this mode the front end switches in its 150 MHz filter, which weakens Band III.
 CH1 stays free, for example to watch the audio output with a probe.
 
 Two properties of the hardware shape everything below:

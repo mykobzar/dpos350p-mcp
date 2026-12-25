@@ -12,7 +12,6 @@ README](../../README.md#confidence-marks). What the design does: [fpga-fast.md](
 | Tool | Version | Notes |
 |---|---|---|
 | Gowin EDA for Linux, **Standard** edition | **V1.9.12.04** | needs a licence file from Gowin, bound to the network card (MAC) of the build machine. Command-line build through `gw_sh`, headless (`QT_QPA_PLATFORM=offscreen`, `DISPLAY` unset; the script does this) |
-| Gowin EDA Education | V1.9.11.03 | ❓ never used to build FAST; whether it supports GW1N-9C with these options is not checked |
 | Icarus Verilog | 14.0 (devel) | simulation benches in `mcpscope/tools/f1/`, `mcpscope/tools/f2/` |
 | Apicula (from OSS CAD Suite build 2026-11-06) | 0.36.dev | used only to **read** Gowin bitstreams in the SSRAM check |
 | Yosys 0.70, nextpnr-himbaechel 0.11.1, Apicula | OSS CAD Suite build 2026-11-06 | ❓ FAST has never been built with the open toolchain. nextpnr does not report timing of the I/O logic, and FAST depends on IODELAY, OSER8, ODDR, DCS and CLKDIV placement with tight margins |

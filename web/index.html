@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The only request this page may make is the download of the official archive from FNIRSI's file server, and it
+     is made only when the button is pressed. The policy below forbids everything else. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://cdn.shopify.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>DPOS350P-MCP: make the patched update file</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f6f7f9; --panel: #ffffff; --text: #1b1f24; --muted: #57606a; --line: #d0d7de;
+  --accent: #0b57d0; --accent-text: #ffffff;
+  --ok-bg: #e6f4ea; --ok-line: #1a7f37; --bad-bg: #fdeceb; --bad-line: #b3261e;
+  --warn-bg: #fff6d9; --warn-line: #9a6700; --code-bg: #eef1f4;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1216; --panel: #171b21; --text: #e6e9ee; --muted: #9aa4b0; --line: #343b45;
+    --accent: #8ab4f8; --accent-text: #0f1216;
+    --ok-bg: #12301c; --ok-line: #5fd07f; --bad-bg: #3a1614; --bad-line: #ff8a80;
+    --warn-bg: #33290a; --warn-line: #e3b341; --code-bg: #222831;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 1.25rem 1rem 3rem; background: var(--bg); color: var(--text);
+  font: 1rem/1.55 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+main { max-width: 46rem; margin: 0 auto; }
+h1 { font-size: 1.6rem; line-height: 1.25; margin: 0.5rem 0 0.75rem; }
+h2 { font-size: 1.2rem; margin: 0 0 0.6rem; }
+h3 { font-size: 1rem; margin: 1.1rem 0 0.3rem; }
+p { margin: 0.6rem 0; }
+ul, ol { margin: 0.6rem 0; padding-left: 1.4rem; }
+li { margin: 0.3rem 0; }
+a { color: var(--accent); }
+code, .hash {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 0.9em;
+  background: var(--code-bg); border-radius: 0.25rem; padding: 0.05rem 0.3rem; overflow-wrap: anywhere;
+}
+section {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 0.6rem;
+  padding: 1rem 1.1rem; margin: 1rem 0;
+}
+section.warn { background: var(--warn-bg); border-color: var(--warn-line); }
+.note { color: var(--muted); font-size: 0.92rem; }
+.drop { border: 2px dashed var(--line); border-radius: 0.6rem; padding: 1rem; margin: 0.5rem 0 0.8rem; }
+.drop.over { border-color: var(--accent); }
+.drop label { display: block; font-weight: 600; margin-bottom: 0.5rem; }
+.drop .note { margin: 0.5rem 0 0; }
+input[type=file] { max-width: 100%; font: inherit; color: inherit; }
+.status {
+  border-left: 0.3rem solid var(--line); border-radius: 0.25rem; padding: 0.6rem 0.8rem; margin: 0.8rem 0;
+  overflow-wrap: anywhere;
+}
+.status[data-state=idle] { color: var(--muted); }
+.status[data-state=ok] { background: var(--ok-bg); border-color: var(--ok-line); }
+.status[data-state=refused] { background: var(--bad-bg); border-color: var(--bad-line); }
+.status p { margin: 0.3rem 0; }
+.status .verdict { font-weight: 700; }
+.button {
+  display: inline-block; background: var(--accent); color: var(--accent-text); font: inherit; font-weight: 700;
+  text-decoration: none; border: 0; border-radius: 0.5rem; padding: 0.7rem 1.1rem; margin: 0.2rem 0 0.4rem;
+  cursor: pointer;
+}
+.button[hidden] { display: none; }
+.button:disabled { opacity: 0.6; cursor: default; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+footer { color: var(--muted); font-size: 0.92rem; margin-top: 1.5rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>DPOS350P-MCP: make the patched update file</h1>
+<p>This page adds the project's stage 0 to the official FNIRSI update file
+<code>DPOS350P-FNIRSI-2025619.iso</code> and gives you <code>DPOS350P-MCP.iso</code>, the file you install on the
+oscilloscope with its stock updater.</p>
+<p>The work is done in this browser tab. None of your files is sent anywhere. The page contacts the network once, and
+only when you press the button below: it downloads the official archive from FNIRSI's file server.</p>
+<noscript><p><strong>This page needs JavaScript to read and check the file.</strong></p></noscript>
+
+<section aria-labelledby="h-make">
+<h2 id="h-make">1. Make the patched file</h2>
+<p><button type="button" class="button" id="make-get">Get the official file and patch it</button></p>
+<p class="note" id="make-get-note">The button downloads the archive <code>DPOS350P_Firmware_file.zip</code> from
+FNIRSI's file server (<code>cdn.shopify.com</code>) straight into this browser tab, takes the update file out of it,
+checks it, adds stage 0 and checks the result. A download button appears only if the result has
+exactly the sha256 the project publishes.</p>
+
+<h3 id="h-own">Or use a file you already have</h3>
+<div class="drop" id="make-drop">
+<label for="make-file">Official file: <code>DPOS350P-FNIRSI-2025619.iso</code> or the archive
+<code>DPOS350P_Firmware_file.zip</code></label>
+<input type="file" id="make-file" accept=".iso,.zip" aria-describedby="make-hint">
+<p class="note" id="make-hint">Choose the file, or drag it into this box. It gets the same checks. The archive is on
+the FNIRSI "Manuals &amp; Firmwares" page for the DPOS350P.</p>
+</div>
+
+<div class="status" id="make-status" role="status" aria-live="polite" data-state="idle">
+<p>Nothing done yet.</p>
+</div>
+<p><a class="button" id="make-download" hidden>Download DPOS350P-MCP.iso</a></p>
+</section>
+
+<section class="warn" aria-labelledby="h-before">
+<h2 id="h-before">2. Before you install it</h2>
+<ul>
+<li>Installing writes the <strong>firmware area of the device's flash memory</strong>. It puts the stock firmware of
+2025-06-19 with stage 0 on the device, in place of whatever firmware version the device has now.</li>
+<li>Make the backups first:
+<a href="https://github.com/mykobzar/dpos350p-mcp/blob/main/docs/02-install/2-backup.md" rel="noopener noreferrer">back
+up the device</a>.</li>
+<li>The battery must be at <strong>40 % or more</strong>.</li>
+<li><strong>Do not switch the device off while the updater is writing.</strong> Wait until the oscilloscope screen
+comes back.</li>
+<li>Copy the file to the <strong>root</strong> of the device's disk under the name <code>DPOS350P-MCP.iso</code>: one
+dot in the name, lower-case <code>iso</code>. It must be the <strong>only</strong> <code>.iso</code> file in the
+root.</li>
+<li>If your downloads folder already holds a file with this name, the browser saves the new one under another name,
+such as <code>DPOS350P-MCP (1).iso</code>. Rename it to <code>DPOS350P-MCP.iso</code> before you copy it. If your
+system hides file extensions, make them visible first, so that you see the whole name.</li>
+<li>Do not share the patched file: it is FNIRSI's firmware with a small part changed.</li>
+</ul>
+<p>The full steps, with what the device shows:
+<a href="https://github.com/mykobzar/dpos350p-mcp/blob/main/docs/02-install/3-stage0.md#2-flash-with-the-stock-updater" rel="noopener noreferrer">install
+stage 0</a>. Read first:
+<a href="https://github.com/mykobzar/dpos350p-mcp/blob/main/docs/01-overview/safety.md" rel="noopener noreferrer">safety</a>
+and the
+<a href="https://github.com/mykobzar/dpos350p-mcp/blob/main/docs/02-install/5-uninstall.md" rel="noopener noreferrer">way
+back to the stock firmware</a>.</p>
+</section>
+
+<section aria-labelledby="h-check">
+<h2 id="h-check">Check a file</h2>
+<p>Choose any file to see its sha256 and whether it is one of the project's published files, the official update
+file or the patched update file. To check a copy on the device's disk, eject the disk, connect it again and choose
+the file from the disk. The file is only read in this tab.</p>
+<div class="drop" id="check-drop">
+<label for="check-file">File to check</label>
+<input type="file" id="check-file" aria-describedby="check-hint">
+<p class="note" id="check-hint">Choose the file, or drag it into this box.</p>
+</div>
+<div class="status" id="check-status" role="status" aria-live="polite" data-state="idle">
+<p>No file chosen yet.</p>
+</div>
+</section>
+
+<section aria-labelledby="h-how">
+<h2 id="h-how">What the page does with the file</h2>
+<ul>
+<li>From an archive it takes the update file by its content, not by the archive's name or date.</li>
+<li>It computes the sha256 of the update file and goes on only if it is
+<span class="hash" id="how-in"></span>.</li>
+<li>It writes the project's own bytes at fixed places of a copy: the stage-0 code, one call instruction that starts
+it, and four bytes of USB descriptors. Then it computes the checksum footer the stock updater expects.</li>
+<li>It computes the sha256 of the result and offers the download only if it is
+<span class="hash" id="how-out"></span>. A file with this sha256 is identical, byte for byte, to the patched
+file the project ran through its stage-0 emulation.</li>
+<li>In every other case it says why and gives no file.</li>
+</ul>
+<p>The same file can be made on a PC with one command, which also runs the stage-0 emulation there:
+<a href="https://github.com/mykobzar/dpos350p-mcp/blob/main/docs/02-install/3-stage0.md" rel="noopener noreferrer">install
+stage 0</a>.</p>
+</section>
+
+<footer>
+<p>Part of the <a href="https://github.com/mykobzar/dpos350p-mcp" rel="noopener noreferrer">dpos350p-mcp</a> project.
+This page contains no FNIRSI firmware: only places in the file, the project's own bytes and checksums.</p>
+</footer>
+</main>
+
+<!-- PATCH-TABLE-BEGIN: generated by tools/mk_patch_table.py, do not edit by hand -->
+<script type="application/json" id="patch-table">
+{
+ "format": 1,
+ "archive": {
+  "name": "DPOS350P_Firmware_file.zip",
+  "url": "https://cdn.shopify.com/s/files/1/0694/8310/2426/files/DPOS350P_Firmware_file.zip"
+ },
+ "input": {
+  "name": "DPOS350P-FNIRSI-2025619.iso",
+  "sha256": "6635ddd661fa6aa6a36672c1428e74d0f78913a24fd5a425cebedff0acefd58c"
+ },
+ "output": {
+  "name": "DPOS350P-MCP.iso",
+  "sha256": "64de5791ba7f700455ecbc56298c3f289e6a7af0059b8eccfefdea4a72cbfc38"
+ },
+ "writes": [
+  {
+   "offset": 937760,
+   "hex": "70402de928d04de28c419fe5003094e5000053e35b00001a80319fe5bc30d3e5010053e37320efe6002084055100000a043094e5013083e2043084e53b0053e34c00009a58119fe50120a0e354019fe554319fe5002084e533ff2fe1000050e34400001a3c019fe504308de23c619fe52020a0e308108de236ff2fe1000050e31e00001a04309de5200053e31b00001a1c319fe508209de5030052e11700001a10319fe510209de5030052e11300001a14209de5013042e2020553e30f00002a035012e20d00001a18309de5030052e10a00009adc109fe504308de2c4009fe536ff2fe1000050e30400001a14309de504209de5020053e12321a0010900000ab4309fe59c009fe533ff2fe1190000ea0031a0e1010080e2433483e2013683e2003093e5035085e0020050e1f7ffff1a1c309de5030055e1f0ffff1a78309fe560009fe533ff2fe170309fe533ff2fe10000a0e3150f07eed50f07ee4ff07ff56ff07ff518309de5433483e2013683e233ff2fe1080084e544309fe528d08de27040bde813ff2fe1083094e5000053e3f8ffff0a33ff2fe1f6ffffead8400940008be642c840094000000f438c9b05407c9f0540444d43500000104394a6054050a50640982005402f44504f534d43502e42494e00000000000000000000000000000000",
+   "what": "stage-0 code"
+  },
+  {
+   "offset": 546716,
+   "hex": "df7d01eb",
+   "what": "main-loop call redirected to stage 0"
+  },
+  {
+   "offset": 907209,
+   "hex": "ff",
+   "what": "USB descriptor: IAD bFunctionClass CDC -> vendor"
+  },
+  {
+   "offset": 907218,
+   "hex": "ff",
+   "what": "USB descriptor: interface 0 bInterfaceClass CDC comm -> vendor"
+  },
+  {
+   "offset": 907253,
+   "hex": "ff",
+   "what": "USB descriptor: interface 1 bInterfaceClass CDC data -> vendor"
+  },
+  {
+   "offset": 943160,
+   "hex": "00",
+   "what": "USB descriptor: device bDeviceClass CDC -> per-interface"
+  }
+ ],
+ "footer": {
+  "start": 4096,
+  "length": 36
+ },
+ "known": [
+  {
+   "sha256": "6635ddd661fa6aa6a36672c1428e74d0f78913a24fd5a425cebedff0acefd58c",
+   "kind": "official",
+   "name": "the official FNIRSI update file DPOS350P-FNIRSI-2025619.iso (stock firmware of 2025-06-19)"
+  },
+  {
+   "sha256": "64de5791ba7f700455ecbc56298c3f289e6a7af0059b8eccfefdea4a72cbfc38",
+   "kind": "patched",
+   "name": "the patched update file DPOS350P-MCP.iso (stock firmware of 2025-06-19 with stage 0)"
+  },
+  {
+   "sha256": "86c2bafd47a6ceb54b6453c412239829a5fcae9e37e389b21294cd72389e9322",
+   "kind": "release",
+   "name": "release/C1TEST/APP.BIN"
+  },
+  {
+   "sha256": "5da11f45bec9e679935b869cfd7062e40ecaf12ff8ced7783b73cda8d85f57d5",
+   "kind": "release",
+   "name": "release/C1TEST/APP.INF"
+  },
+  {
+   "sha256": "7f97fc36c7676a963f24bdd9333525a2c26da38484f362a7bb117960e1a35279",
+   "kind": "release",
+   "name": "release/C1TEST/ABOUT.TXT"
+  },
+  {
+   "sha256": "083a9945367d960eac9eecc43b25f4cc5bb64627d50422d7d11049167c4bb332",
+   "kind": "release",
+   "name": "release/C1TEST/ICON.565"
+  },
+  {
+   "sha256": "990b57176440b81c8241d4f516202f63153e05b73940c9419087f6db5b362d67",
+   "kind": "release",
+   "name": "release/C1TEST/ICON.A4"
+  },
+  {
+   "sha256": "746587504f02fe5d9e8f8341a603eab8249555fef813eed11238edfd07909144",
+   "kind": "release",
+   "name": "release/C1TEST/FPGA/0000F2FA.FPG"
+  },
+  {
+   "sha256": "9d3e69cb4d8d68831f856606855769fa3036b826f0d69cf3aefa5d41b546f2a8",
+   "kind": "release",
+   "name": "release/loader/DPOSMCP.BIN"
+  },
+  {
+   "sha256": "f7696dc5d72ffbc6762937af38b94b11bec2a82606f6bb3f91ecc6d272ab355d",
+   "kind": "release",
+   "name": "release/RADIO/APP.BIN"
+  },
+  {
+   "sha256": "923e15d6c4e37793f4e97685a6abae4323f22f88b144e0b21c5725e01f4ccad3",
+   "kind": "release",
+   "name": "release/RADIO/APP.INF"
+  },
+  {
+   "sha256": "05d334962e4b3ca38949d172b0be2c5fe526d7cde9d682b19bc432a39e7a9922",
+   "kind": "release",
+   "name": "release/RADIO/ABOUT.TXT"
+  },
+  {
+   "sha256": "4109432dc97aa725a149b7a484c67560457265181373dcb15f53f95c2b7cbc60",
+   "kind": "release",
+   "name": "release/RADIO/FPGA/0000F601.FPG"
+  },
+  {
+   "sha256": "71f838a0f62eedd073bd1f5b7c720fe79747d79a40d23c54d353caed5d96aa2b",
+   "kind": "release",
+   "name": "release/RADIO/FPGA/0000F602.FPG"
+  },
+  {
+   "sha256": "edd6b91dca8ffd068601401bca7a5686540b6abf1c569f3d659ec124944aaf47",
+   "kind": "release",
+   "name": "release/RADIO/FPGA/0000F603.FPG"
+  },
+  {
+   "sha256": "1f59538c5841b3e64b78c6b0ca2a59e75017d9478de6104f759d9747cc14444b",
+   "kind": "release",
+   "name": "release/RADIO/ICON.565"
+  },
+  {
+   "sha256": "9359f3f3df92fadbfaee82408e4c6d1912320a2f0d38930722dfe69e2948b677",
+   "kind": "release",
+   "name": "release/RADIO/ICON.A4"
+  },
+  {
+   "sha256": "491368489b27d935595f1d7863690b41bdec0a742bf945a5886fa0de0f30c6cd",
+   "kind": "release",
+   "name": "release/SERVICE/APP.BIN"
+  },
+  {
+   "sha256": "c71c0bbd798b2b1d0faebc1d554621c0bc083309c1ada0c4bdbb563d397afcba",
+   "kind": "release",
+   "name": "release/SERVICE/APP.INF"
+  },
+  {
+   "sha256": "b9942c496b08ad484a8188e9106cbfbe0d534d382226be335f11ae9062848feb",
+   "kind": "release",
+   "name": "release/SERVICE/ABOUT.TXT"
+  },
+  {
+   "sha256": "e58f23359dc79e5591149809280ea779992f1eb63ff79f4b729baaa022bef39e",
+   "kind": "release",
+   "name": "release/SERVICE/ICON.565"
+  },
+  {
+   "sha256": "fd396a8e7dae2f7e64da043b777810e16a7701a1e011f0ad90dbe42ef7bae916",
+   "kind": "release",
+   "name": "release/SERVICE/ICON.A4"
+  },
+  {
+   "sha256": "c380a06af0f337dc68e6c64ebf84b4663d15273ccaa49c69518bd37d46215fcf",
+   "kind": "release",
+   "name": "release/stage0/loader.bin"
+  },
+  {
+   "sha256": "31359571b43f1442a10c9c63b23e3ed6721ee69d3e69340cb2859b086fb92021",
+   "kind": "release",
+   "name": "release/stage0/DPOSMCP-dummy.BIN"
+  }
+ ]
+}
+</script>
+<!-- PATCH-TABLE-END -->
+
+<script>
+(function () {
+  'use strict';
+
+  var TABLE = JSON.parse(document.getElementById('patch-table').textContent);
+  var ISO_MAX_BYTES = 16 * 1024 * 1024;         // the update file is under 1 MB; anything this large is another file
+  var ARCHIVE_MAX_BYTES = 8 * 1024 * 1024;      // the official archive is under 1 MB
+  var ZIP_MAX_ENTRIES = 1000, ZIP_MAX_CANDIDATES = 8;
+  var CHECK_MAX_BYTES = 256 * 1024 * 1024;
+  var NO_FILE = 'Refused. No file is given out.';
+  var BY_HAND = 'What you can do: download ' + TABLE.archive.name + ' yourself from the FNIRSI "Manuals & ' +
+    'Firmwares" page for the DPOS350P and choose it under "Or use a file you already have".';
+
+  // ---- sha256 (FIPS 180-4) of a Uint8Array, as lower-case hex. Own code: the page needs no library for it and
+  // works the same when opened from a disk.
+  var SHA_K = new Int32Array(64), SHA_H0 = new Int32Array(8);
+  (function () {
+    function frac32(x) { return ((x - Math.floor(x)) * 4294967296) | 0; }
+    var n = 0, p, d, prime;
+    for (p = 2; n < 64; p++) {
+      prime = true;
+      for (d = 2; d * d <= p; d++) { if (p % d === 0) { prime = false; break; } }
+      if (prime) {
+        if (n < 8) { SHA_H0[n] = frac32(Math.sqrt(p)); }
+        SHA_K[n++] = frac32(Math.cbrt(p));
+      }
+    }
+  })();
+
+  function sha256(data) {
+    var h = new Int32Array(SHA_H0), w = new Int32Array(64), len = data.length;
+    function block(buf, off) {
+      var i, a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7], x, s0, s1, t1, t2;
+      for (i = 0; i < 16; i++, off += 4) {
+        w[i] = (buf[off] << 24) | (buf[off + 1] << 16) | (buf[off + 2] << 8) | buf[off + 3];
+      }
+      for (i = 16; i < 64; i++) {
+        x = w[i - 15]; s0 = ((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3);
+        x = w[i - 2]; s1 = ((x >>> 17) | (x << 15)) ^ ((x >>> 19) | (x << 13)) ^ (x >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+      }
+      for (i = 0; i < 64; i++) {
+        s1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+        t1 = (hh + s1 + ((e & f) ^ (~e & g)) + SHA_K[i] + w[i]) | 0;
+        s0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+        t2 = (s0 + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+        hh = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      h[0] = (h[0] + a) | 0; h[1] = (h[1] + b) | 0; h[2] = (h[2] + c) | 0; h[3] = (h[3] + d) | 0;
+      h[4] = (h[4] + e) | 0; h[5] = (h[5] + f) | 0; h[6] = (h[6] + g) | 0; h[7] = (h[7] + hh) | 0;
+    }
+    var full = len - (len % 64), off, i;
+    for (off = 0; off < full; off += 64) { block(data, off); }
+    var rest = len - full, tail = new Uint8Array(rest + 9 <= 64 ? 64 : 128);
+    for (i = 0; i < rest; i++) { tail[i] = data[full + i]; }
+    tail[rest] = 0x80;
+    var hi = Math.floor(len / 0x20000000), lo = (len * 8) % 4294967296, t = tail.length;
+    tail[t - 8] = hi >>> 24; tail[t - 7] = hi >>> 16; tail[t - 6] = hi >>> 8; tail[t - 5] = hi;
+    tail[t - 4] = Math.floor(lo / 16777216); tail[t - 3] = lo >>> 16; tail[t - 2] = lo >>> 8; tail[t - 1] = lo;
+    for (off = 0; off < t; off += 64) { block(tail, off); }
+    var hex = '';
+    for (i = 0; i < 8; i++) { hex += ('0000000' + (h[i] >>> 0).toString(16)).slice(-8); }
+    return hex;
+  }
+
+  // ---- The checksum footer of a FNIRSI update file: nine 32-bit big-endian words over the bytes from `start` to the
+  // footer. Word 0 is the sum of the bytes; word 1 + n is the sum of the positions of the bytes that have bit 7 - n set.
+  function footerOf(data, start, length) {
+    var end = data.length - length, cd = [0, 0, 0, 0, 0, 0, 0, 0, 0], i, b, bit, out = new Uint8Array(length), v;
+    for (i = start; i < end; i++) {
+      b = data[i];
+      if (b) {
+        cd[0] += b;
+        for (bit = 0; bit < 8; bit++) { if (b & (0x80 >> bit)) { cd[bit + 1] += i - start; } }
+      }
+    }
+    for (i = 0; i < 9; i++) {
+      v = cd[i] % 4294967296;
+      out[4 * i] = Math.floor(v / 16777216); out[4 * i + 1] = (v >>> 16) & 255;
+      out[4 * i + 2] = (v >>> 8) & 255; out[4 * i + 3] = v & 255;
+    }
+    return out;
+  }
+
+  function knownFile(hash) {
+    for (var i = 0; i < TABLE.known.length; i++) { if (TABLE.known[i].sha256 === hash) { return TABLE.known[i]; } }
+    return null;
+  }
+
+  function refusal(lines) { return {ok: false, lines: lines}; }
+
+  // ---- Zip archive: the list of files comes from the central directory at the end of the archive.
+  function u16(d, o) { return d[o] | (d[o + 1] << 8); }
+  function u32(d, o) { return (d[o] | (d[o + 1] << 8) | (d[o + 2] << 16) | (d[o + 3] << 24)) >>> 0; }
+
+  function looksLikeZip(d) { return d.length >= 4 && u32(d, 0) === 0x04034b50; }
+
+  // Returns the entries [{name, flags, method, packed, size, at}] or null for a damaged archive.
+  function zipEntries(d) {
+    var e = d.length - 22, low = Math.max(0, d.length - 22 - 65535), entries = [], count, o, end, i, n, name, j;
+    while (e >= low && u32(d, e) !== 0x06054b50) { e--; }
+    if (e < low) { return null; }
+    count = u16(d, e + 10); o = u32(d, e + 16); end = o + u32(d, e + 12);
+    if (end > e || count > ZIP_MAX_ENTRIES) { return null; }
+    for (i = 0; i < count; i++) {
+      if (o + 46 > end || u32(d, o) !== 0x02014b50) { return null; }
+      n = u16(d, o + 28);
+      if (o + 46 + n > end) { return null; }
+      name = '';
+      for (j = 0; j < n; j++) { name += String.fromCharCode(d[o + 46 + j]); }
+      entries.push({name: name, flags: u16(d, o + 8), method: u16(d, o + 10), packed: u32(d, o + 20),
+                    size: u32(d, o + 24), at: u32(d, o + 42)});
+      o += 46 + n + u16(d, o + 30) + u16(d, o + 32);
+    }
+    return entries;
+  }
+
+  // Unpack raw deflate data; fails as soon as the output is longer than `size`.
+  function inflateRaw(packed, size) {
+    var reader = new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+    var out = new Uint8Array(size), got = 0;
+    function step() {
+      return reader.read().then(function (r) {
+        if (r.done) {
+          if (got !== size) { throw new Error('length'); }
+          return out;
+        }
+        if (got + r.value.length > size) { reader.cancel(); throw new Error('length'); }
+        out.set(r.value, got); got += r.value.length;
+        return step();
+      });
+    }
+    return step();
+  }
+
+  function zipExtract(d, entry) {
+    var o = entry.at, start;
+    if (o + 30 > d.length || u32(d, o) !== 0x04034b50) { return Promise.reject(new Error('header')); }
+    start = o + 30 + u16(d, o + 26) + u16(d, o + 28);
+    if (start + entry.packed > d.length) { return Promise.reject(new Error('cut')); }
+    if (entry.method === 0 && entry.packed === entry.size) {
+      return Promise.resolve(d.subarray(start, start + entry.size));
+    }
+    if (entry.method === 8) { return inflateRaw(d.subarray(start, start + entry.packed), entry.size); }
+    return Promise.reject(new Error('method'));
+  }
+
+  // The official update file out of an archive: every .iso in it is unpacked (within the size limit) and the one
+  // with the expected sha256 is taken. Resolves to {ok: true, bytes} or to a refusal.
+  function officialFromZip(d) {
+    var entries = zipEntries(d), cands = [], names = [], i, en, unpacked = 0;
+    if (!entries) {
+      return Promise.resolve(refusal(['The archive is damaged or incomplete: its list of files cannot be read.']));
+    }
+    for (i = 0; i < entries.length; i++) {
+      en = entries[i];
+      if (/\.iso$/i.test(en.name) && !(en.flags & 1) && en.size > 0 && en.size <= ISO_MAX_BYTES &&
+          en.packed <= d.length && cands.length < ZIP_MAX_CANDIDATES) {
+        cands.push(en); names.push(en.name);
+      }
+    }
+    if (!cands.length) {
+      return Promise.resolve(refusal(['The archive holds no update file (.iso) that could be ' + TABLE.input.name +
+        '.']));
+    }
+    if (typeof DecompressionStream !== 'function' || typeof Blob.prototype.stream !== 'function') {
+      return Promise.resolve(refusal(['This browser cannot unpack the archive. Unpack it with the tools of your ' +
+        'system and choose ' + TABLE.input.name + ' under "Or use a file you already have".']));
+    }
+    function next(k) {
+      if (k === cands.length) {
+        if (!unpacked) {
+          return refusal(['The archive is damaged: the update file in it cannot be unpacked.']);
+        }
+        return refusal(['The archive holds another version of the update file (' + names.join(', ') + '). Only ' +
+          TABLE.input.name + ' (stock firmware of 2025-06-19) with sha256 ' + TABLE.input.sha256 + ' is accepted.']);
+      }
+      return zipExtract(d, cands[k]).then(function (bytes) {
+        unpacked++;
+        return sha256(bytes) === TABLE.input.sha256 ? {ok: true, bytes: bytes} : next(k + 1);
+      }, function () { return next(k + 1); });
+    }
+    return Promise.resolve(next(0));
+  }
+
+  // ---- Make the patched file out of the official one. Returns {ok: true, bytes, sha256} only for the published
+  // result; otherwise a refusal and no bytes at all.
+  function makePatched(input) {
+    var inHash = sha256(input), known = knownFile(inHash), i, j, w, n;
+    if (inHash !== TABLE.input.sha256) {
+      if (input.length === 0) {
+        return refusal(['The chosen file is empty.']);
+      }
+      if (inHash === TABLE.output.sha256) {
+        return refusal(['The chosen file is already the patched update file ' + TABLE.output.name + '. Stage 0 is ' +
+          'not added twice. Choose the official file ' + TABLE.input.name + ' instead, or use the file you have: ' +
+          'it is the result this page gives.']);
+      }
+      if (known) {
+        return refusal(['The chosen file is ' + known.name + ', not the official update file ' + TABLE.input.name +
+          '.']);
+      }
+      return refusal([
+        'The chosen file is not the official update file ' + TABLE.input.name + '. Only that exact file (stock ' +
+        'firmware of 2025-06-19) is accepted. Another firmware version, an incomplete download or a changed file ' +
+        'gives this answer.',
+        'Size of the chosen file: ' + input.length + ' bytes.',
+        'Its sha256: ' + inHash,
+        'Expected sha256: ' + TABLE.input.sha256]);
+    }
+    var out = new Uint8Array(input), bodyEnd = out.length - TABLE.footer.length;     // a copy
+    for (i = 0; i < TABLE.writes.length; i++) {
+      w = TABLE.writes[i]; n = w.hex.length / 2;
+      if (w.offset < TABLE.footer.start || w.offset + n > bodyEnd) {
+        return refusal(['The patch data of this page does not fit the file. Take the page again from the project.']);
+      }
+      for (j = 0; j < n; j++) { out[w.offset + j] = parseInt(w.hex.substr(2 * j, 2), 16); }
+    }
+    out.set(footerOf(out, TABLE.footer.start, TABLE.footer.length), bodyEnd);
+    var outHash = sha256(out);
+    if (outHash !== TABLE.output.sha256) {
+      return refusal([
+        'The result does not have the published sha256, so it is not given out. The page itself may be damaged or ' +
+        'changed: take it again from the project.',
+        'sha256 of the result: ' + outHash,
+        'Expected sha256: ' + TABLE.output.sha256]);
+    }
+    return {ok: true, bytes: out, sha256: outHash};
+  }
+
+  // The whole chain for the bytes of an update file or of an archive. Resolves to the result of makePatched or to a
+  // refusal; never rejects.
+  function makeFrom(bytes) {
+    var official = looksLikeZip(bytes) ? officialFromZip(bytes) : Promise.resolve({ok: true, bytes: bytes});
+    return official.then(function (r) { return r.ok ? makePatched(r.bytes) : r; })
+      .catch(function (e) { return refusal(['The page failed while it worked on the file (' + e + ').']); });
+  }
+
+  // ---- Page
+  function show(box, state, verdict, lines) {
+    box.setAttribute('data-state', state);
+    while (box.firstChild) { box.removeChild(box.firstChild); }
+    var all = (verdict ? [verdict] : []).concat(lines || []), i, p;
+    for (i = 0; i < all.length; i++) {
+      p = document.createElement('p');
+      if (verdict && i === 0) { p.className = 'verdict'; }
+      p.textContent = all[i];
+      box.appendChild(p);
+    }
+  }
+
+  function readFile(file, done) {
+    var reader = new FileReader();
+    reader.onload = function () { done(new Uint8Array(reader.result)); };
+    reader.onerror = function () { done(null); };
+    reader.readAsArrayBuffer(file);
+  }
+
+  var makeBox = document.getElementById('make-status'), makeLink = document.getElementById('make-download');
+  var getButton = document.getElementById('make-get'), makeInput = document.getElementById('make-file');
+  var checkBox = document.getElementById('check-status'), blobUrl = null, run = 0;
+
+  function withdrawDownload() {
+    makeLink.hidden = true;
+    makeLink.removeAttribute('href');
+    makeLink.removeAttribute('download');
+    if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = null; }
+  }
+
+  // Start a new attempt: whatever an earlier one gave is withdrawn, and its late answer is ignored.
+  function begin(text) {
+    withdrawDownload();
+    show(makeBox, 'working', '', [text]);
+    return ++run;
+  }
+
+  function finish(id, result, extra) {
+    if (id !== run) { return; }
+    getButton.disabled = false;
+    if (!result.ok) {
+      show(makeBox, 'refused', NO_FILE, result.lines.concat(extra || []));
+      return;
+    }
+    blobUrl = URL.createObjectURL(new Blob([result.bytes], {type: 'application/octet-stream'}));
+    makeLink.href = blobUrl;
+    makeLink.setAttribute('download', TABLE.output.name);
+    makeLink.hidden = false;
+    show(makeBox, 'ok', 'Ready: ' + TABLE.output.name + ', ' + result.bytes.length + ' bytes.', [
+      'The official update file has the expected sha256, and the result has sha256 ' + result.sha256 + '.',
+      'It is identical, byte for byte, to the patched file the project ran through its stage-0 emulation. Read section 2 before you ' +
+      'install it.']);
+  }
+
+  function makeFromFile(file) {
+    var id;
+    if (!file) { return; }
+    id = begin('Checking "' + file.name + '" …');
+    if (file.size > ISO_MAX_BYTES) {
+      finish(id, refusal(['The chosen file "' + file.name + '" is ' + file.size + ' bytes: far too large to be the ' +
+        'official update file or its archive.']));
+      return;
+    }
+    readFile(file, function (bytes) {
+      if (!bytes) { finish(id, refusal(['The browser could not read "' + file.name + '".'])); return; }
+      makeFrom(bytes).then(function (result) { finish(id, result); });
+    });
+  }
+
+  // Read the body of the answer, giving up as soon as it is longer than the limit.
+  function readLimited(response, limit) {
+    var declared = Number(response.headers.get('content-length') || 0), reader, parts = [], got = 0;
+    function tooLarge() { return {refuse: ['The server sent more than ' + limit + ' bytes: this is not the archive ' +
+      TABLE.archive.name + ' the page expects.']}; }
+    if (declared > limit) { return Promise.reject(tooLarge()); }
+    if (!response.body || !response.body.getReader) {
+      return response.arrayBuffer().then(function (buf) {
+        if (buf.byteLength > limit) { throw tooLarge(); }
+        return new Uint8Array(buf);
+      });
+    }
+    reader = response.body.getReader();
+    function step() {
+      return reader.read().then(function (r) {
+        var all, o = 0, i;
+        if (r.done) {
+          all = new Uint8Array(got);
+          for (i = 0; i < parts.length; i++) { all.set(parts[i], o); o += parts[i].length; }
+          return all;
+        }
+        got += r.value.length;
+        if (got > limit) { reader.cancel(); throw tooLarge(); }
+        parts.push(r.value);
+        return step();
+      });
+    }
+    return step();
+  }
+
+  function getAndMake() {
+    var id = begin('Downloading ' + TABLE.archive.name + ' from the FNIRSI server …');
+    makeInput.value = '';
+    if (typeof fetch !== 'function') {
+      finish(id, refusal(['This browser cannot download the archive from this page.']), [BY_HAND]);
+      return;
+    }
+    getButton.disabled = true;
+    // One plain GET: no cookies, no referrer, nothing of the user in it.
+    fetch(TABLE.archive.url, {method: 'GET', mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer',
+                              cache: 'no-store'})
+      .then(function (response) {
+        if (!response.ok) {
+          throw {refuse: ['The FNIRSI server answered ' + response.status + ' for ' + TABLE.archive.url + ': the ' +
+            'archive is not at this address (it may have been moved or replaced).']};
+        }
+        return readLimited(response, ARCHIVE_MAX_BYTES);
+      })
+      .then(function (bytes) {
+        if (id === run) { show(makeBox, 'working', '', ['Downloaded ' + bytes.length + ' bytes. Checking …']); }
+        if (!looksLikeZip(bytes)) {
+          return refusal(['The FNIRSI server sent something that is not a zip archive (' + bytes.length +
+            ' bytes).']);
+        }
+        return makeFrom(bytes);
+      }, function (e) {
+        if (e && e.refuse) { return refusal(e.refuse); }
+        return refusal(['The archive could not be downloaded from the FNIRSI server: there is no network ' +
+          'connection, the server is not available, the connection broke, or the browser blocked the request.']);
+      })
+      .then(function (result) { finish(id, result, result.ok ? null : [BY_HAND]); });
+  }
+
+  function check(file) {
+    if (!file) { show(checkBox, 'idle', '', ['No file chosen yet.']); return; }
+    if (file.size > CHECK_MAX_BYTES) {
+      show(checkBox, 'refused', 'Not one of the known files.', ['"' + file.name + '" is ' + file.size +
+        ' bytes: far larger than any file of the project, so it was not read.']);
+      return;
+    }
+    show(checkBox, 'working', '', ['Reading "' + file.name + '" …']);
+    readFile(file, function (bytes) {
+      if (!bytes) {
+        show(checkBox, 'refused', 'The browser could not read "' + file.name + '".', []);
+        return;
+      }
+      var hash = sha256(bytes), known = knownFile(hash);
+      var facts = ['File: "' + file.name + '", ' + bytes.length + ' bytes.', 'sha256: ' + hash];
+      if (known) {
+        show(checkBox, 'ok', 'This is ' + known.name + '.', facts);
+      } else {
+        show(checkBox, 'refused', 'Not one of the known files.', facts.concat(['It is not a file published by the ' +
+          'project, not the official update file ' + TABLE.input.name + ' and not the patched update file. ' +
+          'A damaged or incomplete copy of one of them also gives this answer.']));
+      }
+    });
+  }
+
+  function wire(dropId, input, handler) {
+    var drop = document.getElementById(dropId);
+    input.addEventListener('change', function () { handler(input.files && input.files[0]); });
+    drop.addEventListener('dragover', function (e) { e.preventDefault(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', function () { drop.classList.remove('over'); });
+    drop.addEventListener('drop', function (e) {
+      e.preventDefault();
+      drop.classList.remove('over');
+      var files = e.dataTransfer && e.dataTransfer.files;
+      if (files && files.length) { input.value = ''; handler(files[0]); }
+    });
+  }
+
+  // A file dropped beside the boxes must not replace the page.
+  window.addEventListener('dragover', function (e) { e.preventDefault(); });
+  window.addEventListener('drop', function (e) { e.preventDefault(); });
+
+  document.getElementById('how-in').textContent = TABLE.input.sha256;
+  document.getElementById('how-out').textContent = TABLE.output.sha256;
+  getButton.addEventListener('click', getAndMake);
+  wire('make-drop', makeInput, makeFromFile);
+  wire('check-drop', document.getElementById('check-file'), check);
+})();
+</script>
+</body>
+</html>

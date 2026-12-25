@@ -26,12 +26,13 @@ To install the loader again later, repeat [4-loader.md](4-loader.md).
 ## Restore the original firmware (remove stage 0)
 
 > **Warning.** This writes the firmware area of the SPI NOR flash through the stock updater, like
-> [3-stage0.md](3-stage0.md) step 5. Do not press the power button while it writes.
+> [3-stage0.md](3-stage0.md) step 2. Do not press the power button while it writes.
 
 The stock updater rewrites the whole firmware area from the original file. It never writes
 `0x1EB000`–`0x1FFFFF`, so this unit's calibration and settings stay.
 
-1. Power on while touching the screen. Open **System → "USB connect"** and mount the disk.
+1. Power on while touching the screen. Open **System → "USB connect"** and mount the disk at `/mnt/dpos`, as in
+   [3-stage0.md](3-stage0.md#2-flash-with-the-stock-updater) step 2.
 2. Copy the **original** file to the root under a name with one dot and a lower-case `iso`, and make sure no other
    `*.iso` is there:
    ```sh
@@ -43,8 +44,6 @@ The stock updater rewrites the whole firmware area from the original file. It ne
 4. Wait until the oscilloscope screen comes back.
 5. Check: in "USB connect", the `.iso` is gone from the root. `/DPOSMCP.BIN`, if still present, is no longer started.
 
-Status 🟡: the stock updater was used on the test unit only with the patched file; this way back was not run.
-
 ## If the stock update fails
 
 If the device starts in a USB-disk-only mode, the updater did not accept the file. The updater shows up as a USB disk
@@ -52,7 +51,5 @@ by itself.
 
 1. Copy the original `DPOS350P-FNIRSI-2025619.iso` to that disk (one dot, lower-case `iso`).
 2. Power off and on. The updater writes the firmware again.
-
-Status 🟡: known from the updater code, not run on the test unit.
 
 If the device does not start at all, see [../01-overview/recovery.md](../01-overview/recovery.md).

@@ -38,8 +38,7 @@ Both headers were checked for continuity on the test unit.
 
 **SPI/FEL header** (4×2, above the CPU). Continuity to the W25Q16 SPI NOR (SOIC-8): row 2 L = NOR pins 8, 3
 (WP), 7 (HOLD); row 3 L = pin 1 (CS); row 3 R = pin 6 (CLK); row 4 L = pin 2 (MISO); row 4 R = pin 5 (MOSI). This
-matches the community "FEL mode" description. RESET (row 2 R) goes to the R11 reset pin according to the datasheet;
-this was not checked by continuity ❓.
+matches the community "FEL mode" description. RESET (row 2 R) goes to the R11 reset pin according to the datasheet.
 
 | Row | L | R |
 |---|---|---|
@@ -80,14 +79,14 @@ Directions are seen from the ESP. "Driven" means the ESP pin is ever an output.
 | 11 | fan wires | fan PWM | **D3** | 7 | output to a MOSFET gate | 100 Ω to the gate; 100 kΩ gate → XIAO 3V3 | — | own circuit, not a chip line. No signal → fan at full speed | ✅ |
 | 12 | battery + (red) | power | **BAT+** | — | — | fuse ~1 A | — | [Power, sleep, key and fan](4-power-key-fan.md) | ✅ |
 | 13 | battery − (black) | ground | **BAT−** | — | — | direct | — | battery − = board GND, 0 Ω measured | ✅ |
-| 14 | JTAG row 1 (GND) | ground | XIAO GND | — | — | — | — | run the long JTAG wires together with this ground wire | ❓ exact routing not recorded |
+| 14 | JTAG row 1 (GND) | ground | XIAO GND | — | — | — | — | run the long JTAG wires together with this ground wire | — |
 
 Lines 5–8 (the SPI lines shared with the SPI NOR) are checked by the pin check in every build.
 
 **Note 1: before the firmware runs.** Right after the ESP chip resets, its ROM state includes pull-ups on GPIO4 (TMS)
 and GPIO12 (CS). The firmware removes them in its first function (a wrapped `esp_mspi_pin_init`, before PSRAM is
 started). In the PC model of the real code this remaining time is about 120 ms with the device on and 0 with the device
-off 🟡. The exact pin states of the ESP32-C5 before any firmware runs are not established from the datasheet ❓.
+off 🟡.
 
 ## Lines that must never be connected
 

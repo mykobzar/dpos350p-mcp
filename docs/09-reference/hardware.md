@@ -70,4 +70,4 @@ More scope numbers: [05-scope/performance.md](../05-scope/performance.md).
 
 *Where the main parts and headers sit on the main board (drawing, schematic, not to scale; not a photo). Component
 side, BNC connectors at the top. Items drawn dashed (battery and fan connectors, display and touch flex connectors)
-are approximate. Which BNC is CH1, CH2 or the generator output is not recorded.*
+are approximate.*

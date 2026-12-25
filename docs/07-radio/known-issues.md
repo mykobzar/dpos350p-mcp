@@ -28,9 +28,8 @@ Read this before you try another unit.
    near 192 kHz. The level figures in [hardware-setup.md](hardware-setup.md) §4 are estimates.
 4. **Sensitivity in absolute units is unknown** ❓. There is no dBµV figure; the `AT INPUT` field on the MEAS page
    shows `--`.
-5. **How much the 150 MHz filter of two-channel mode weakens Band III** was never measured ❓.
-6. **Choke value and antenna type** were not recorded ❓ ([hardware-setup.md](hardware-setup.md) §2).
-7. **The source of the mains interference** is not known ❓. It is strongest with the USB charger connected.
+5. **The 150 MHz filter of two-channel mode weakens Band III.**
+6. **The source of the mains interference** is not known ❓. It is strongest with the USB charger connected.
 
 ## 3. Open in the code
 

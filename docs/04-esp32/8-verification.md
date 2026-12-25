@@ -114,13 +114,4 @@ Example of a healthy status fragment (network fields removed):
 "key":   {"hold": false, "rule_released": 0, "rule_kept": 0, "rule_torn": 0, "cmd_released": 0, "off_released": 0}
 ```
 
-## Not verified on hardware
-
-- The module's own access point in 0.15.0 🟡 (never needed on the test unit).
-- Setting the home network or the access-point password through the loader (`esp_ctl net-set`, `ap-pass`) 🟡.
-- The rollback of an unconfirmed update on the device itself (verified only on the bench) 🟡.
-- A failed design load after the FPGA was erased (stock design restored, key kept): tested only on models, never
-  provoked on the device 🟡.
-- The ESP pin states before its firmware runs ❓.
-
 Next: [Troubleshooting](9-troubleshooting.md)

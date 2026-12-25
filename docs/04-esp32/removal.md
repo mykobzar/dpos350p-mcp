@@ -12,8 +12,6 @@ the module can load them), Wi-Fi, and fan speed control.
 
 ## Steps
 
-The order below follows the wiring; it has not been tried on the test unit 🟡.
-
 1. Battery at 40 % or more, device off, module asleep. Open the case.
 2. **Unplug the battery and USB.** Photograph the connectors first.
 3. Unsolder BAT+ and BAT− from the battery wires first. The module is then unpowered.

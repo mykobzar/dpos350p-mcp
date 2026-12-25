@@ -39,16 +39,16 @@ rollback folder on the PC (an absolute path).
 
 1. Check on the PC only:
    ```sh
-   python3 -m mcpscope.tools.wifi install --name C1TEST --src release/C1TEST --rollback-dir /abs/rollback --dry-run
+   .venv/bin/python -m mcpscope.tools.wifi install --name C1TEST --src release/C1TEST --rollback-dir /abs/rollback --dry-run
    ```
    Expected: exit code 0; the device was not contacted.
 2. See the plan. Without `--yes` the tool reads the device and prints the list of actions, but writes nothing:
    ```sh
-   python3 -m mcpscope.tools.wifi install --name C1TEST --src release/C1TEST --rollback-dir /abs/rollback
+   .venv/bin/python -m mcpscope.tools.wifi install --name C1TEST --src release/C1TEST --rollback-dir /abs/rollback
    ```
 3. Install:
    ```sh
-   DPOS_ROLLOUT_OK=1 python3 -m mcpscope.tools.wifi install --name C1TEST --src release/C1TEST \
+   DPOS_ROLLOUT_OK=1 .venv/bin/python -m mcpscope.tools.wifi install --name C1TEST --src release/C1TEST \
            --rollback-dir /abs/rollback --yes
    ```
    Expected: exit code 0, and `apps` shows the app as whole.
@@ -149,8 +149,8 @@ The Wi-Fi tool has no `cal` command, so this one runs over USB. How a calibratio
 ## Start and stop
 
 ```sh
-python3 -m mcpscope.tools.wifi start C1TEST [--design KIND]
-python3 -m mcpscope.tools.wifi start C1TEST --port usb
+.venv/bin/python -m mcpscope.tools.wifi start C1TEST [--design KIND]
+.venv/bin/python -m mcpscope.tools.wifi start C1TEST --port usb
 ```
 
 Or touch the tile once on the device ([menu.md](menu.md#start-an-item)). `--design` picks one of the designs listed in
@@ -171,7 +171,7 @@ model).
 ## Delete an app
 
 ```sh
-DPOS_ROLLOUT_OK=1 python3 -m mcpscope.tools.wifi remove --name C1TEST --rollback-dir /abs/rollback --yes
+DPOS_ROLLOUT_OK=1 .venv/bin/python -m mcpscope.tools.wifi remove --name C1TEST --rollback-dir /abs/rollback --yes
 ```
 
 Over USB:

@@ -7,7 +7,7 @@ Confidence marks are explained in the [root README](../../README.md#confidence-m
 **Needs:** Linux (tested on Debian 13, x86-64, Python 3.13); the scope app installed on the device
 ([05-scope](../05-scope/README.md)); for Wi-Fi, the ESP module ([04-esp32](../04-esp32/README.md)).
 
-The native USB receiver uses Linux `usbfs`. ❓ Other systems are not tested.
+The native USB receiver uses Linux `usbfs`.
 
 ## 1. System packages
 

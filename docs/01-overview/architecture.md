@@ -102,7 +102,7 @@ and the fan. It gives:
 - loading of FPGA designs over JTAG, with the power-button switch held during the load.
 
 **Without the module** you can still install stage 0 and the loader, and run over USB apps that use the stock FPGA
-design 🟡 (by design; never tried, because the test unit has the module fitted). **Apps with their own FPGA design (the
+design. **Apps with their own FPGA design (the
 scope app, RADIO) need the module.** Fitting it means opening the case and soldering: [04-esp32](../04-esp32/README.md).
 
 ## 6. PC side

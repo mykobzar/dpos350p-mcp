@@ -21,6 +21,7 @@ out/build/
 __pycache__/
 *.pyc
 .pytest_cache/
+.pytest-stage0/
 .venv/
 # vendor firmware and patched images are never committed
 *.iso
@@ -39,3 +40,5 @@ recordings/
 *.npz
 *.wav
 patch/plugin/sigs_sp2.h
+patch/loader/loader.bin
+patch/plugin/plugin.bin

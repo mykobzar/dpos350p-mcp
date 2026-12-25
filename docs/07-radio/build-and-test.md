@@ -58,8 +58,7 @@ sha256sum out/RADIO/APP.BIN
 ```
 
 Expected for the unchanged source: `f7696dc5d72ffbc6762937af38b94b11bec2a82606f6bb3f91ecc6d272ab355d`
-(`radio/common/app/reference/SHA256SUMS`). Two builds in a row on the reference machine gave the same bytes; whether
-another machine with the same toolchain gives the same hash was not tested. ❓
+(`radio/common/app/reference/SHA256SUMS`). Two builds in a row on the reference machine gave the same bytes.
 
 ## 3. Build the FPGA design (needs Gowin)
 

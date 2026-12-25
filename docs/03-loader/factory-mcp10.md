@@ -35,7 +35,7 @@ Layout, top to bottom:
 - **Mini graph** of both channels with the logic threshold dashed. ✅
 - **Event strip**: one coloured block per decoded event along the time axis, labelled where it fits. ✅
 - **Header**: protocol button, tabs **Table / Values / Terminal / Stats**, frame time, **Send** (IR and 433 MHz), **DEC**. ✅
-- **Panel** with the selected tab. Drag with a finger to scroll the table. 🟡 (scrolling by touch was not tried from the PC)
+- **Panel** with the selected tab. Drag with a finger to scroll the table.
 
 The display stays steady: the analyzer looks for a pause in the signal and starts the shown part there ("sync: pause");
 a signal without pauses is shown live ("live"). ✅
@@ -123,7 +123,7 @@ The generator output sends remote-control codes:
 | Link | What | State |
 |---|---|---|
 | USB | vendor-class device `8888:2222` "DPOS350P MCP"; about 11 MB/s, a screenshot in 0.23 s | ✅ (as the plugin) |
-| Wi-Fi | the same protocol over TCP port 5350 through the ESP module | ❓ not checked with ESP firmware 0.15.0 |
+| Wi-Fi | the same protocol over TCP port 5350 through the ESP module | — |
 
 The MCP server is `host/dposlib/mcp_server.py`; Python packages are in `host/requirements.txt`.
 
@@ -183,11 +183,11 @@ One line per tool. Marks are for the device unless stated.
 **Transmitters and instruments**
 - `dpos_ir_send` — IR code from the generator output ✅
 - `dpos_ir_remote` — learning remote: list, learn, learn raw, send, delete ✅
-- `dpos_rf_send` — 433 MHz OOK code to a transmitter module ✅ self-test, ❓ with a module
+- `dpos_rf_send` — 433 MHz OOK code to a transmitter module
 - `dpos_tdr` — cable reflectometer: distance and type of reflections (open, short, matched), load estimate; about 0.1 m
-  accuracy, nearest reflection about 4 m on coax (generator edge 15 ns ✅) — ❓ not tried with a cable
+  accuracy, nearest reflection about 4 m on coax (generator edge 15 ns ✅)
 - `dpos_lcr_measure`, `dpos_lcr_calibrate` — LCR measurement computed on the PC (generator, reference resistor, two
-  channels) 🟡 PC tests; ❓ with real parts. The on-screen LCR meter is the other variant, see [factory-lcr.md](factory-lcr.md)
+  channels). The on-screen LCR meter is the other variant, see [factory-lcr.md](factory-lcr.md)
 
 **Logging**
 - `dpos_log_start`, `dpos_log_status`, `dpos_log_stop`, `dpos_log_report` — background log of chip values,

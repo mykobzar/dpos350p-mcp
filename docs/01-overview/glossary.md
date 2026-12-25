@@ -78,7 +78,7 @@ For every reader: the terms used in this documentation, one meaning each.
 | **SKIP list** | `mcpscope/tools/c1/app/SKIP`: the core source files that are left out of an app build |
 | **SPI NOR** | the 2 MB flash chip with the boot code, the stock updater, the stock firmware and this unit's calibration |
 | **Stage 0** | the small addition inside the stock firmware (484 bytes of code in a 4 KB gap) that starts the loader, or stays in the stock firmware on touch |
-| **Stage-0 emulation** | the test `host/tests/test_stage0_emu.py`, which runs the patched `.iso` and stage 0 in an ARM emulator; it must pass on the exact file before that file is flashed |
+| **Stage-0 emulation** | the test `host/tests/test_stage0_emu.py`, which runs the patched `.iso` and stage 0 in an ARM emulator; it must pass on the exact file before that file is flashed. `tools/make_stage0_iso.py` makes the file and runs the test on it in one command |
 | **Standard** | the loader menu item that runs the unchanged stock oscilloscope |
 | **Stock firmware** | FNIRSI's own firmware of the device (version 2025-06-19) |
 | **Stock updater** | FNIRSI's updater in the SPI NOR; it writes an `.iso` from the disk root into the NOR |
