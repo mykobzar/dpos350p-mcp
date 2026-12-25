@@ -60,7 +60,7 @@ loading an app's own FPGA design (the scope app `C1TEST` and `RADIO` both have o
   this project only `Restore` of the app [Service](../03-loader/service.md) writes there, from this unit's own copy;
   the stock updater writes only `0x58000`–`0x13E855`
   ([../09-reference/boot-and-flash.md](../09-reference/boot-and-flash.md)).
-- **Flash only a patched `.iso` that the browser page offered for download or for which `tools/make_stage0_iso.py`
+- **Flash only a patched `.iso` that the [browser page](https://mykobzar.github.io/dpos350p-mcp/) offered for download or for which `tools/make_stage0_iso.py`
   ended with `PASS`** ([3-stage0.md](3-stage0.md)). Both give the one file that passed the stage-0 emulation. The
   worst case is a stage 0 that hangs on every start; that can only be fixed in FEL mode, with the case open.
 - **The way back for everything above stage 0** (a bad loader file, a bad app, a bad FPGA design file):

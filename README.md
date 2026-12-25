@@ -30,8 +30,8 @@ Read [Safety](#safety) first.
 | 4 | the oscilloscope driven by a program or an AI agent (MCP) | level 3 | [docs/05-scope](docs/05-scope/README.md), [docs/06-mcp](docs/06-mcp/README.md) |
 
 Level 1 writes the firmware flash once, with the device's own updater, and only the one
-patched file whose sha256 the project publishes; a page in your browser or one command makes it from the official
-file. You can undo it by installing the original file again. Stop after any level: each
+patched file whose sha256 the project publishes; [a page in your browser](https://mykobzar.github.io/dpos350p-mcp/) or one command
+makes it from the official file. You can undo it by installing the original file again. Stop after any level: each
 one works without the next.
 
 The four levels step by step, with what each needs and changes: [docs/get-started.md](docs/get-started.md).

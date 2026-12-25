@@ -5,7 +5,7 @@ start the loader while the stock firmware stays intact.
 
 There are two equal ways to make the file, and both give the same bytes:
 
-- **A. The page in your browser** (`web/index.html`): it needs only a browser. It gives out the file only if it
+- **A. The page in your browser** ([mykobzar.github.io/dpos350p-mcp](https://mykobzar.github.io/dpos350p-mcp/)): it needs only a browser. It gives out the file only if it
   has exactly the published sha256.
 - **B. One command on the PC** (`tools/make_stage0_iso.py`): it also runs the stage-0 emulation on the file on your PC.
 
@@ -32,8 +32,8 @@ Run every command from the repository root. Step 1 does not touch the device.
 
 ### Way A: the page in your browser
 
-1. Open the file `web/index.html` of the downloaded repository in a browser (double-click it, or drag it into a
-   browser window).
+1. Open the [patch page](https://mykobzar.github.io/dpos350p-mcp/) in a browser. The same page is in the repository as
+   `web/index.html` and works when opened from the disk.
 2. Press **Get the official file and patch it**. The page downloads the archive `DPOS350P_Firmware_file.zip` from
    FNIRSI's file server straight into the browser tab; this is the only time it contacts the network, and none of
    your files is sent anywhere. If you already have the archive or `DPOS350P-FNIRSI-2025619.iso`, choose that file

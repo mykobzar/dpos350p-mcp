@@ -45,7 +45,7 @@ Two things to know before you decide:
    internal disk, install stage 0, copy the loader.
 
    The patched update file is made in one of two ways ([02-install/3-stage0.md](02-install/3-stage0.md)): open
-   `web/index.html` from this folder in a browser and press the button, or run
+   the [patch page](https://mykobzar.github.io/dpos350p-mcp/) in a browser and press the button, or run
    `.venv/bin/python tools/make_stage0_iso.py dpos350p/fw/DPOS350P-FNIRSI-2025619.iso`. Flash only a file that the page
    offered for download, or for which the last line of the command starts with `PASS`.
 3. Result: the device starts into the loader menu ([03-loader/menu.md](03-loader/menu.md)). Touch "Standard" for the
