@@ -13,7 +13,9 @@ For everything above stage 0 (a bad loader file, a bad app, a bad FPGA design fi
 
 1. Power on while **touching the screen** (within about 1.6 s). You get the stock firmware.
 2. Open **System → "USB connect"** and connect USB to the PC. The disk "XTQKJ V3S Disk" (`0483:5720`) appears.
-3. Fix, replace or delete the file, `sync`, unmount, leave "USB connect", power off and on.
+3. Fix, replace or delete the file, `sync`, unmount, leave "USB connect", power off and on. On Windows and macOS the
+   disk is ejected in place of `sync` and unmount: [02-install/windows.md](../02-install/windows.md#ways-back),
+   [02-install/macos.md](../02-install/macos.md#ways-back).
 
 Copying a loader file through "USB connect" was done 6 times on the test unit; touch at power-on and reading the disk
 also work there.

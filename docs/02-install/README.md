@@ -9,7 +9,8 @@ file. No ARM or FPGA knowledge.
 
 **Two ways through it.** Without the command line: the [browser page](https://mykobzar.github.io/dpos350p-mcp/) makes the patched update
 file and gives the starter pack (the loader and the app Service in one archive); you copy both to the device disk with
-a file manager, the update file first. With the command line of a Linux PC: the tools of this repository, steps 1 to 4
+a file manager, the update file first; every PC action is shown for [Windows](windows.md) and for
+[macOS](macos.md). With the command line of a Linux PC: the tools of this repository, steps 1 to 4
 below. Both put the same files on the device. Read the safety block below in either case.
 
 **Which firmware you end up with:** step 3 installs the stock firmware of 2025-06-19 with stage 0 added, in place of
@@ -50,6 +51,8 @@ The loader never writes the SPI NOR flash. Only the stock updater writes it, and
 | 4 | [4-loader.md](4-loader.md) | one file on the internal disk, `/DPOSMCP.BIN`; with the starter pack also the folder `/apps/SERVICE/` | touch the screen at power-on; delete the file through "USB connect" |
 | 5 | [5-uninstall.md](5-uninstall.md) | only if you want to go back | — |
 
+Steps 2 to 5 with a file manager in place of the command line: [windows.md](windows.md), [macos.md](macos.md).
+
 After step 4, continue with [the loader pages](../03-loader/README.md).
 
 ## What needs the ESP module
@@ -63,7 +66,7 @@ loading an app's own FPGA design (the scope app `C1TEST` and `RADIO` both have o
 - **Verified on one unit only.** Nothing was tried on a second device or another firmware version.
 - **Never erase or write SPI NOR `0x1EB000`–`0x1FFFFF`.** It holds this unit's factory calibration and settings. In
   this project only `Restore` of the app [Service](../03-loader/service.md) writes there, from this unit's own copy;
-  the stock updater writes only `0x58000`–`0x13E855`
+  the stock updater writes only `0x58000`–`0x1DA7FB`
   ([../09-reference/boot-and-flash.md](../09-reference/boot-and-flash.md)).
 - **Flash only a patched `.iso` that the [browser page](https://mykobzar.github.io/dpos350p-mcp/) offered for download or for which `tools/make_stage0_iso.py`
   ended with `PASS`** ([3-stage0.md](3-stage0.md)). Both give the one file that passed the stage-0 emulation. The

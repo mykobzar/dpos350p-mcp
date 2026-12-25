@@ -194,6 +194,9 @@ header and restart into the updater, which writes the file from NOR `0x58000` in
 footer and only then writes the firmware magic, as the last step. The `.iso` is deleted after any outcome. If anything
 fails, the magic is not written and the updater starts again as a USB disk. It never writes `0x1EB000`–`0x1FFFFF`.
 
+Steps 1 and 2 without the command line, with File Explorer or the Finder:
+[windows.md](windows.md#put-the-update-file-on-the-disk), [macos.md](macos.md#put-the-update-file-on-the-disk).
+
 1. Power on normally. Open **System → "USB connect"** and connect the cable. The disk "V3S Disk" (`0483:5720`) appears.
    Below, `/dev/sdX1` is its partition; `.venv/bin/python mcpscope/tools/l0_backup.py --find` names the disk
    ([2-backup.md](2-backup.md#1-back-up-the-internal-disk)).
@@ -218,6 +221,8 @@ fails, the magic is not written and the updater starts again as a USB disk. It n
 
 **If it fails:** if the device stays in a USB-disk-only mode after the update, the updater did not accept the file.
 Copy the **original** `DPOS350P-FNIRSI-2025619.iso` to that disk and power cycle
-([5-uninstall.md](5-uninstall.md)).
+([5-uninstall.md](5-uninstall.md)). Never format the disk on the PC, in this state or any other: the updater formats
+such a disk itself and the files on it are lost
+([../09-reference/boot-and-flash.md](../09-reference/boot-and-flash.md#how-the-stock-updater-works)).
 
 Next: [4-loader.md](4-loader.md)

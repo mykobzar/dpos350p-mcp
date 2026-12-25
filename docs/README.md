@@ -14,6 +14,7 @@ First [get-started.md](get-started.md): what you need and the four levels of the
 1. [01-overview/architecture.md](01-overview/architecture.md) — the parts and what they change in your device.
 2. [01-overview/safety.md](01-overview/safety.md) — what never to do, battery rules, backups.
 3. [02-install/README.md](02-install/README.md) — the install route and the checklist, then its five pages in order.
+   Without the command line: [02-install/windows.md](02-install/windows.md), [02-install/macos.md](02-install/macos.md).
 4. [03-loader/README.md](03-loader/README.md) — the menu, "Standard", apps, the PC tool, loader updates.
 5. [03-loader/patched-firmware.md](03-loader/patched-firmware.md) — start patched builds of the factory firmware from
    the menu (no ESP module needed); [03-loader/own-patched-build.md](03-loader/own-patched-build.md) for your own build.

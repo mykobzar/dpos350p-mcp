@@ -22,6 +22,7 @@ revision, ADC batch or firmware version. You can make your device unusable; the 
 | switch the input relays more than 5 times per second | each switch needs 60 ms to settle |
 | write a NOR dump from another unit | its calibration area belongs to that unit |
 | run **Disk formatting** in the stock firmware or in a firmware variant | it erases `/apps` and the loader file `/DPOSMCP.BIN` 🟡 |
+| format, erase or repair the internal disk on a PC | the stock updater accepts only the file system the device made itself and formats any other disk at the next update, with every file on it ([09-reference/boot-and-flash.md](../09-reference/boot-and-flash.md#how-the-stock-updater-works)) |
 | keep backups or replaced files on the device disk | if the disk is lost, so are they; keep them on the PC |
 
 ## Battery rules

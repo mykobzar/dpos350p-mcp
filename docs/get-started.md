@@ -36,10 +36,12 @@ Two things to know before you decide:
 
 ### Level 1: the loader menu
 
-**Without the command line.** The update file goes first, the starter pack second:
+**Without the command line.** The update file goes first, the starter pack second. Every PC action of these steps,
+key by key: [Windows](02-install/windows.md), [macOS](02-install/macos.md).
 
 1. Back up the internal disk: open **System → "USB connect"** on the device, connect the cable and copy everything
-   that is on the disk to the PC ([02-install/2-backup.md](02-install/2-backup.md)).
+   that is on the disk to the PC
+   ([02-install/2-backup.md](02-install/2-backup.md#way-a-copy-the-files-with-a-file-manager)).
 2. Open the [browser page](https://mykobzar.github.io/dpos350p-mcp/) and make the patched update file `DPOS350P-MCP.iso` (its step 1).
    Read its step 2, copy the file to the top level of the device disk, eject the disk, and switch the device off and
    on. **Wait until the oscilloscope screen is back** ([02-install/3-stage0.md](02-install/3-stage0.md#2-flash-with-the-stock-updater)).
@@ -69,7 +71,8 @@ Two things to know before you decide:
 
 Ways back: touch the screen while you switch the device on, and the stock firmware starts without the loader. To
 remove the loader, delete its file; to put the original firmware back, install the original update file
-([02-install/5-uninstall.md](02-install/5-uninstall.md)).
+([02-install/5-uninstall.md](02-install/5-uninstall.md)). Get the original update file from FNIRSI and keep it on the
+PC before you start.
 
 ### Level 2: Service and firmware variants
 
@@ -78,7 +81,8 @@ that needs the USB access rule of [02-install/1-pc-setup.md](02-install/1-pc-set
 
 - **Service** is in the starter pack of level 1; with it the tile is already in the menu. Otherwise it is prebuilt in
   `release/SERVICE/`: install it with the installer and `--port usb`. Then make a backup
-  of the firmware flash and copy it to the PC: [03-loader/service.md](03-loader/service.md). How apps are installed,
+  of the firmware flash and copy it to the PC: [03-loader/service.md](03-loader/service.md). Without the command
+  line: `Save to device` in Service, then copy the folder `BACKUP` through "USB connect". How apps are installed,
   started and removed: [03-loader/apps.md](03-loader/apps.md).
 - **Variants of the factory firmware** (a protocol analyzer with a PC link, an LCR meter) are built on your PC from
   your own official file, with the ARM toolchain, and started from the menu without being installed into the flash:

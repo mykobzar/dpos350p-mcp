@@ -3,8 +3,8 @@
 Make a copy of the device's internal disk on the PC before you change anything. An optional second part reads the
 2 MB SPI NOR flash. Both procedures only read.
 
-**Needs:** [1-pc-setup.md](1-pc-setup.md) done; the USB cable; free space on the PC of about twice the disk size
-(the tool checks).
+**Needs:** the USB cable; free space on the PC of about twice the disk size. For way B also
+[1-pc-setup.md](1-pc-setup.md) done.
 
 ## The two memories
 
@@ -16,6 +16,35 @@ Make a copy of the device's internal disk on the PC before you change anything. 
 Keep every backup on the PC, never on the device disk.
 
 ## 1. Back up the internal disk
+
+There are two equal ways. Way A needs only a file manager and works on Windows, macOS and Linux. Way B uses the
+command line of a Linux PC. Either one is enough to go on with the install.
+
+| | Way A: copy the files | Way B: image of the disk |
+|---|---|---|
+| What you get | every file and folder of the disk, as files on the PC | the whole disk sector by sector (`disk.img`), and the same files extracted from it |
+| How it is checked | you compare the number of files and their size with the disk | the disk is read twice and the two reads are compared; every file gets a sha256 |
+| Enough for | putting any file back with a file manager: your screenshots, waveforms and captures, and after the install `DPOSMCP.BIN`, the folder `apps` with its calibration files, the folder `BACKUP` | the same, and also for looking into the file system itself: deleted files, the exact layout |
+| Not in it | the file system itself: the layout of the disk and deleted files. The copy cannot be written back as a whole disk; files are put back one by one with a file manager | — |
+
+Neither way contains the SPI NOR flash with the firmware and the calibration: that is
+[part 2](#2-back-up-the-spi-nor-flash-optional).
+
+### Way A: copy the files with a file manager
+
+1. On the device: **System → "USB connect"**. Connect the USB cable to the PC. The disk appears on the PC.
+2. Copy **everything** that is on the disk into a new, empty folder on the PC.
+3. Check that the copy is complete: the PC reported no file that it could not copy, and the copy holds as many files
+   and as many bytes as the disk.
+4. Eject the disk on the PC. Leave "USB connect" on the device screen and unplug the cable.
+
+How each of these is done, key by key: [windows.md](windows.md#copy-the-whole-disk-to-the-pc),
+[macos.md](macos.md#copy-the-whole-disk-to-the-mac). On the disk, do not format, repair, rename or delete anything.
+
+Repeat the copy later for the folders that the install adds: `apps` (calibration files of the apps) and `BACKUP`
+(flash backups made by Service).
+
+### Way B: an image of the disk, with the command line
 
 `mcpscope/tools/l0_backup.py` reads the whole disk **block device** twice in stock "USB connect" mode and saves the
 image only if both reads are equal. It then extracts every file from the image with its own FAT16 reader. It never

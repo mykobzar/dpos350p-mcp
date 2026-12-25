@@ -34,8 +34,9 @@ Level 1 writes the firmware flash once, with the device's own updater, and only 
 patched file whose sha256 the project publishes; [a page in your browser](https://mykobzar.github.io/dpos350p-mcp/) or one command
 makes it from the official file. You can undo it by installing the original file again. When the oscilloscope screen
 is back after that update, the second step is a copy: the starter pack from the same page, with the loader and
-Service, goes to the device's disk ([docs/02-install/4-loader.md](docs/02-install/4-loader.md)). Stop after any level:
-each one works without the next.
+Service, goes to the device's disk ([docs/02-install/4-loader.md](docs/02-install/4-loader.md)). Both steps, key by
+key, without the command line: [Windows](docs/02-install/windows.md), [macOS](docs/02-install/macos.md). Stop after
+any level: each one works without the next.
 
 The four levels step by step, with what each needs and changes: [docs/get-started.md](docs/get-started.md).
 

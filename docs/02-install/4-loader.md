@@ -26,6 +26,9 @@ The starter pack is one zip archive, `dpos350p-starter-3.0.0.zip`. Its content i
 
 No FNIRSI file is in it.
 
+How each PC action below is done on your system: [windows.md](windows.md#copy-the-starter-pack),
+[macos.md](macos.md#copy-the-starter-pack).
+
 1. Download the archive from step 3 of the [browser page](https://mykobzar.github.io/dpos350p-mcp/). To check the
    download, choose the archive under "Check a file" on that page. Expected:
    `This is the starter pack dpos350p-starter-3.0.0.zip (loader 3.0.0 and Service 1.0).`

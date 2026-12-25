@@ -8,6 +8,9 @@ full list of ways back for every problem is in [../01-overview/recovery.md](../0
 
 Keep the files you remove on the PC, not on the device.
 
+The steps below use the command line of a Linux PC for the disk. With File Explorer or the Finder:
+[windows.md](windows.md#ways-back), [macos.md](macos.md#ways-back).
+
 ## Remove the loader, keep stage 0
 
 Stage 0 without `/DPOSMCP.BIN` behaves exactly like the stock firmware. Verified on the test unit.
