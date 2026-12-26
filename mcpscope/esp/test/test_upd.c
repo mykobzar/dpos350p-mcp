@@ -7,6 +7,7 @@
 #include <stdarg.h>
 #include "upd_logic.h"
 #include "cfg_logic.h"
+#include "auth_logic.h"
 
 static int fails, checks, scen;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("  FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -145,19 +146,45 @@ static int nv_find(const char *ns, const char *key)
     for (int i = 0; i < NV_MAX; i++) if (NV[i].used && !strcmp(NV[i].ns, ns) && !strcmp(NV[i].key, key)) return i;
     return -1;
 }
+static bool nv_dead;                    // T8: NVS could not be initialised — nothing reads, nothing writes, until a format
 bool cfg_port_get(const char *ns, const char *key, char *buf, size_t len)
 {
     int i = nv_find(ns, key);
     buf[0] = 0;
-    if (i < 0 || strlen(NV[i].val) + 1 > len) return false;
+    if (nv_dead || i < 0 || strlen(NV[i].val) + 1 > len) return false;
     strcpy(buf, NV[i].val);
     return true;
 }
 static bool nv_fail;
+static int nv_erase_fail_at = -1;       // T8: which erase (0-based, counted in NV_ERASES) reports an error
+static int NV_ERASES, NV_FORMATS;
+static char NV_TRACE[512];              // T8: order of the NVS operations: "s:ns/key " — write, "e:ns/key " — erase, "F " — format
+static void nv_trace(const char *what, const char *ns, const char *key)
+{
+    size_t n = strlen(NV_TRACE);
+    snprintf(NV_TRACE + n, sizeof(NV_TRACE) - n, "%s:%s/%s ", what, ns, key);
+}
+static void nv_put(const char *ns, const char *key, const char *val)   // test set-up, not through the logic
+{
+    int i = nv_find(ns, key);
+    for (int k = 0; i < 0 && k < NV_MAX; k++) if (!NV[k].used) i = k;
+    NV[i].used = true; strcpy(NV[i].ns, ns); strcpy(NV[i].key, key); snprintf(NV[i].val, sizeof(NV[i].val), "%s", val);
+}
+int cfg_port_nvs_format(void)
+{
+    CHECK(F.flash_held > 0, "NVS format without flash_take");
+    NV_FORMATS++;
+    snprintf(NV_TRACE + strlen(NV_TRACE), sizeof(NV_TRACE) - strlen(NV_TRACE), "F ");
+    if (nv_fail) return 1;
+    memset(NV, 0, sizeof(NV));
+    nv_dead = false;
+    return 0;
+}
 int cfg_port_set(const char *ns, const char *key, const char *val)
 {
     CHECK(F.flash_held > 0, "NVS write without flash_take");
-    if (nv_fail) return 1;
+    nv_trace("s", ns, key);
+    if (nv_fail || nv_dead) return 1;
     int i = nv_find(ns, key);
     for (int k = 0; i < 0 && k < NV_MAX; k++) if (!NV[k].used) i = k;
     NV[i].used = true; strcpy(NV[i].ns, ns); strcpy(NV[i].key, key); snprintf(NV[i].val, sizeof(NV[i].val), "%s", val);
@@ -166,11 +193,20 @@ int cfg_port_set(const char *ns, const char *key, const char *val)
 int cfg_port_erase(const char *ns, const char *key)
 {
     CHECK(F.flash_held > 0, "NVS erase without flash_take");
+    nv_trace("e", ns, key);
+    if (nv_dead || NV_ERASES++ == nv_erase_fail_at) return 1;
     int i = nv_find(ns, key);
     if (i >= 0) NV[i].used = false;
     return 0;
 }
 bool cfg_port_fpga_busy(void) { return F.fpga_busy; }
+int cfg_port_read(const char *ns, const char *key, char *buf, size_t len)
+{
+    return cfg_port_get(ns, key, buf, len) ? CFG_RD_FOUND : CFG_RD_ABSENT;
+}
+static int cfg_locked;                 // settings lock: taken once at a time, given back by every exit
+bool cfg_port_lock(void) { if (cfg_locked) return false; cfg_locked = 1; return true; }
+void cfg_port_unlock(void) { cfg_locked--; }
 bool cfg_port_flash_take(void) { return upd_port_flash_take(); }
 void cfg_port_flash_give(void) { upd_port_flash_give(); }
 bool cfg_port_update_busy(void) { int s = upd_state_peek(); return F.pending || s == UPD_RX || s == UPD_READY || s == UPD_APPLYING; }
@@ -211,7 +247,11 @@ static void invariant(const char *where)
     }
     CHECK(F.flash_held == 0, "%s: flash_take not given back (%d)", where, F.flash_held);
 }
-static void reset_all(void)
+// T8: the module starts in the state its NVS gives (auth_start, as app_main). reset_all() is a module that is SET UP — the fitted
+// module after the bridge build: an admin password in NVS. The other states — reset_in().
+static const char *PW_ADMIN = "Adm1n!secret-PASS-333";
+enum { ST_S, ST_N, ST_L, ST_L_NOSTORE };
+static void reset_in(int st)
 {
     uint8_t *p = F.part;
     memset(&F, 0, sizeof(F));
@@ -220,10 +260,17 @@ static void reset_all(void)
     memset(NV, 0, sizeof(NV));
     LOGN = 0; LOG[0] = 0;
     nv_fail = false;
+    nv_dead = st == ST_L_NOSTORE;
+    nv_erase_fail_at = -1; NV_ERASES = 0; NV_FORMATS = 0; NV_TRACE[0] = 0;
     F.erase_fail_at = -1;
+    if (st == ST_S) nv_put("espcfg", "admin_pass", PW_ADMIN);
+    if (st == ST_L) { nv_put("wifi", "ssid", "HomeNet"); nv_put("wifi", "pass", "Zq7#home-secret-PASS-1"); }
     boot();
+    auth_start(!nv_dead);
     F.now = 61000000;                   // ESP module has been running > 60 s
 }
+static void reset_all(void) { reset_in(ST_S); }
+static void restart(void) { NV_TRACE[0] = 0; auth_start(!nv_dead); }   // module restart: NVS kept, state computed again
 
 static uint8_t RB[256];
 static uint32_t SEQ;
@@ -766,6 +813,7 @@ static void sc_restart(void)
 // ---------------- settings and passwords ----------------
 static const char *PW_HOME = "Zq7#home-secret-PASS-1";
 static const char *PW_AP = "Kx9!ap-secret-PASS-22";
+static const char *PW_ADMIN2 = "Second#admin-PASS-4444";
 static uint8_t CB[256];
 static uint32_t f11(uint32_t op, const char *ssid, const char *pass, uint8_t *keep)
 {
@@ -861,8 +909,9 @@ static void sc_cfg(void)
     reset_all();
     f11(CFG_OP_SET_HOME, "HomeNet", PW_HOME, NULL);
     f11(CFG_OP_SET_AP_PASS, NULL, PW_AP, NULL);
-    const char *pws[] = {PW_HOME, PW_AP};
-    for (int k = 0; k < 2; k++) {
+    f11(CFG_OP_SET_ADMIN_PASS, NULL, PW_ADMIN2, NULL);   // T8: the admin password, the stored one and a new one
+    const char *pws[] = {PW_HOME, PW_AP, PW_ADMIN, PW_ADMIN2};
+    for (int k = 0; k < 4; k++) {
         f11(CFG_OP_STATE, NULL, NULL, NULL);
         CHECK(!mem_has(CB, sizeof(CB), pws[k]), "DSC1 contains password %d", k);
         f10(UPD_OP_STATE, 0, 0, 0, NULL);
@@ -881,6 +930,199 @@ static void sc_cfg(void)
     }
     cfg_state_json(js, sizeof(js));
     CHECK(strstr(js, "\"home_ssid\":\"HomeNet\"") && strstr(js, "\"ap_pass_set\":true"), "JSON cfg: name and \"set\" visible: %s", js);
+}
+
+// T8 (the T8 specification §3.3, model M5): frame 11 op 0…5 in each start-up state, refusals, flags 7–9,
+// reply length and CRC (checked in f11 for every request), wipe of the password bytes, order of the NVS operations.
+static uint32_t fl(void) { f11(CFG_OP_STATE, NULL, NULL, NULL); return rd32(CB + 16); }
+static bool nv_is(const char *ns, const char *key, const char *want)   // want NULL — the key is absent
+{
+    int i = nv_find(ns, key);
+    return want ? i >= 0 && !strcmp(NV[i].val, want) : i < 0;
+}
+static void sc_cfg_t8(void)
+{
+    char js[2048];
+    uint8_t kept[128];
+    static const uint32_t ST_BITS = CFG_F_NEVER_SET | CFG_F_LOCKED;
+
+    SC("T8 frame 11: flags 7, 8, 9 and the cfg JSON name the start-up state; they do not change until a restart");
+    reset_in(ST_S);
+    CHECK((fl() & (ST_BITS | CFG_F_ADMIN_SET)) == CFG_F_ADMIN_SET, "SET UP: flag 7 only (%08x)", fl());
+    cfg_state_json(js, sizeof(js));
+    CHECK(strstr(js, "\"admin_set\":true") && strstr(js, "\"setup_state\":\"set_up\""), "%s", js);
+    reset_in(ST_N);
+    CHECK((fl() & (ST_BITS | CFG_F_ADMIN_SET)) == CFG_F_NEVER_SET, "NEVER SET UP: flag 8 only (%08x)", fl());
+    cfg_state_json(js, sizeof(js));
+    CHECK(strstr(js, "\"admin_set\":false") && strstr(js, "\"setup_state\":\"never_set_up\""), "%s", js);
+    reset_in(ST_L);
+    CHECK((fl() & (ST_BITS | CFG_F_ADMIN_SET)) == CFG_F_LOCKED, "LOCKED: flag 9 only (%08x)", fl());
+    cfg_state_json(js, sizeof(js));
+    CHECK(strstr(js, "\"admin_set\":false") && strstr(js, "\"setup_state\":\"locked\""), "%s", js);
+    reset_in(ST_L_NOSTORE);
+    CHECK((fl() & (ST_BITS | CFG_F_ADMIN_SET | CFG_F_HOME | CFG_F_AP_SET)) == CFG_F_LOCKED, "no storage: LOCKED (%08x)", fl());
+    reset_in(ST_N);
+    CHECK(f11(CFG_OP_SET_AP_PASS, NULL, PW_AP, NULL) == UPD_OK && f11(CFG_OP_SET_ADMIN_PASS, NULL, PW_ADMIN, NULL) == UPD_OK, "setup by frames");
+    CHECK((fl() & (ST_BITS | CFG_F_ADMIN_SET | CFG_F_CHANGED)) == (CFG_F_NEVER_SET | CFG_F_ADMIN_SET | CFG_F_CHANGED),
+          "before the restart: still NEVER SET UP, admin password stored, restart needed (%08x)", fl());
+    restart();
+    CHECK((fl() & (ST_BITS | CFG_F_ADMIN_SET)) == CFG_F_ADMIN_SET, "after the restart: SET UP (%08x)", fl());
+
+    SC("T8 frame 11 op 1 (home network): refused with STATE in NEVER SET UP, nothing written; allowed in LOCKED and SET UP");
+    reset_in(ST_N);
+    CHECK(f11(CFG_OP_SET_HOME, "HomeNet", PW_HOME, kept) == UPD_E_STATE, "NEVER SET UP: STATE");
+    CHECK(nv_is("wifi", "ssid", NULL) && nv_is("wifi", "pass", NULL) && !NV_TRACE[0], "nothing written: %s", NV_TRACE);
+    CHECK(!mem_has(kept, sizeof(kept), PW_HOME), "password wiped in the received buffer of a refused request");
+    CHECK(f11(CFG_OP_SET_HOME, "", PW_HOME, NULL) == UPD_E_BAD_ARG, "a bad argument is still BAD_ARG");
+    restart();
+    CHECK(auth_state_now() == AUTH_NEVER_SET_UP, "the refused request did not lead to LOCKED");
+    reset_in(ST_L);
+    CHECK(f11(CFG_OP_SET_HOME, "Other", "otherpass1", NULL) == UPD_OK && nv_is("wifi", "ssid", "Other"), "LOCKED: allowed");
+    reset_in(ST_S);
+    CHECK(f11(CFG_OP_SET_HOME, "HomeNet", PW_HOME, NULL) == UPD_OK && nv_is("wifi", "ssid", "HomeNet"), "SET UP: allowed");
+
+    SC("T8 frame 11 op 2 (access-point password): stored in every state; rules — length 8…63, bytes as 0.15.0; the published one and one equal to the admin one are ordinary values");
+    for (int st = ST_S; st <= ST_L; st++) {
+        reset_in(st);
+        CHECK(f11(CFG_OP_SET_AP_PASS, NULL, PW_AP, kept) == UPD_OK && nv_is("espcfg", "ap_pass", PW_AP), "state %d: stored", st);
+        CHECK(!mem_has(kept, sizeof(kept), PW_AP), "state %d: wiped", st);
+        CHECK(f11(CFG_OP_SET_AP_PASS, NULL, "1234567", NULL) == UPD_E_BAD_ARG && f11(CFG_OP_SET_AP_PASS, NULL, "", NULL) == UPD_E_BAD_ARG &&
+              nv_is("espcfg", "ap_pass", PW_AP), "state %d: 7 characters and none are refused (no \"open\" from the processor)", st);
+        CHECK(f11(CFG_OP_SET_AP_PASS, NULL, AUTH_SETUP_PASS, NULL) == UPD_OK && nv_is("espcfg", "ap_pass", AUTH_SETUP_PASS),
+              "state %d: the published password is the user's choice (project decision 2026-12-25)", st);
+    }
+    reset_in(ST_S);
+    CHECK(f11(CFG_OP_SET_AP_PASS, NULL, PW_ADMIN, NULL) == UPD_OK && nv_is("espcfg", "ap_pass", PW_ADMIN), "equal to the admin password — the user's choice");
+    reset_in(ST_S);
+    nv_put("espcfg", "ap_none", "yes");
+    CHECK((fl() & (CFG_F_AP_NONE | CFG_F_ADMIN_NONE | CFG_F_AP_SET)) == CFG_F_AP_NONE, "stored choice of an open access point: flag 11 only (%08x)", fl());
+    CHECK(f11(CFG_OP_SET_AP_PASS, NULL, PW_AP, NULL) == UPD_OK && nv_is("espcfg", "ap_pass", PW_AP) && nv_is("espcfg", "ap_none", NULL) &&
+          !strcmp(NV_TRACE, "s:espcfg/ap_pass e:espcfg/ap_none "), "op 2 on an open access point: the password, then the choice erased: %s", NV_TRACE);
+    CHECK((fl() & (CFG_F_AP_NONE | CFG_F_AP_SET)) == CFG_F_AP_SET, "… flag 1, not flag 11 (%08x)", fl());
+    CHECK(f11(CFG_OP_SET_AP_PASS, NULL, "with space \x80\xFF ok", NULL) == UPD_OK, "space and bytes >= 0x80 — accepted as by 0.15.0");
+    CHECK(f11(CFG_OP_SET_AP_PASS, NULL, "bad\x7F" "char-1", NULL) == UPD_E_BAD_ARG && f11(CFG_OP_SET_AP_PASS, NULL, "bad\x1F" "char-1", NULL) == UPD_E_BAD_ARG,
+          "0x7F and 0x1F — refused as by 0.15.0");
+    reset_in(ST_L_NOSTORE);
+    CHECK(f11(CFG_OP_SET_AP_PASS, NULL, PW_AP, NULL) == UPD_E_WRITE, "no storage: WRITE");
+
+    SC("T8 frame 11 op 4 (admin password): layout of op 2; rules; outside SET UP needs the access-point password first");
+    reset_in(ST_S);
+    CHECK(f11(CFG_OP_SET_ADMIN_PASS, NULL, PW_ADMIN2, kept) == UPD_OK && nv_is("espcfg", "admin_pass", PW_ADMIN2), "SET UP: changed");
+    CHECK(!strcmp(NV_TRACE, "s:espcfg/admin_pass "), "one key written: %s", NV_TRACE);
+    CHECK(!mem_has(kept, sizeof(kept), PW_ADMIN2), "password wiped in the received buffer");
+    CHECK(fl() & CFG_F_CHANGED, "restart needed");
+    {   // the bytes of the request really are at +8 and +44
+        uint8_t p[128] = {0};
+        wr32(p, CFG_OP_SET_ADMIN_PASS); wr32(p + 8, 9); memcpy(p + 44, "Layout#44", 9); memset(p + 12, 'x', 32);
+        CHECK(cfg_frame11(p, 108, 1, CB) == CFG_REPLY_LEN && rd32(CB + 12) == UPD_OK && nv_is("espcfg", "admin_pass", "Layout#44"), "layout +8, +44");
+        wr32(p, CFG_OP_SET_ADMIN_PASS); wr32(p + 8, 9); memcpy(p + 44, "Short#107", 9);
+        CHECK(cfg_frame11(p, 107, 1, CB) && rd32(CB + 12) == UPD_E_BAD_ARG && nv_is("espcfg", "admin_pass", "Layout#44"), "frame of 107 bytes — BAD_ARG");
+        CHECK(!mem_has(p, sizeof(p), "Short#107"), "short frame: the password bytes are wiped all the same");
+        wr32(p, CFG_OP_SET_ADMIN_PASS); wr32(p + 8, 65);
+        CHECK(cfg_frame11(p, 128, 1, CB) && rd32(CB + 12) == UPD_E_BAD_ARG, "pass_len 65 — BAD_ARG");
+    }
+    reset_in(ST_S);
+    nv_put("espcfg", "ap_pass", PW_AP);
+    CHECK(f11(CFG_OP_SET_ADMIN_PASS, NULL, "1234567", NULL) == UPD_E_BAD_ARG, "7 characters");
+    CHECK(f11(CFG_OP_SET_ADMIN_PASS, NULL, "with space1", NULL) == UPD_E_BAD_ARG, "a space");
+    CHECK(f11(CFG_OP_SET_ADMIN_PASS, NULL, "non-ascii\x80", NULL) == UPD_E_BAD_ARG, "byte 0x80");
+    CHECK(f11(CFG_OP_SET_ADMIN_PASS, NULL, "", NULL) == UPD_E_BAD_ARG, "none: no \"no login\" from the processor");
+    CHECK(nv_is("espcfg", "admin_pass", PW_ADMIN) && !NV_TRACE[0], "refusals wrote nothing: %s", NV_TRACE);
+    CHECK(f11(CFG_OP_SET_ADMIN_PASS, NULL, AUTH_SETUP_PASS, NULL) == UPD_OK && f11(CFG_OP_SET_ADMIN_PASS, NULL, PW_AP, NULL) == UPD_OK,
+          "the published password and one equal to the access-point password are the user's choice");
+    // a module without a login (the stored choice): flags, state JSON, and op 4 gives it a password
+    reset_in(ST_N);
+    nv_put("espcfg", "admin_none", "yes"); nv_put("espcfg", "ap_none", "yes");
+    restart();
+    CHECK(auth_state_now() == AUTH_SET_UP && auth_open(), "the stored choice \"no login\": SET UP, open");
+    CHECK((fl() & (ST_BITS | CFG_F_ADMIN_SET | CFG_F_ADMIN_NONE | CFG_F_AP_NONE)) == (CFG_F_ADMIN_NONE | CFG_F_AP_NONE), "flags 10 and 11, not 7, 8, 9 (%08x)", fl());
+    {
+        char js[400];
+        cfg_state_json(js, sizeof(js));
+        CHECK(strstr(js, "\"admin_set\":false") && strstr(js, "\"admin_none\":true") && strstr(js, "\"ap_none\":true") && strstr(js, "\"setup_state\":\"set_up\""), "%s", js);
+    }
+    NV_TRACE[0] = 0;
+    CHECK(f11(CFG_OP_SET_ADMIN_PASS, NULL, PW_ADMIN2, NULL) == UPD_OK && !strcmp(NV_TRACE, "s:espcfg/admin_pass e:espcfg/admin_none "),
+          "op 4 on a module without a login: the password, then the choice erased: %s", NV_TRACE);
+    CHECK((fl() & (CFG_F_ADMIN_SET | CFG_F_ADMIN_NONE)) == CFG_F_ADMIN_SET && auth_open(), "flag 7 at once; no login asked until the restart");
+    restart();
+    CHECK(auth_state_now() == AUTH_SET_UP && !auth_open(), "after the restart the login is asked");
+    reset_in(ST_S);
+    nv_put("espcfg", "ap_pass", PW_AP);
+    for (int st = ST_N; st <= ST_L; st++) {
+        reset_in(st);
+        CHECK(f11(CFG_OP_SET_ADMIN_PASS, NULL, PW_ADMIN, kept) == UPD_E_STATE && nv_is("espcfg", "admin_pass", NULL) && !NV_TRACE[0],
+              "state %d without an access-point password: STATE, nothing written", st);
+        CHECK(!mem_has(kept, sizeof(kept), PW_ADMIN), "state %d: wiped on refusal", st);
+        nv_put("espcfg", "ap_pass", "short");
+        CHECK(f11(CFG_OP_SET_ADMIN_PASS, NULL, PW_ADMIN, NULL) == UPD_E_STATE, "state %d with an invalid access-point password: STATE", st);
+        CHECK(f11(CFG_OP_SET_AP_PASS, NULL, PW_AP, NULL) == UPD_OK && f11(CFG_OP_SET_ADMIN_PASS, NULL, PW_ADMIN, NULL) == UPD_OK, "state %d: op 2, then op 4", st);
+        restart();
+        CHECK(auth_state_now() == AUTH_SET_UP, "state %d: SET UP after the restart", st);
+    }
+    reset_in(ST_L_NOSTORE);
+    CHECK(f11(CFG_OP_SET_ADMIN_PASS, NULL, PW_ADMIN, NULL) != UPD_OK, "no storage: refused");
+
+    SC("T8 frame 11 op 5 (reset): order — home network, admin password, access-point password; NEVER SET UP after the restart");
+    reset_in(ST_S);
+    nv_put("wifi", "ssid", "HomeNet"); nv_put("wifi", "pass", PW_HOME); nv_put("espcfg", "ap_pass", PW_AP);
+    nv_put("fan", "pct", "40");
+    {
+        uint8_t p[16] = {0};
+        wr32(p, CFG_OP_RESET);
+        upd_cpu_frame();
+        CHECK(cfg_frame11(p, 16, ++SEQ, CB) == CFG_REPLY_LEN && rd32(CB + 8) == CFG_OP_RESET && rd32(CB + 12) == UPD_OK, "frame of 16 bytes");
+    }
+    CHECK(!strcmp(NV_TRACE, "e:wifi/ssid e:wifi/pass e:espcfg/admin_pass e:espcfg/ap_pass "), "order: %s", NV_TRACE);
+    CHECK(nv_is("wifi", "ssid", NULL) && nv_is("wifi", "pass", NULL) && nv_is("espcfg", "admin_pass", NULL) && nv_is("espcfg", "ap_pass", NULL), "four keys erased");
+    CHECK(nv_is("fan", "pct", "40"), "other settings kept");
+    CHECK((fl() & (ST_BITS | CFG_F_ADMIN_SET | CFG_F_CHANGED)) == CFG_F_CHANGED, "until the restart: still SET UP, restart needed (%08x)", fl());
+    restart();
+    CHECK(auth_state_now() == AUTH_NEVER_SET_UP, "NEVER SET UP after the restart");
+    reset_in(ST_L);
+    CHECK(f11(CFG_OP_RESET, NULL, NULL, NULL) == UPD_OK, "LOCKED: accepted");
+    restart();
+    CHECK(auth_state_now() == AUTH_NEVER_SET_UP, "LOCKED -> NEVER SET UP");
+    reset_in(ST_N);
+    CHECK(f11(CFG_OP_RESET, NULL, NULL, NULL) == UPD_OK && !(fl() & CFG_F_CHANGED), "NEVER SET UP: nothing to do, no restart needed");
+    for (int i = 0; i < NV_MAX; i++) CHECK(!NV[i].used, "NEVER SET UP: NVS stays empty");
+    reset_in(ST_L_NOSTORE);
+    CHECK(f11(CFG_OP_RESET, NULL, NULL, NULL) == UPD_OK && NV_FORMATS == 1 && !strcmp(NV_TRACE, "F "), "no storage: the partition is formatted (%s)", NV_TRACE);
+    restart();
+    CHECK(auth_state_now() == AUTH_NEVER_SET_UP, "no storage -> NEVER SET UP");
+    reset_in(ST_S);
+    CHECK(f11(CFG_OP_RESET, NULL, NULL, NULL) == UPD_OK && NV_FORMATS == 0, "with storage the partition is never formatted");
+
+    SC("T8 frame 11 op 5: an erase that fails stops the sequence — the admin password is never erased before the home network");
+    for (int k = 0; k < 4; k++) {
+        reset_in(ST_S);
+        nv_put("wifi", "ssid", "HomeNet"); nv_put("wifi", "pass", PW_HOME); nv_put("espcfg", "ap_pass", PW_AP);
+        nv_erase_fail_at = k;
+        CHECK(f11(CFG_OP_RESET, NULL, NULL, NULL) == UPD_E_WRITE && NV_ERASES == k + 1, "erase %d fails: WRITE, %d erases", k, NV_ERASES);
+        CHECK(k >= 2 ? nv_is("wifi", "ssid", NULL) : nv_is("espcfg", "admin_pass", PW_ADMIN), "erase %d fails: admin password kept while the home network is", k);
+        restart();
+        CHECK(auth_state_now() == (k <= 2 ? AUTH_SET_UP : AUTH_NEVER_SET_UP), "erase %d fails: state %d — never LOCKED", k, auth_state_now());
+        invariant("op 5 failed");
+    }
+
+    SC("T8 frame 11 op 4, 5: refused during an update, on trial and during FPGA design load; write error — WRITE; NVS unchanged");
+    reset_in(ST_S);
+    nv_put("espcfg", "ap_pass", PW_AP);
+    f10(UPD_OP_BEGIN, IMG_LEN, IMG_CRC, 0, "0.14.0");
+    CHECK(f11(CFG_OP_SET_ADMIN_PASS, NULL, PW_ADMIN2, NULL) == UPD_E_BUSY_UPDATE && f11(CFG_OP_RESET, NULL, NULL, NULL) == UPD_E_BUSY_UPDATE, "receiving");
+    f10(UPD_OP_CANCEL, 0, 0, 0, NULL);
+    F.pending = true;
+    CHECK(f11(CFG_OP_SET_ADMIN_PASS, NULL, PW_ADMIN2, NULL) == UPD_E_BUSY_UPDATE && f11(CFG_OP_RESET, NULL, NULL, NULL) == UPD_E_BUSY_UPDATE, "on trial");
+    F.pending = false;
+    F.fpga_busy = true;
+    CHECK(f11(CFG_OP_SET_ADMIN_PASS, NULL, PW_ADMIN2, NULL) == UPD_E_BUSY_FPGA && f11(CFG_OP_RESET, NULL, NULL, NULL) == UPD_E_BUSY_FPGA, "FPGA design load");
+    F.fpga_busy = false;
+    nv_fail = true;
+    CHECK(f11(CFG_OP_SET_ADMIN_PASS, NULL, PW_ADMIN2, NULL) == UPD_E_WRITE, "NVS not written — WRITE");
+    nv_fail = false;
+    CHECK(nv_is("espcfg", "admin_pass", PW_ADMIN) && nv_is("espcfg", "ap_pass", PW_AP), "NVS unchanged");
+    CHECK(f11(6, NULL, NULL, NULL) == UPD_E_BAD_ARG, "op 6 — unknown");
+    invariant("cfg t8");
 }
 
 
@@ -963,6 +1205,7 @@ int main(void)
     sc_probe();
     sc_restart();
     sc_cfg();
+    sc_cfg_t8();
     sc_json();
     sc_sector_erase();
     printf("%s: scenarios %d, checks %d, failures %d\n", fails ? "FAIL" : "OK", scen, checks, fails);

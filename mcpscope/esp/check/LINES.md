@@ -15,7 +15,7 @@ key release by the load watcher `fs_watch_cb` and the `key_ms` timer; §3, §3b,
 `jtag_read_op` with whitelisted instructions 0x11, 0x01). **revision M1-B (network C1–C8, S3 2.14 §2; version unchanged — merge M1-S)** —
 removed the module restart for lack of a network (`monitor_task` → `esp_restart`, §3, §3b); network decisions — `net_logic.c` (pure functions, no pins), execution
 `net_step`/`ap_set`/`sta_apply`/`wifi_start` — only Wi-Fi and NVS functions; §3c (casts in `ap_cfg_check`, `net_status_json` instead of `h_status`),
-§3d (`strnlen` added; `cJSON_IsNumber`, `nvs_set_u8` no longer used); no new writes to pin registers and no new paths to them. **revision M1-S (merge of M1-A + M1-B, version 0.15.0, 2026-11-27)** — the `monitor_task` rows merged (no restart for lack of a network, rollback waits for the key); numbers in §4 — from build 0.15.0; **return 1 of M1-S (pin review of 0.15.0)** — S-1 `h_fl_status` reads JTAG under the flag, S-2 a load (HTTP and C4) does not start with the key pressed "for N ms" (`key_ms_pressed`), M-3 `key_rule_check` — snapshot of the RESET edge counter and of JTAG operations not issued, M-2 `?ms=0` with the flag busy — 409, M-1 the key descriptions in §1, §3, §4 rewritten from the code. Basis: S0 §3.2, §5.3; S3 §5.6 (Lin-1…Lin-7, item 2 "a list of all places…
+§3d (`strnlen` added; `cJSON_IsNumber`, `nvs_set_u8` no longer used); no new writes to pin registers and no new paths to them. **revision M1-S (merge of M1-A + M1-B, version 0.15.0, 2026-11-27)** — the `monitor_task` rows merged (no restart for lack of a network, rollback waits for the key); numbers in §4 — from build 0.15.0; **return 1 of M1-S (pin review of 0.15.0)** — S-1 `h_fl_status` reads JTAG under the flag, S-2 a load (HTTP and C4) does not start with the key pressed "for N ms" (`key_ms_pressed`), M-3 `key_rule_check` — snapshot of the RESET edge counter and of JTAG operations not issued, M-2 `?ms=0` with the flag busy — 409, M-1 the key descriptions in §1, §3, §4 rewritten from the code. **revision T8 (version 0.16.0, 2026-12-25; `the T8 specification` §6, tasks A2, A3)** — firmware without compiled-in passwords: start-up states `NEVER SET UP` / `SET UP` / `LOCKED`, three route tables, first-setup page, passwords in NVS, new object `auth_logic.c.obj` (pure logic, no pin name in it). **One** new place: `h_setup_post` starts `restart_later` as a task after the first setup (§3, §3b) — the same path as `h_reboot`. No new call that changes pins, no row removed. §3c: +5 allowed places, each named in its row (`cfg_frame11` 3 → 4, `(outside a function)` `asm` 2 → 4, `auth_load` 1 new, `h_setup_get` 1 new, `web_start` 1 removed, `wifi_start` 3 → 4). §3d: +2 symbols of the embedded `setup.html`; no new IDF, ROM or driver function (the settings lock uses the mutex functions already in the list; `WIFI_AUTH_WPA2_WPA3_PSK` and `WPA3_SAE_PWE_BOTH` are constants). §3e, ELF check — unchanged. The exclusion of a file named `secrets.h` is removed from `check_lines.py`, `test/lines/run.sh` and `test/mutations.py`: the file no longer exists and no file of `main/` is hidden from the gate. Numbers and the T8 item — §4. **revision "first setup in one pass" (version 0.16.0, 2026-12-25; change note Ч-049 §7, S3 2.20 §9.5.2)** — the user chooses the protection (project decision 2026-12-25): passwords may be absent by a stored choice, the home network is part of the first setup, the setup page lists the networks in reach, a foreign `Origin`/`Host` is refused, a client on the access point keeps a module awake during the first setup. New files `main/setup_logic.c`, `setup_logic.h` — pure logic without a pin name, compiled as part of `main.c` (`#include`, like `net_logic.c`): the number of objects stays 4. **No new place** in §3 and §3b: no new call that changes pins, no new task, no new restart; the one path from a request without a login to a place of this list is still `h_setup_post` → `restart_later`. The sleep condition is still only in `monitor_task` (unchanged, byte for byte); the new code only moves the moment `s_stay_until_us` (in `net_step` and `app_main`), as `/api/stay` does, with an upper limit. §3c: counts per function unchanged (the new code has no pointer cast: names of networks go through `const void *`). §3d: **+2 symbols**, both Wi-Fi driver functions without a pin — `esp_wifi_scan_stop`, `esp_wifi_clear_ap_list` (`esp_wifi_scan_start`, `esp_wifi_scan_get_ap_records` were in the list). §3e, ELF check — unchanged. With "no login" chosen, the handlers that drive lines are reached without a password — by a project decision; the route tables by state and the `Origin`/`Host` refusal stand before them (§4). Basis: S0 §3.2, §5.3; S3 §5.6 (Lin-1…Lin-7, item 2 "a list of all places…
 including library calls"), project rules 7a.9, section 0. Marks: ✅ checked against the source/by a test · 🟡 probable · ❓ not established.
 
 **Library: ESP-IDF 5.5.6** (`~/esp/esp-idf-v5.5`, `git describe` = v5.5.6), component mdns 1.15.1 (does not touch the lines).
@@ -212,6 +212,7 @@ numbers: the key is the function name (review of M0, minor).
 | `main.c` | `h_idcode` | `jtag_read_dr` | 1 | POST /api/jtag/idcode | RESET = 0 — 409; 4 reads; power-off between reads — not driven further (take) |
 | `main.c` | `h_jtag_read` | `jtag_read_op` | 1 | POST /api/jtag/read | whitelist 0x11/0x13/0x41/0x01; bits 1…8192; half 1…50; RESET = 0 — 409 |
 | `main.c` | `h_reboot` | `restart_later (task)` | 1 | POST /api/reboot | — |
+| `main.c` | `h_setup_post` | `restart_later (task)` | 1 | T8: POST /api/setup, only in `NEVER SET UP` (the route is not registered in any other state) and only after the login choice — a password or "none" — is stored (the commit write); a foreign `Origin`/`Host` is refused before the body is read | once per start (with a login choice stored `auth_setup` refuses — scenarios `t8_setup`, `t8_setup_taken`); restart_later: waits for the end of the configuration load (≤ 610 s) and for the key release (no limit); esp_restart → pins_release_shutdown. Scenario `t8_setup`: exactly one restart task, no line driven at the restart |
 | `main.c` | `jtag_clock` | `gpio_set_level` | 3 | JTAG clock (idcode) | same |
 | `main.c` | `jtag_lines_free` | `gpio_set_direction` | 3 | end of any JTAG operation | inputs; TCK down; TMS — RESET rule (ln_tms_pull_apply) |
 | `main.c` | `jtag_lines_free` | `gpio_set_pull_mode` | 1 | end of any JTAG operation | inputs; TCK down; TMS — RESET rule (ln_tms_pull_apply) |
@@ -391,6 +392,7 @@ When the compiler or flags change (names `.isra.0`, `.part.0`, the set of inline
 | `h_jtag_read` | `jtag_read_op` | call / reference |
 | `h_jtag_read` | `address 0x60091xxx` | GPIO register address by a lui instruction (REG_READ/REG_WRITE; read and/or write) |
 | `h_reboot` | `restart_later` | call / reference |
+| `h_setup_post` | `restart_later` | T8: restart after the first setup (task restart_later), as `h_reboot` |
 | `h_reset` | `gpio_set_direction` | call / reference |
 | `h_reset` | `gpio_set_level` | call / reference |
 | `h_spi_start` | `sl_start_locked` | call / reference |
@@ -484,7 +486,7 @@ or ROM function — §3d.
 <!-- forbid:begin -->
 | file | function | pattern | count | reason |
 |---|---|---|---|---|
-| `cfg_logic.c` | `cfg_frame11` | `(T *) cast to a pointer` | 3 | `(const char *)p + 12/44` — pointer into the received frame 11 buffer (bytes → chars) |
+| `cfg_logic.c` | `cfg_frame11` | `(T *) cast to a pointer` | 4 | `(const char *)p + 12/44` — pointer into the received frame 11 buffer (bytes → chars); T8: the fourth — `(const char *)p + 44` for `op` 4 (admin password, layout of `op` 2) |
 | `fpgaload.c` | `h_fl_upload` | `(T *) cast to a pointer` | 1 | `(char *)s_fl_buf + got` — receive buffer of the configuration file (malloc) |
 | `fpgaspi.c` | `fs_cmd` | `(T *) cast to a pointer` | 1 | `(uint32_t *)s_sl_tx` — SPI reply buffer (static array) |
 | `lines.c` | `ln_early_pulls_off` | `&GPIO/&IO_MUX/&LP_*` | 2 | argument `gpio_ll_pullup_dis(&GPIO, …)` (B-1: removing the TMS, CS pull-ups); places — §3, §3b |
@@ -493,7 +495,7 @@ or ROM function — §3d.
 | `lines.c` | `ln_sl_status` | `(T *) cast to a pointer` | 1 | `(const uint8_t *)&r[14]` — address of a reply element for the CRC |
 | `lines.c` | `ln_tms_pull_rule` | `&GPIO/&IO_MUX/&LP_*` | 3 | argument `gpio_ll_get_level`/`gpio_ll_pullup_en/dis(&GPIO, …)` — TMS rule (Lin-7) |
 | `main.c` | `(outside a function)` | `(T *) cast to a pointer` | 1 | not a cast: parameter list of a function pointer `(*body)(httpd_req_t *)` in `flash_wr_wrap` |
-| `main.c` | `(outside a function)` | `asm` | 2 | symbol name of the embedded file `index.html` (`asm("_binary_index_html_start")`), not an instruction |
+| `main.c` | `(outside a function)` | `asm` | 6 | symbol names of the embedded files `index.html`, (T8) `setup.html` and (return 2) `login.html` (`asm("_binary_index_html_start")`, `…_end`, `asm("_binary_setup_html_start")`, `…_end`, `asm("_binary_login_html_start")`, `…_end`), not instructions |
 | `main.c` | `crash_crc` | `(T *) cast to a pointer` | 1 | `(const uint32_t *)c` — pointer to the crash record in RTC memory (static structure) |
 | `main.c` | `h_scan` | `(T *) cast to a pointer` | 1 | `(char *)recs[i].ssid` — field of the scan record array |
 | `main.c` | `ap_cfg_check` | `(T *) cast to a pointer` | 3 | M1-B: `(char *)c.ap.password/ssid`, `(char *)s_ap_cfg.ap.ssid` — fields of the wifi_config_t structure (access point settings check, C6) |
@@ -504,8 +506,8 @@ or ROM function — §3d.
 | `main.c` | `h_udp` | `(T *) cast to a pointer` | 1 | `(struct sockaddr *)&to` — address of a local sockaddr_in for sendto |
 | `main.c` | `pins_release_now` | `&GPIO/&IO_MUX/&LP_*` | 7 | argument `gpio_ll_*(&GPIO, …)` on a crash — releasing the lines (Lin-3); places — §3 |
 | `main.c` | `sta_apply` | `(T *) cast to a pointer` | 2 | `(char *)wc.sta.ssid/password` — fields of the wifi_config_t structure |
-| `main.c` | `web_start` | `(T *) cast to a pointer` | 1 | `(unsigned char *)raw` — password string for base64 |
-| `main.c` | `wifi_start` | `(T *) cast to a pointer` | 3 | `(char *)ac.ap.ssid/password` — fields of the wifi_config_t structure |
+| `main.c` | `h_setup_get` | `(T *) cast to a pointer` | 1 | T8: `(char *)s_ap_cfg.ap.ssid` — structure field (name of the setup network in `GET /api/setup`) |
+| `main.c` | `wifi_start` | `(T *) cast to a pointer` | 4 | `(char *)s_ap_cfg.ap.ssid/password` — fields of the wifi_config_t structure; T8: the password is copied in two places (published one in `NEVER SET UP`, stored one in `SET UP`) |
 | `spilink.c` | `sl_frame` | `(T *) cast to a pointer` | 4 | `(const uint32_t *)p`, `(uint32_t *)s_sl_tx` — received frame and reply buffer |
 | `spilink.c` | `sl_pattern` | `(T *) cast to a pointer` | 1 | `(const uint32_t *)(p + 16)` — data of the received frame |
 | `spilink.c` | `sl_start_locked` | `(T *) cast to a pointer` | 2 | `(uint32_t *)s_sl_tx`; `sizeof(spi_slave_transaction_t *)` (not a cast) |
@@ -524,9 +526,9 @@ or ROM function — §3d.
 
 ## 3d. External symbols of the main component objects — frozen list (M0-S, S-1 (c))
 
-All external undefined symbols `nm -u` of the objects `main.c.obj`, `upd_logic.c.obj`, `cfg_logic.c.obj` (without references between
+All external undefined symbols `nm -u` of the objects `main.c.obj`, `upd_logic.c.obj`, `cfg_logic.c.obj`, `auth_logic.c.obj` (T8) (without references between
 them). A new symbol — refusal until the list is reviewed (a new library function may change pins); a vanished one — too.
-Review: `check_lines.py --dump-nmu`, analysis of every new symbol from the IDF 5.5.6 source and an entry in §2. Symbols: 233.
+Review: `check_lines.py --dump-nmu`, analysis of every new symbol from the IDF 5.5.6 source and an entry in §2. Symbols: 241 (return 2: + 6, − 1, see the revision paragraph; before it 236 — T8: 232 of build 0.15.0 + `_binary_setup_html_start`, `_binary_setup_html_end`; first setup in one pass: + `esp_wifi_scan_stop`, `esp_wifi_clear_ap_list`).
 
 <!-- nmu:begin -->
 | symbol | what it is |
@@ -557,6 +559,10 @@ Review: `check_lines.py --dump-nmu`, analysis of every new symbol from the IDF 5
 | `__udivdi3` | C library / other, does not touch pins |
 | `_binary_index_html_end` | C library / other, does not touch pins |
 | `_binary_index_html_start` | C library / other, does not touch pins |
+| `_binary_login_html_end` | return 2: end of the embedded login page `login.html` (data, `EMBED_TXTFILES`); does not touch pins |
+| `_binary_login_html_start` | return 2: start of the embedded login page `login.html` (data); does not touch pins |
+| `_binary_setup_html_end` | T8: end of the embedded first-setup page `setup.html` (data, `EMBED_TXTFILES`); does not touch pins |
+| `_binary_setup_html_start` | T8: start of the embedded first-setup page `setup.html` (data); does not touch pins |
 | `_esp_error_check_failed` | C library / other, does not touch pins |
 | `atoi` | C library / other, does not touch pins |
 | `cJSON_AddArrayToObject` | JSON |
@@ -609,6 +615,7 @@ Review: `check_lines.py --dump-nmu`, analysis of every new symbol from the IDF 5
 | `esp_ota_write` | module flash write — only under `flash_wr_take` (Lin-6, MISO window; M0-A §2a) |
 | `esp_partition_erase_range` | module flash write — only under `flash_wr_take` (Lin-6, MISO window; M0-A §2a) |
 | `esp_partition_read` | flash read |
+| `esp_random` | return 2: random numbers for the session token of the login page (`h_login`); reads the hardware random number register (`esp_hw_support/hw_random.c`), does not touch pins |
 | `esp_read_mac` | C library / other, does not touch pins |
 | `esp_register_shutdown_handler` | **restart** — §2 |
 | `esp_reset_reason` | C library / other, does not touch pins |
@@ -639,8 +646,10 @@ Review: `check_lines.py --dump-nmu`, analysis of every new symbol from the IDF 5
 | `esp_wifi_get_tsf_time` | network |
 | `esp_wifi_get_tx_statistics` | network |
 | `esp_wifi_init` | network |
+| `esp_wifi_clear_ap_list` | network; first setup in one pass (Ч-049 §7): frees the driver's list of found networks after a stopped search (`scan_watch`); Wi-Fi driver only, no pin |
 | `esp_wifi_scan_get_ap_records` | network |
 | `esp_wifi_scan_start` | network |
+| `esp_wifi_scan_stop` | network; first setup in one pass (Ч-049 §7): stops a search of the first-setup page that runs past its time limit or meets a protected operation (`scan_watch`); Wi-Fi driver only, no pin |
 | `esp_wifi_set_band_mode` | network |
 | `esp_wifi_set_bandwidths` | network |
 | `esp_wifi_set_config` | network |
@@ -702,7 +711,8 @@ Review: `check_lines.py --dump-nmu`, analysis of every new symbol from the IDF 5
 | `lwip_shutdown` | network |
 | `lwip_socket` | network |
 | `malloc` | memory |
-| `mbedtls_base64_encode` | C library / other, does not touch pins |
+| `mdns_delegate_hostname_add` | network; return 2: the module's own mDNS name `dpos-esp-xxxx` next to `dpos-esp` (`mdns_own_update`) |
+| `mdns_delegate_hostname_set_address` | network; return 2: the address of the module's own mDNS name follows the address of the module (`mdns_own_update`) |
 | `mdns_hostname_set` | network |
 | `mdns_init` | network |
 | `mdns_service_add` | network |
@@ -736,6 +746,7 @@ Review: `check_lines.py --dump-nmu`, analysis of every new symbol from the IDF 5
 | `spi_slave_queue_reset` | **pins** (SPI driver with pins −1; signal numbers) — §2 |
 | `spi_slave_queue_trans` | **pins** (SPI driver with pins −1; signal numbers) — §2 |
 | `sprintf` | C library / other, does not touch pins |
+| `strchr` | C library / other, does not touch pins (return 2: `setup_cookie_get`) |
 | `strcmp` | C library / other, does not touch pins |
 | `strlcpy` | C library / other, does not touch pins |
 | `strlen` | C library / other, does not touch pins |
@@ -822,6 +833,40 @@ without the three crash `--wrap` lines — refusal.
   a JTAG operation not issued between IDCODE and the end of SAMPLE is not counted (`key_rule_torn`); every JTAG operation is under the JTAG flag (`jtag_flag`,
   model rule at every step). Test: scenarios `key_*` (17), `c4_load`, `c4_off_mid`, `c4_key_nolimit`,
   `restart_btn`, `rollback`; on the 0.14.3 sources all 22 fail.
+- First setup in one pass (S3 2.20 §9.5.2, change note Ч-049 §7): with the stored choice "no login" `auth_ok` asks nothing, so in `SET UP` every handler of this
+  list is reached by anyone on the module's network — a project decision, named on the setup page. What still stands before the handlers: the route table of the state
+  (nothing but the setup routes in `NEVER SET UP`, nothing in `LOCKED`); `req_local_ok` — a request with a foreign `Origin` or `Host` gets 403 before the login on every
+  route (scenario `t8_open`: all 44 routes × foreign origin and foreign host — 403, no line driven, no key, no JTAG, no restart, storage untouched); port 5350 takes only a
+  `DPOSAUTH` line. "No login" comes only from the stored key `espcfg/admin_none` = `yes`; an absent or unreadable key gives `NEVER SET UP` / `LOCKED` as before. The search
+  for networks (`h_setup_scan`, `scan_collect`, `scan_watch`) calls Wi-Fi driver functions only, takes no lock of the SPI link or the flash, is not started during an FPGA
+  load or a module update and is stopped by the supervisor when one starts (scenario `t8_scan`). Sleep: `monitor_task` and `sleep_now` are byte for byte those of 0.15.0;
+  `net_step` and `app_main` move `s_stay_until_us` later (never earlier) — 10 min after a start that is not a wake-up for a module that is not set up or has no home
+  network, and 60 s past a client on the access point, at most 30 min from the start (scenarios `t8_setup_awake`, `t8_setup_hold`, `t8_setup_leave`, `t8_setup_after`,
+  `t8_setup_home`, `t8_setup_home_bad`). Return 2 (a trial on a bare board): login page with sessions
+  (`h_login`, `h_logout`, `login_ok` — no pin, no task, no restart; with a session or the password the same handlers are reached as with the `Basic` header before); the
+  module's own mDNS name (`mdns_own_update`: two mdns functions); 10 min before sleep after power-up and on the start after the first setup — `app_main` sets
+  `s_stay_until_us` once, `monitor_task` and `sleep_now` unchanged; while awake with the instrument off the rules of the lines are those of every awake module (scenarios
+  `boot_off`, `t8_bench_power`: no line driven, pull-ups off). §3c: `(outside a function)` `asm` 4 → 6 (`login.html`), the `auth_load` cast gone — allowed places 72 → 73.
+  §3d: + `_binary_login_html_start`, `_binary_login_html_end`, `esp_random`, `mdns_delegate_hostname_add`, `mdns_delegate_hostname_set_address`, `strchr`;
+  − `mbedtls_base64_encode` — 236 → 241. Return 1 after the review: `h_stay` and `net_step` write
+  `s_stay_until_us` inside a critical section; `h_index` and `h_setup_page` add the header `X-Frame-Options` (`httpd_resp_set_hdr` — already in §3d); frame 11 `op` 4 outside
+  `SET UP` no longer takes `ap_none` alone for an access-point choice; no place, no symbol, no count changed. A request without `Origin` from a foreign page still reaches the
+  `GET` routes of a module without a login; of the places of this list that is `h_fl_status` → the JTAG status read (65 TCK edges under the load flag; the handler is unchanged) — named in S3 §9.5.2. The six sleep scenarios of 0.15.0 (`boot_off`, `sleep_wake`, `boot_residual`, `sleep_btn`, `key_sleep_hold`, `key_sleep_glitch`)
+  now start with a home network in the model storage — a fitted module, for which nothing changed.
+- T8 (start-up states, S3 2.18 §9.5.1): the state is decided once in `app_main` (`auth_start`, right after `nvs_flash_init`; the storage is never erased at start and a
+  failure does not restart the module). The handlers that drive lines (`h_reset`, `h_button`, `h_button_release`, `h_idcode`, `h_jtag_read`, `h_fl_*`, `h_spi_start/stop`,
+  `h_update`, `h_reboot`, `h_test_panic`) are registered only in `SET UP` (`web_start`: one of three tables) and each still begins with `auth_ok`, which refuses in every other
+  state whatever the header says (`s_auth_set`); port 5350 (`sl_tcp_task`) is created only in `SET UP` — the single changed condition in `sl_start_locked`. In `NEVER SET UP`
+  the only request that leads to a place of this list is `POST /api/setup` → `restart_later` (one task per start, after both NVS writes); in `LOCKED` — none. The channel
+  from the processor (frames 1–11: `sl_frame`, `fs_*`, key rule 5.3, restart by frame 10) is the same in every state. Functions of the §6 list of the T8 specification
+  (`pins_safe`, `pins_release_shutdown`, crash wrappers, `btn_*`, `key_*`, `jtag_*`, `sleep_now`, `restart_later`, `monitor_task`, `sl_window_open/close`, `sl_lines_quiet`,
+  `sl_frame`) and the files `pins.h`, `lines.c`, `fpgaload.c`, `fpgaspi.c`, `key_logic.*`, `fan_logic.*`, `net_logic.*`, `upd_logic.*`, `wtest.c` are byte for byte those of 0.15.0.
+  Returns 1 and 2 of A2 (one admin password in force for both logins until the restart; one more try with WPA2 for the setup network; refusals between a write
+  and the restart; the body of a password request received before the flash-request flag; a `LOCKED` trial firmware not confirmed by frame 10; `LOCKED` on a
+  read error) added no place and no external symbol (`setsockopt`, `httpd_req_to_sockfd`, `esp_timer_get_time` were in the list); the restart after the first
+  setup is now started in `h_setup_post` (the wrapper `flash_req_wrap` and `h_setup_post_body` are gone, one allowed pattern fewer). Test: scenarios `t8_*` (33): in `NEVER SET UP` and `LOCKED` (also without storage) each of the 43 routes of 0.15.0 answers 404 (`GET /` in `NEVER SET UP` — the setup page),
+  port 5350 is not opened, and after them no output episode, key press, JTAG operation, RESET pulse or restart is counted and `DLN1` shows no output; frames 7, 8, 10 give the
+  results of `c4_load`, `key_rule_nohold`, `op5_restart` in both states; in `SET UP` every route answers 401 without the right login.
 - Lin-6: CS, CLK, MOSI, TDO, SDA, SCL — not a single place with an output or a pull; `gpio_config` in `pins_safe` and
   `sl_lines_quiet` — inputs without pulls; pins are not given to the SPI driver ✅. The MISO window ≤ 20 ms holds during a flash write too:
   the write (`flash_wr_take`) waits for the window to close, the window (`sl_window_open`) does not open while a write is running (M0-A, review of M0).
@@ -845,7 +890,10 @@ without the three crash `--wrap` lines — refusal.
   exists only on TMS (`ln_tms_pull_rule`), in all other places it is disabled: `pins_safe` (FLOATING), `jtag_lines_take`
   (FLOATING after `gpio_reset_pin`), `pins_release_now` (M0-A) ✅.
 
-Mismatches between the list and the code: **0** (revision M1-S, `check_lines.py` on build 0.15.0: source 288 places / 187 rows, object 159 references, allowed forbidden places 67, external symbols 232 (no new ones), ELF — in place; output — `mcpscope/ref/m1/check_lines.txt`).
+Mismatches between the list and the code: **0** (return 2 of "first setup in one pass", `check_lines.py` on build 0.16.0: source 289 places / 188 rows, object 160 references (4 objects), allowed forbidden places 73, external symbols 241, ELF — in place).
+Revision "first setup in one pass" and its return 1: **0** (allowed forbidden places 72, external symbols 236). Differences from revision T8, each explained: external symbols 234 → 236 — `esp_wifi_scan_stop`, `esp_wifi_clear_ap_list`; nothing else.
+Revision T8: **0** (source 289 places / 188 rows, object 160 references (4 objects), allowed forbidden places 72, external symbols 234). Differences from build 0.15.0, each explained: source +1 place / +1 row and object +1 reference — `h_setup_post` → `restart_later`; objects 3 → 4 — `auth_logic.c.obj`, no reference to pins in it; allowed forbidden places 67 → 72 — the five of the revision paragraph; external symbols 232 → 234 — the two `setup.html` symbols.
+Revision M1-S: **0** (`check_lines.py` on build 0.15.0: source 288 places / 187 rows, object 159 references, allowed forbidden places 67, external symbols 232 (no new ones), ELF — in place; output — `mcpscope/ref/m1/check_lines.txt`).
 Revision M1-A (branch, number 0.14.3): **0** (source 289 places / 188 rows, object 160 references, allowed forbidden places 63, external symbols 233).
 Revision M1-B (branch, number 0.14.3): **0** (source 273 places / 172 rows, object 145 references, allowed forbidden places 67, external symbols 232).
 Revision M0.2: **0** (`check_lines.py` on build 0.14.3: source 274 places / 173 rows, object

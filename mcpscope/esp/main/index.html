@@ -37,11 +37,23 @@ p{margin:0 0 10px}summary{cursor:pointer;margin-top:10px}
 <button class="sec" onclick="post('/api/forget','Forget the network? The module will turn on its own access point.')">Forget network</button></details>
 </section>
 
+<section><h2>Passwords</h2>
+<p class="mut" id="pstate"></p>
+<p class="mut">Fill in only what you want to change. Without a login password anyone on the same network can control the instrument, including switching it off and updating the module.</p>
+<label>New login password (1 to 63 characters, no spaces)<input id="npad" type="password" autocomplete="new-password" maxlength="63"></label>
+<label style="display:flex;gap:8px;align-items:center"><input id="rmad" type="checkbox" style="width:auto">Remove the login password</label>
+<label>New Wi-Fi password of the module's own access point (8 to 63 characters: Wi-Fi itself needs at least 8)<input id="npap" type="password" autocomplete="new-password" maxlength="63"></label>
+<label style="display:flex;gap:8px;align-items:center"><input id="rmap" type="checkbox" style="width:auto">Remove the Wi-Fi password (open access point)</label>
+<button onclick="pw()">Save</button>
+<div id="pmsg" class="mut"></div>
+</section>
+
 <section><h2>Firmware</h2>
 <input type="file" id="fw" accept=".bin">
 <button onclick="upd()">Upload</button>
 <button id="confirm" style="display:none" onclick="post('/api/ota/confirm','Confirm the new firmware?')">Confirm</button>
 <button class="sec" onclick="post('/api/reboot','Restart the module?')">Restart</button>
+<button class="sec" id="out" style="display:none" onclick="logout()">Log out</button>
 <div id="umsg" class="mut">New firmware must be confirmed within 5 minutes, otherwise the module returns to the previous one by itself.</div>
 </section>
 
@@ -53,13 +65,18 @@ p{margin:0 0 10px}summary{cursor:pointer;margin-top:10px}
 <script>
 const $=id=>document.getElementById(id);
 function row(k,v){return `<tr><td>${k}</td><td>${v}</td></tr>`}
+function why(n){const m={not_found:'network not found: check the name, and that the module is in reach of it',password:'the network did not accept the module: most likely the password is wrong',refused:'the network refused the module',other:`could not join (reason ${Number(n.home_fail_reason)})`}[n.home_fail];return m?` — ${m}`:''}
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 async function status(){
   try{
-    const s=await (await fetch('/api/status')).json();
+    const rs=await fetch('/api/status');
+    if(rs.status===401){location.reload();return}       // the session is over: back to the login page
+    const s=await rs.json();
+    $('out').style.display=s.cfg.admin_none?'none':'inline-block';
     const l=await (await fetch('/api/spi/stat')).json();
     const sta=s.sta.connected?`<span class="ok">connected to "${esc(s.sta.ssid)}"</span>, ${s.sta.ip}, ${s.sta.ghz} GHz, ${s.sta.rssi} dBm`
-      :(s.sta.configured?`<span class="bad">no connection to "${esc(s.sta.ssid)}"</span>`:'<span class="mut">network not set</span>');
+      :(s.sta.configured?`<span class="bad">no connection to "${esc(s.sta.ssid)}"</span>${why(s.net)}`:'<span class="mut">network not set</span>');
+    $('pstate').textContent=`Now: login ${s.cfg.admin_none?'not asked (no password)':'with a password'}; own access point ${s.cfg.ap_none?'open (no password)':s.cfg.ap_pass_set?'with a password':'off (no password set)'}.`+(s.cfg.changed_restart_needed?' A change is saved and waits for the restart.':'');
     const ap=s.ap.on?`<b>${esc(s.ap.ssid)}</b>, connected: ${s.ap.clients}`:'off';
     const pins=Object.entries(s.pins).map(([k,v])=>`${k}=${v}`).join(' ');
     $('st').innerHTML=row('Network',sta)+row('Own access point',ap)+row('Version',`${esc(s.version)} (${esc(s.built)}), ${s.ota.partition}, ${s.ota.state}`)
@@ -87,6 +104,16 @@ async function save(){
   const r=await fetch('/api/wifi',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ssid:$('ssid').value,pass:$('pass').value})});
   $('wmsg').textContent=r.ok?'Connecting… If the page disappears, the module is already on the new network: look for dpos-esp.local or its address in the router.':await r.text();
 }
+async function pw(){
+  const b={};
+  if($('rmad').checked)b.admin_pass='';else if($('npad').value)b.admin_pass=$('npad').value;
+  if($('rmap').checked)b.ap_pass='';else if($('npap').value)b.ap_pass=$('npap').value;
+  if(!('admin_pass' in b)&&!('ap_pass' in b)){$('pmsg').textContent='Type a new password or tick a box first.';return}
+  const r=await fetch('/api/passwords',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+  if(r.ok){$('npad').value=$('npap').value='';$('rmad').checked=$('rmap').checked=false;$('pmsg').textContent='Saved. Until the module restarts everything stays as it was: press "Restart" below. After the restart the new choice is in force.'}
+  else $('pmsg').textContent='Not saved: '+await r.text();
+}
+async function logout(){try{await fetch('/api/logout',{method:'POST'})}catch(e){}location.reload()}
 async function post(u,q){if(!confirm(q))return;const r=await fetch(u,{method:'POST'});alert(await r.text())}
 // M0-B: /update only accepts the image (with CRC-32); applying it is done from the device, or as an exception over Wi-Fi (processor silent for >= 60 s).
 function crc32(b){let c,t=crc32.t;if(!t){t=crc32.t=new Uint32Array(256);for(let n=0;n<256;n++){c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}}

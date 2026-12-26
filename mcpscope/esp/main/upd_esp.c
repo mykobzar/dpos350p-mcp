@@ -170,6 +170,19 @@ bool cfg_port_get(const char *ns, const char *key, char *buf, size_t len)
     nvs_close(h);
     return ok;
 }
+int cfg_port_read(const char *ns, const char *key, char *buf, size_t len)
+{
+    nvs_handle_t h;
+    buf[0] = 0;
+    esp_err_t e = nvs_open(ns, NVS_READONLY, &h);
+    if (e == ESP_ERR_NVS_NOT_FOUND) return CFG_RD_ABSENT;      // no such namespace yet: nothing was ever stored in it
+    if (e != ESP_OK) return CFG_RD_ERROR;
+    e = nvs_get_str(h, key, buf, &len);
+    nvs_close(h);
+    if (e == ESP_OK) return CFG_RD_FOUND;
+    buf[0] = 0;
+    return e == ESP_ERR_NVS_NOT_FOUND ? CFG_RD_ABSENT : CFG_RD_ERROR;
+}
 int cfg_port_set(const char *ns, const char *key, const char *val)
 {
     nvs_handle_t h;
@@ -189,6 +202,24 @@ int cfg_port_erase(const char *ns, const char *key)
     nvs_close(h);
     return e != ESP_OK;
 }
+// T8: frame 11 op 5 without storage. The caller (auth_reset) holds the flash lock. The state decided at start stays until the restart.
+int cfg_port_nvs_format(void)
+{
+    esp_err_t e = nvs_flash_erase();
+    if (e == ESP_OK) e = nvs_flash_init();
+    return e != ESP_OK;
+}
+// T8: settings lock (cfg_logic.h). A mutex taken without waiting: the SPI link task must answer the processor, an HTTP request gets 409.
+static SemaphoreHandle_t s_cfg_mx;
+static StaticSemaphore_t s_cfg_mx_buf;
+static uint32_t s_cfg_lock_miss;
+bool cfg_port_lock(void)
+{
+    if (s_cfg_mx && xSemaphoreTake(s_cfg_mx, 0) == pdTRUE) return true;
+    s_cfg_lock_miss++;
+    return false;
+}
+void cfg_port_unlock(void) { xSemaphoreGive(s_cfg_mx); }
 bool cfg_port_fpga_busy(void) { return s_fl_busy; }
 bool cfg_port_flash_take(void) { return upd_port_flash_take(); }
 void cfg_port_flash_give(void) { flash_wr_give(); }
@@ -244,6 +275,7 @@ static void upd_run_task(void *arg)
 static void upd_boot_init(void)
 {
     s_upd_mx = xSemaphoreCreateMutexStatic(&s_upd_mx_buf);
+    s_cfg_mx = xSemaphoreCreateMutexStatic(&s_cfg_mx_buf);   // T8: before the web server and the SPI link
     upd_init(esp_app_get_description()->version);
     xTaskCreate(upd_run_task, "upd_run", 4096, NULL, 2, NULL);   // review: the estimate of 1 536 bytes without indirect calls — headroom
 }
@@ -287,7 +319,15 @@ static bool upd_sl_frame(uint8_t *p, uint32_t seq, uint32_t type, uint32_t len)
                                   op == UPD_OP_RESTART && s_ota_busy ? UPD_E_BUSY_UPDATE : UPD_E_BUSY_OTHER);
         return type == 10;
     }
+    // T8 (return 2, §4 step 6): a trial firmware that came up LOCKED is not confirmed by the processor either. Nobody can log in to
+    // it, so a confirmed one would stay locked with no return; refused, it goes back to the previous firmware by itself after 300 s
+    // (monitor_task) or at the next reset. Result STATE (11); upd_logic.c is not touched.
+    const uint32_t op10 = type == 10 && len >= 4 ? d[0] | d[1] << 8 | d[2] << 16 | (uint32_t)d[3] << 24 : 0;
     if (type == 9) upd_frame9(d, len);
+    else if (op10 == UPD_OP_CONFIRM && auth_state_now() == AUTH_LOCKED) {
+        upd_port_log("update: confirm refused — the module is locked (no admin password); the previous firmware returns by itself");
+        upd_reply(s_sl_tx, seq, UPD_OP_CONFIRM, UPD_E_STATE);
+    }
     else if (op == UPD_OP_RESTART) upd_op5(seq);     // M0.2 (No. 85): before upd_frame10 (there op 5 is BAD_ARG, as in 0.14.2)
     else upd_frame10(d, len, seq, s_sl_tx);
     upd_unlock();

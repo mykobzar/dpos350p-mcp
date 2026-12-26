@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DPOS ESP — log in</title>
+<style>
+:root{--bg:#f6f6f4;--fg:#1c1c1a;--mut:#6b6b66;--card:#fff;--line:#ddd;--acc:#2f6fb3;--bad:#b3402f}
+@media(prefers-color-scheme:dark){:root{--bg:#141413;--fg:#e8e8e4;--mut:#9a9a94;--card:#1d1d1b;--line:#333;--acc:#6aa5e0;--bad:#e07a6a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
+main{max-width:420px;margin:0 auto;padding:16px}
+h1{font-size:21px;line-height:1.25;margin:6px 0 12px}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px}
+label{display:block;font-weight:600;margin:0 0 4px}
+input[type=password],input[type=text]{font:inherit;width:100%;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
+input:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.show{display:flex;align-items:center;gap:8px;font-weight:400;margin:10px 0 0}
+.show input{width:20px;height:20px;margin:0;flex:none}
+button{font:inherit;cursor:pointer;border-radius:6px;background:var(--acc);color:#fff;border:0;padding:13px 18px;font-weight:600;width:100%;margin-top:14px}
+button:disabled{opacity:.55;cursor:default}
+#msg{color:var(--bad);font-size:14px;margin:8px 0 0}#msg:empty{display:none}
+.mut{color:var(--mut);font-size:14px;margin:12px 0 0}
+</style></head><body><main>
+<h1>DPOS350P Wi-Fi module</h1>
+<section>
+<form id="f" novalidate>
+<label for="pw">Module password</label>
+<input id="pw" type="password" autocomplete="current-password" maxlength="63" autocapitalize="none" spellcheck="false" autofocus>
+<label class="show"><input type="checkbox" id="sh">Show what I type</label>
+<button id="go" type="submit">Log in</button>
+<p id="msg" role="alert"></p>
+</form>
+<p class="mut">The password you made up when you set the module up. Forgotten: it can be set again over the instrument's USB.</p>
+</section>
+<script>
+const $=id=>document.getElementById(id);
+$('sh').onchange=()=>{$('pw').type=$('sh').checked?'text':'password'};
+$('f').onsubmit=async ev=>{
+  ev.preventDefault();
+  $('go').disabled=true;$('msg').textContent='';
+  let r=null;
+  try{r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pass:$('pw').value})})}catch(e){}
+  $('go').disabled=false;
+  if(r&&r.ok){location.reload();return}
+  $('msg').textContent=!r?'No answer from the module. Check that this phone or PC is on its network.'
+    :r.status===401?'Wrong password.':r.status===429?'Wait a second and try again.'
+    :r.status===403?'Open this page by the address of the module.':'The module refused the request.';
+  $('pw').select();
+};
+</script></main></body></html>

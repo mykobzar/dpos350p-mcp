@@ -504,6 +504,22 @@ static bool sl_frame(uint8_t *p, uint32_t n)
     return false;
 }
 
+// T8: the first line of a client on port 5350 against the admin password in force since the start (main.c s_admin_pw - the same one
+// the web login uses; not read from NVS here, so a changed password works for both logins only after the restart). SET UP only;
+// the comparison takes the same time for every content. "DPOSAUTH " + 63 = 72 characters.
+static bool sl_auth_line_ok(const char *line, size_t n)
+{
+    char want[80] = "DPOSAUTH ";
+    const bool have = s_auth_set;
+    if (have) memcpy(want + 9, s_admin_pw, sizeof(s_admin_pw));
+    const bool ok = have && auth_ct_equal(line, n, want, strlen(want));
+    auth_wipe(want, sizeof(want));
+    // SET UP by the stored choice "no login" (project decision 2026-12-25): no password is compared, yet the first line must still be
+    // a DPOSAUTH line (with any password or none) and not a request line of a browser - setup_logic.h setup_open_line_ok.
+    if (auth_open()) return setup_open_line_ok(line, n);
+    return ok;
+}
+
 // One client on port 5350. First the line "DPOSAUTH password\n", then the DPOS-PC protocol stream in both directions.
 static int sl_tcp_serve(int fd, int ls)
 {
@@ -520,9 +536,9 @@ static int sl_tcp_serve(int fd, int ls)
         n++;
     }
     line[n] = 0;
-    char want[64];
-    snprintf(want, sizeof(want), "DPOSAUTH %s", SECRET_ADMIN_PASS);
-    if (strcmp(line, want)) {
+    const bool pass_ok = sl_auth_line_ok(line, n);
+    auth_wipe(line, sizeof(line));
+    if (!pass_ok) {
         ESP_LOGW(TAG, "link: wrong password");
         return -1;
     }
@@ -734,7 +750,8 @@ static esp_err_t sl_start_locked(void)
     if (!s_p2d && !(s_p2d = heap_caps_malloc(SL_P2D, MALLOC_CAP_SPIRAM))) return ESP_ERR_NO_MEM;   // PSRAM since 0.10.0
     if (!s_d2p && !(s_d2p = heap_caps_malloc(SL_D2P, MALLOC_CAP_SPIRAM)) ) return ESP_ERR_NO_MEM;
     static bool tcp_up;
-    if (!tcp_up && xTaskCreate(sl_tcp_task, "dpostcp", 4096, NULL, 4, NULL) == pdPASS) tcp_up = true;
+    if (!tcp_up && auth_state_now() == AUTH_SET_UP &&          // T8 §2.2: port 5350 is opened in SET UP only
+        xTaskCreate(sl_tcp_task, "dpostcp", 4096, NULL, 4, NULL) == pdPASS) tcp_up = true;
     // Rework 3: the driver is given no pins at all (all -1, GPIO_PINS flag). IDF 5.5.6 then touches no pins anywhere:
     // spicommon_bus_initialize_io configures only pins >= 0 (spi_common.c:651-716), and spicommon_bus_free_io_cfg calls
     // gpio_reset_pin (pull-up, gpio.c:466-468) only for GPIO_IS_VALID_GPIO (spi_common.c:745-757) - neither in

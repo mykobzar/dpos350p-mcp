@@ -141,7 +141,7 @@ def functions(code):
 def scan_source(main_dir):
     found = Counter()
     for fn in sorted(os.listdir(main_dir)):
-        if not fn.endswith(('.c', '.h')) or fn == 'secrets.h':
+        if not fn.endswith(('.c', '.h')):
             continue
         code = strip_c(open(os.path.join(main_dir, fn), encoding='utf-8').read())
         funcs = functions(code)
@@ -209,7 +209,7 @@ FORBID = [
 def scan_forbidden(main_dir):
     found = Counter()
     for fn in sorted(os.listdir(main_dir)):
-        if not fn.endswith(('.c', '.h')) or fn == 'secrets.h':
+        if not fn.endswith(('.c', '.h')):
             continue
         code = strip_c(open(os.path.join(main_dir, fn), encoding='utf-8').read())
         funcs = functions(code)

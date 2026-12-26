@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DPOS ESP — first setup</title>
+<style>
+:root{--bg:#f6f6f4;--fg:#1c1c1a;--mut:#6b6b66;--card:#fff;--line:#ddd;--acc:#2f6fb3;--accbg:#e8f0f9;--bad:#b3402f;--ok:#2f8a4a}
+@media(prefers-color-scheme:dark){:root{--bg:#141413;--fg:#e8e8e4;--mut:#9a9a94;--card:#1d1d1b;--line:#333;--acc:#6aa5e0;--accbg:#1c2a3a;--bad:#e07a6a;--ok:#6ac48a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
+main{max-width:560px;margin:0 auto;padding:16px}
+h1{font-size:21px;line-height:1.25;margin:6px 0 4px}h2{font-size:17px;margin:0 0 6px}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;margin:12px 0}
+p{margin:0 0 10px}
+.mut{color:var(--mut);font-size:14px}
+label{display:block;font-weight:600;margin:12px 0 2px}
+.hint{color:var(--mut);font-size:14px;margin:0 0 4px}
+input[type=password],input[type=text]{font:inherit;width:100%;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
+input:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.err{color:var(--bad);font-size:14px;margin:4px 0 0}.err:empty{display:none}
+.note{color:var(--mut);font-size:14px;margin:6px 0 0}.note:empty{display:none}
+.show{display:flex;align-items:center;gap:8px;font-weight:400;margin:10px 0 0}
+.show input{width:20px;height:20px;margin:0;flex:none}
+button{font:inherit;cursor:pointer;border-radius:6px}
+#go{background:var(--acc);color:#fff;border:0;padding:13px 18px;font-weight:600;width:100%}
+button:disabled{opacity:.55;cursor:default}
+.sec{background:none;border:1px solid var(--line);color:var(--fg);padding:7px 12px;font-size:14px}
+details{margin-top:12px}summary{cursor:pointer;color:var(--acc);font-size:15px;padding:4px 0}
+.head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#nets{list-style:none;margin:10px 0 0;padding:0;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+#nets li{margin:0;border-top:1px solid var(--line)}#nets li:first-child{border-top:0}
+#nets button{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:8px 12px;background:none;border:0;border-radius:0;color:var(--fg);text-align:left}
+#nets button[aria-pressed=true]{background:var(--accbg);box-shadow:inset 4px 0 0 var(--acc);font-weight:600}
+.nm{flex:1;min-width:0;overflow-wrap:anywhere}
+.tag{flex:none;color:var(--mut);font-size:13px;font-weight:400}
+.bars{flex:none;display:flex;align-items:flex-end;gap:2px;height:16px}
+.bars i{width:4px;background:var(--line);border-radius:1px}.bars i.on{background:var(--fg)}
+.bars i:nth-child(1){height:4px}.bars i:nth-child(2){height:8px}.bars i:nth-child(3){height:12px}.bars i:nth-child(4){height:16px}
+#msg{margin-top:10px}#msg:empty{display:none}#msg.bad{color:var(--bad)}
+ol{margin:8px 0 0;padding-left:22px}li{margin:6px 0}
+code,.n{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px;overflow-wrap:anywhere}
+.okh{color:var(--ok)}
+.box{border-top:1px solid var(--line);margin-top:14px;padding-top:12px;font-size:15px}
+[hidden]{display:none!important}
+</style></head><body><main>
+<h1>DPOS350P Wi-Fi module: first setup</h1>
+<p class="mut" id="info">Firmware … · setup network …</p>
+
+<form id="f" novalidate>
+<section>
+<div class="head"><h2>1. Home Wi-Fi <span class="tag">optional</span></h2><button type="button" class="sec" id="rf">Refresh</button></div>
+<p class="hint">Connect the module to your Wi-Fi network, so that a PC on that network reaches it. You can skip this and do it later on the module's page.</p>
+<ul id="nets"></ul>
+<p class="note" id="scn" role="status"></p>
+<div id="net" hidden>
+<div id="manual" hidden>
+<label for="ss">Network name</label>
+<input id="ss" type="text" maxlength="32" autocapitalize="none" autocorrect="off" spellcheck="false">
+</div>
+<p class="err" id="sse" role="alert"></p>
+<label for="wp">Password of <span class="n" id="wpn">this network</span></label>
+<p class="hint" id="wph">Leave empty if the network has no password.</p>
+<input id="wp" type="password" autocomplete="off" maxlength="64" autocapitalize="none" spellcheck="false">
+<p class="err" id="wpe" role="alert"></p>
+<label class="show"><input type="checkbox" id="wsh">Show the password</label>
+</div>
+</section>
+
+<section>
+<h2>2. Module password <span class="tag">optional</span></h2>
+<div id="one">
+<p class="hint">A new password that you make up now. It is <b>not</b> the password of your home Wi-Fi. It protects the module's own Wi-Fi network <b class="n ap">DPOS-ESP-XXXX</b> and its control page.</p>
+<input id="pw" type="password" autocomplete="new-password" maxlength="63" autocapitalize="none" spellcheck="false" aria-label="Module password">
+<p class="err" id="pwe" role="alert"></p>
+<p class="note" id="pwn"></p>
+</div>
+<div id="two" hidden>
+<label for="ap">Wi-Fi password of the module</label>
+<p class="hint">For the module's own network <b class="n ap">DPOS-ESP-XXXX</b>. 8 to 63 characters, or empty for an open network.</p>
+<input id="ap" type="password" autocomplete="new-password" maxlength="63" autocapitalize="none" spellcheck="false">
+<p class="err" id="ape" role="alert"></p>
+<label for="ad">Login password</label>
+<p class="hint">For the module's control page and the PC programs. 1 to 63 characters without spaces, or empty for no login.</p>
+<input id="ad" type="password" autocomplete="new-password" maxlength="63" autocapitalize="none" spellcheck="false">
+<p class="err" id="ade" role="alert"></p>
+<p class="note" id="twn"></p>
+</div>
+<label class="show"><input type="checkbox" id="sh">Show what I type</label>
+<details id="more"><summary>More options</summary>
+<label class="show"><input type="checkbox" id="sep">Separate passwords for the network and the login</label>
+</details>
+</section>
+
+<section>
+<button id="go" type="submit">Save and restart the module</button>
+<div id="msg" role="status"></div>
+</section>
+</form>
+
+<section id="done" hidden>
+<h2 class="okh" id="dh">Saved. The module is restarting.</h2>
+<ol id="steps"></ol>
+<details id="fail" hidden><summary>If it does not open</summary><div id="failb"></div></details>
+<p class="note" id="dn"></p>
+</section>
+
+<section id="lost" hidden>
+<h2>No answer from the module</h2>
+<p>The settings may already be saved. Look at the Wi-Fi networks on this phone or PC:</p>
+<ol>
+<li><b class="n set">DPOS-SETUP-XXXX</b> is still in the list: nothing was saved. Join it again, reload this page and repeat.</li>
+<li><b class="n set">DPOS-SETUP-XXXX</b> is gone: the settings are saved. <span id="lh"></span></li>
+</ol>
+</section>
+
+<script>
+const $=id=>document.getElementById(id);
+let setupName='DPOS-SETUP-XXXX',workName='DPOS-ESP-XXXX',ownHost='dpos-esp.local';
+let sel={kind:'skip'};            // skip | net {ssid,lock} | other
+let nets=[],scanNote='';
+function names(){for(const e of document.querySelectorAll('.ap'))e.textContent=workName;for(const e of document.querySelectorAll('.set'))e.textContent=setupName}
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
+async function info(){
+  try{
+    const r=await fetch('/api/setup');if(!r.ok)throw 0;
+    const s=await r.json();
+    setupName=String(s.ap);workName=String(s.ap_after||setupName.replace('DPOS-SETUP-','DPOS-ESP-'));
+    if(typeof s.host==='string'&&s.host)ownHost=s.host;
+    $('info').textContent=`Firmware ${s.version} · setup network ${setupName}`;names();
+  }catch(e){$('info').textContent='The module does not answer. Check that this phone or PC is still on the setup network, then reload the page.'}
+}
+
+// ---- passwords: the same rules as the module applies; the module checks them again ----
+const OPEN='Without a password anyone on the same network can control the instrument, including switching it off and updating the module.';
+function chk(v,kind){            // kind: both | ap | login
+  if(!v)return'';
+  if(kind!=='login'&&v.length<8)return kind==='both'
+    ?'Wi-Fi itself needs at least 8 characters for a network password. Make it 8 or longer, or leave it empty. A shorter login password is possible under More options.'
+    :'Wi-Fi itself needs at least 8 characters for a network password. Make it 8 or longer, or leave it empty for an open network.';
+  if(v.length>63)return'Too long: at most 63 characters.';
+  if(kind==='ap'){if(!/^[\x20-\x7e]+$/.test(v))return'Only Latin letters, digits, symbols and spaces.'}
+  else if(!/^[\x21-\x7e]+$/.test(v))return'Only Latin letters, digits and symbols; no spaces.';
+  return'';
+}
+function passwords(){             // {admin,ap} or null; shows the reasons and the one-sentence consequence
+  if(!$('sep').checked){
+    const v=$('pw').value,e=chk(v,'both');
+    $('pwe').textContent=e;$('pwn').textContent=v?'':OPEN;
+    return e?null:{admin:v,ap:v};
+  }
+  const a=$('ad').value,p=$('ap').value,ea=chk(a,'login'),ep=chk(p,'ap');
+  $('ade').textContent=ea;$('ape').textContent=ep;
+  $('twn').textContent=!a?OPEN:!p?'Without a Wi-Fi password anyone nearby can join the module\'s network; the login still protects the control page.':'';
+  return ea||ep?null:{admin:a,ap:p};
+}
+function types(){const t=$('sh').checked?'text':'password';$('pw').type=$('ad').type=$('ap').type=t;$('wp').type=$('wsh').checked?'text':'password'}
+$('sh').onchange=$('wsh').onchange=types;
+$('sep').onchange=()=>{const s=$('sep').checked;if(s){$('ad').value=$('ap').value=$('pw').value}$('one').hidden=s;$('two').hidden=!s;passwords()};
+for(const i of['pw','ad','ap'])$(i).oninput=passwords;
+
+// ---- home network: list of networks in reach. Names are other people's text: only textContent, never markup ----
+function bars(rssi){const b=el('span','bars');const n=rssi>=-55?4:rssi>=-67?3:rssi>=-78?2:1;for(let i=0;i<4;i++)b.appendChild(el('i',i<n?'on':''));b.title=rssi+' dBm';return b}
+function rowBtn(pressed,onclick){const li=el('li'),b=el('button');b.type='button';b.setAttribute('aria-pressed',pressed?'true':'false');b.onclick=onclick;li.appendChild(b);return[li,b]}
+function draw(){
+  const ul=$('nets');ul.textContent='';
+  let [li,b]=rowBtn(sel.kind==='skip',()=>pick({kind:'skip'}));
+  b.appendChild(el('span','nm','Skip: no home Wi-Fi for now'));ul.appendChild(li);
+  for(const n of nets){
+    [li,b]=rowBtn(sel.kind==='net'&&sel.ssid===n.ssid,()=>pick({kind:'net',ssid:n.ssid,lock:n.lock}));
+    b.appendChild(el('span','nm',n.ssid));b.appendChild(el('span','tag',n.lock?'password':'open'));b.appendChild(bars(n.rssi));ul.appendChild(li);
+  }
+  [li,b]=rowBtn(sel.kind==='other',()=>pick({kind:'other'}));
+  b.appendChild(el('span','nm','Other network: type its name'));ul.appendChild(li);
+  $('scn').textContent=scanNote;
+  $('net').hidden=sel.kind==='skip';$('manual').hidden=sel.kind!=='other';
+  $('wpn').textContent=sel.kind==='net'?sel.ssid:'this network';
+  $('wph').hidden=sel.kind==='net'&&sel.lock;
+}
+function pick(s){sel=s;$('sse').textContent=$('wpe').textContent='';draw();if(s.kind==='other')$('ss').focus();else if(s.kind==='net'&&s.lock)$('wp').focus()}
+function home(){                 // {ssid,pass} | null (skip) | false (not valid)
+  if(sel.kind==='skip')return null;
+  const ssid=sel.kind==='net'?sel.ssid:$('ss').value,pass=$('wp').value,n=new TextEncoder().encode(ssid).length;
+  const es=!ssid?'Type the name of the network.':n>32?'Too long: a network name has at most 32 bytes.':/[\x00-\x1f\x7f]/.test(ssid)?'The name has a character that cannot be used.':'';
+  const ep=!pass?'':pass.length<8?'Too short: a Wi-Fi password has at least 8 characters.':/[\x00-\x1f\x7f]/.test(pass)?'The password has a character that cannot be used.':'';
+  $('sse').textContent=es;$('wpe').textContent=ep;
+  return es||ep?false:{ssid,pass};
+}
+let scanning=false;
+async function scan(){
+  if(scanning)return;scanning=true;$('rf').disabled=true;scanNote='Looking for networks…';draw();
+  const end=Date.now()+25000;let s=null,miss=0;
+  while(Date.now()<end){
+    try{const r=await fetch('/api/setup/scan');if(!r.ok)throw 0;s=await r.json();miss=0}catch(e){s=null;miss++}
+    if(s&&s.state!=='scanning')break;
+    await new Promise(r=>setTimeout(r,1500));
+  }
+  if(s&&Array.isArray(s.nets))nets=s.nets.filter(n=>n&&typeof n.ssid==='string'&&n.ssid).map(n=>({ssid:n.ssid,rssi:Number(n.rssi)||-127,lock:!!n.lock}));
+  const extra=s&&(s.hidden||s.odd)?' Networks with a hidden name are not listed: use "Other network".':'';
+  scanNote=!s?(miss?`No answer from the module. Check that this phone or PC is still on ${setupName}, then press Refresh.`:'The search took too long. Press Refresh.')
+    :s.state==='busy'?'The module is busy with the instrument right now. Press Refresh in a minute, or type the name under "Other network".'
+    :s.state==='scanning'?'The search took too long. Press Refresh.'
+    :nets.length?`Networks in reach: ${nets.length}.${extra}`:`No networks found.${extra||' Press Refresh, or type the name under "Other network".'}`;
+  if(sel.kind==='net'&&!nets.some(n=>n.ssid===sel.ssid))sel={kind:'skip'};
+  scanning=false;$('rf').disabled=false;draw();
+}
+$('rf').onclick=scan;
+
+// ---- save ----
+function show(id){$('f').hidden=id!=='f';$('done').hidden=id!=='done';$('lost').hidden=id!=='lost';window.scrollTo(0,0)}
+function say(t,bad){$('msg').textContent=t;$('msg').className=bad?'bad':''}
+function step(parts){const li=el('li');for(const p of parts)li.appendChild(typeof p==='string'?document.createTextNode(p):p);return li}
+const nm=t=>el('b','n',t),cd=t=>el('code','',t);
+function joinAp(pw){return pw.ap?['Join the Wi-Fi network ',nm(workName),' with your ',pw.ap===pw.admin?'password':'Wi-Fi password of the module','.']:['Join the Wi-Fi network ',nm(workName),'. It is open: no password is asked.']}
+function login(pw){return pw.admin?[' Log in with your ',pw.ap&&pw.ap!==pw.admin?'login password':'module password','.']:[' No login is asked.']}
+function done(res,pw,hm){
+  const st=$('steps');st.textContent='';
+  const saved=hm&&res.home==='saved',host=String(res.host||ownHost),ip=String(res.ap_ip||'192.168.4.1');
+  st.appendChild(step(['This setup network (',nm(setupName),') disappears in a few seconds.']));
+  if(saved){
+    st.appendChild(step(['Put this phone or PC back on your Wi-Fi network ',nm(hm.ssid),'.']));
+    st.appendChild(step(['Open ',cd(`http://${host}/`),'.',...login(pw)]));
+    const f=$('failb');f.textContent='';$('fail').hidden=false;$('fail').open=false;
+    const ol=el('ol');
+    ol.appendChild(step(['The name does not open: look for the device ',cd('dpos-esp'),' in the list of devices of your router and open its address.']));
+    ol.appendChild(step(['The module could not join ',nm(hm.ssid),' (wrong password, out of reach): within about a minute it raises its own Wi-Fi network. ',...joinAp(pw),' Open ',cd(`http://${ip}/`),'.',...login(pw),' The status there says why; enter the network again.']));
+    ol.appendChild(step([`Neither your network nor ${workName} shows the module after two minutes: unplug its power and plug it in again.`]));
+    f.appendChild(ol);
+    $('dn').textContent='Without the instrument switched on the module stays awake for 10 minutes after this restart. If it is gone, unplug its power and plug it in again.';
+  }else{
+    st.appendChild(step(joinAp(pw)));
+    st.appendChild(step(['Open ',cd(`http://${ip}/`),'.',...login(pw)]));
+    st.appendChild(step(['On that page you can connect the module to your home Wi-Fi network.']));
+    $('fail').hidden=true;
+    $('dn').textContent=(hm?'The home network could not be saved: enter it on the module\'s page. ':'')+`Without the instrument switched on the module stays awake for 10 minutes after this restart, and up to 30 minutes while a phone or PC is on ${workName}. If it is gone, unplug its power and plug it in again.`;
+  }
+  show('done');
+}
+$('f').onsubmit=async ev=>{
+  ev.preventDefault();
+  const pw=passwords(),hm=home();
+  if(!pw||hm===false){say('Check the fields marked above.',true);return}
+  const o={admin_pass:pw.admin,ap_pass:pw.ap};if(hm){o.ssid=hm.ssid;o.pass=hm.pass}
+  const body=JSON.stringify(o);
+  if(new TextEncoder().encode(body).length>512){say('These values do not fit into one request. Use fewer " and \\ characters.',true);return}
+  $('go').disabled=true;say('Saving…',false);
+  $('lh').textContent=hm?`If the module can join your home network, it is there now: put this phone or PC back on that network and open http://${ownHost}/ . If not, join ${workName} and open http://192.168.4.1/ .`:`Join ${workName} and open http://192.168.4.1/ .`;
+  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),15000);
+  let r;
+  try{r=await fetch('/api/setup',{method:'POST',headers:{'Content-Type':'application/json'},body,signal:ac.signal})}
+  catch(e){clearTimeout(t);show('lost');return}
+  clearTimeout(t);
+  if(r.ok){let res={};try{res=await r.json()}catch(e){}done(res,pw,hm);return}
+  let why='';try{why=(await r.text()).slice(0,200)}catch(e){}
+  $('go').disabled=false;
+  if(r.status===400)say(`Not saved: ${why||'the values were refused'}.`,true);
+  else if(r.status===409&&why.startsWith('not allowed'))say(`Not saved: ${why.slice(13)}.`,true);
+  else if(r.status===409)say(`Not saved, the module is busy${why?': '+why.replace(/^busy: /,''):''}. Wait a minute and press the button again.`,true);
+  else if(r.status===403)say('Not saved: open this page as http://192.168.4.1/ and repeat.',true);
+  else say('Not saved: the module could not write its settings. Press the button again.',true);
+};
+names();passwords();draw();info().then(scan);
+</script></main></body></html>

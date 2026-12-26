@@ -34,12 +34,14 @@ typedef int esp_err_t;
 #define ESP_ERR_INVALID_ARG 0x102
 #define ESP_ERR_INVALID_STATE 0x103
 #define ESP_ERR_INVALID_SIZE 0x104
+#define ESP_ERR_HTTPD_RESULT_TRUNC 0xb004   // esp_http_server.h: ESP_ERR_HTTPD_BASE 0xb000 + 4
 #define ESP_ERR_NOT_FOUND 0x105
 #define ESP_ERR_NOT_SUPPORTED 0x106
 #define ESP_ERR_TIMEOUT 0x107
 #define ESP_ERR_NVS_NO_FREE_PAGES 0x110d
 #define ESP_ERR_NVS_NEW_VERSION_FOUND 0x1110
 #define ESP_ERR_NVS_NOT_FOUND 0x1102
+#define ESP_ERR_NVS_NOT_INITIALIZED 0x1101
 #ifndef BIT
 #define BIT(n) (1UL << (n))
 #endif
@@ -408,12 +410,13 @@ char *esp_ip4addr_ntoa(const esp_ip4_addr_t *a, char *buf, int n);
 uint32_t ipaddr_addr(const char *s);
 typedef struct { esp_netif_ip_info_t ip_info; } ip_event_got_ip_t;
 enum { IP_EVENT_STA_GOT_IP = 0 };
-enum { WIFI_EVENT_STA_START = 2, WIFI_EVENT_STA_CONNECTED = 4, WIFI_EVENT_STA_DISCONNECTED = 5, WIFI_EVENT_AP_STACONNECTED = 14,
+enum { WIFI_EVENT_SCAN_DONE = 1, WIFI_EVENT_STA_START = 2, WIFI_EVENT_STA_CONNECTED = 4, WIFI_EVENT_STA_DISCONNECTED = 5, WIFI_EVENT_AP_STACONNECTED = 14,
        WIFI_EVENT_AP_STADISCONNECTED = 15 };
 typedef struct { uint8_t ssid[32]; uint8_t ssid_len; uint8_t bssid[6]; uint8_t reason; int8_t rssi; } wifi_event_sta_disconnected_t;
 typedef enum { WIFI_MODE_NULL, WIFI_MODE_STA, WIFI_MODE_AP, WIFI_MODE_APSTA } wifi_mode_t;
 typedef enum { WIFI_IF_STA, WIFI_IF_AP } wifi_interface_t;
-typedef enum { WIFI_AUTH_OPEN = 0, WIFI_AUTH_WPA2_PSK = 3 } wifi_auth_mode_t;
+typedef enum { WIFI_AUTH_OPEN = 0, WIFI_AUTH_WPA2_PSK = 3, WIFI_AUTH_WPA3_PSK = 6, WIFI_AUTH_WPA2_WPA3_PSK = 7 } wifi_auth_mode_t;   // esp_wifi_types_generic.h
+typedef enum { WPA3_SAE_PWE_UNSPECIFIED, WPA3_SAE_PWE_HUNT_AND_PECK, WPA3_SAE_PWE_HASH_TO_ELEMENT, WPA3_SAE_PWE_BOTH } wifi_sae_pwe_method_t;
 typedef enum { WIFI_PS_NONE, WIFI_PS_MIN_MODEM, WIFI_PS_MAX_MODEM } wifi_ps_type_t;
 typedef enum { WIFI_STORAGE_FLASH, WIFI_STORAGE_RAM } wifi_storage_t;
 typedef enum { WIFI_BAND_MODE_2G_ONLY = 1, WIFI_BAND_MODE_5G_ONLY = 2, WIFI_BAND_MODE_AUTO = 3 } wifi_band_mode_t;
@@ -428,7 +431,7 @@ typedef struct { uint16_t ghz_2g, ghz_5g; } wifi_protocols_t;
 typedef struct { wifi_bandwidth_t ghz_2g, ghz_5g; } wifi_bandwidths_t;
 typedef int wifi_phy_mode_t;
 typedef struct { uint8_t ssid[32]; uint8_t password[64]; uint8_t ssid_len; uint8_t channel; wifi_auth_mode_t authmode;
-                 uint8_t ssid_hidden, max_connection; uint16_t beacon_interval; int pmf_cfg; } wifi_ap_config_t;
+                 uint8_t ssid_hidden, max_connection; uint16_t beacon_interval; int pmf_cfg; wifi_sae_pwe_method_t sae_pwe_h2e; } wifi_ap_config_t;
 typedef struct { uint8_t ssid[32]; uint8_t password[64]; int scan_method; bool bssid_set; uint8_t bssid[6]; uint8_t channel;
                  uint16_t listen_interval; int sort_method; struct { int rssi; wifi_auth_mode_t authmode; } threshold;
                  struct { bool capable, required; } pmf_cfg; } wifi_sta_config_t;
@@ -436,7 +439,12 @@ typedef union { wifi_ap_config_t ap; wifi_sta_config_t sta; } wifi_config_t;
 typedef struct { uint8_t bssid[6]; uint8_t ssid[33]; uint8_t primary; int second; int8_t rssi; wifi_auth_mode_t authmode;
                  int bandwidth; unsigned phy_11b : 1, phy_11g : 1, phy_11n : 1, phy_11a : 1, phy_11ac : 1, phy_11ax : 1; } wifi_ap_record_t;
 typedef struct { struct { uint8_t mac[6]; int8_t rssi; } sta[10]; int num; } wifi_sta_list_t;
-typedef struct { uint8_t *ssid, *bssid; uint8_t channel; bool show_hidden; } wifi_scan_config_t;
+typedef enum { WIFI_SCAN_TYPE_ACTIVE = 0, WIFI_SCAN_TYPE_PASSIVE } wifi_scan_type_t;
+typedef struct { struct { uint32_t min, max; } active; uint32_t passive; } wifi_scan_time_t;
+typedef struct { uint8_t *ssid, *bssid; uint8_t channel; bool show_hidden; wifi_scan_type_t scan_type; wifi_scan_time_t scan_time;
+                 uint8_t home_chan_dwell_time; } wifi_scan_config_t;   // esp_wifi_types_generic.h:250-262
+typedef struct { uint32_t status; uint8_t number, scan_id; } wifi_event_sta_scan_done_t;
+enum { WIFI_REASON_ASSOC_LEAVE = 8, WIFI_REASON_NO_AP_FOUND = 201, WIFI_REASON_HANDSHAKE_TIMEOUT = 204 };
 typedef struct { int dummy; } wifi_init_config_t;
 #define WIFI_INIT_CONFIG_DEFAULT() {0}
 esp_err_t esp_wifi_init(const wifi_init_config_t *c);
@@ -454,6 +462,8 @@ esp_err_t esp_wifi_ap_get_sta_list(wifi_sta_list_t *l);
 esp_err_t esp_wifi_sta_get_ap_info(wifi_ap_record_t *r);
 esp_err_t esp_wifi_scan_start(const wifi_scan_config_t *c, bool block);
 esp_err_t esp_wifi_scan_get_ap_records(uint16_t *n, wifi_ap_record_t *r);
+esp_err_t esp_wifi_scan_stop(void);
+esp_err_t esp_wifi_clear_ap_list(void);
 esp_err_t esp_wifi_set_band_mode(wifi_band_mode_t m);
 esp_err_t esp_wifi_get_band_mode(wifi_band_mode_t *m);
 esp_err_t esp_wifi_set_protocols(wifi_interface_t i, wifi_protocols_t *p);
@@ -473,5 +483,11 @@ esp_err_t esp_wifi_clr_tx_statistics(esp_wifi_aci_t a);
 void esp_test_clr_hw_statistics(void);
 esp_err_t mdns_init(void);
 esp_err_t mdns_hostname_set(const char *h);
+#define ESP_IPADDR_TYPE_V4 0
+typedef struct { union { esp_ip4_addr_t ip4; } u_addr; uint8_t type; } esp_ip_addr_t;
+typedef struct mdns_ip_addr_s { esp_ip_addr_t addr; struct mdns_ip_addr_s *next; } mdns_ip_addr_t;
+esp_err_t mdns_delegate_hostname_add(const char *hostname, const mdns_ip_addr_t *address_list);
+esp_err_t mdns_delegate_hostname_set_address(const char *hostname, const mdns_ip_addr_t *address_list);
+uint32_t esp_random(void);
 esp_err_t mdns_service_add(const char *inst, const char *svc, const char *proto, uint16_t port, void *txt, size_t n);
 int mbedtls_base64_encode(unsigned char *dst, size_t dlen, size_t *olen, const unsigned char *src, size_t slen);

@@ -57,6 +57,12 @@ struct sim_line {
     int c7_flag;                               // M0.2: the S-7 violation was already reported in this MISO episode
 };
 
+// T8: the firmware has no compiled-in passwords. These are the passwords of the model only (not real ones): run_one() puts them into
+// the model NVS before every scenario, so that the module starts SET UP, and the model HTTP client logs in with them.
+#define SIM_ADMIN_USER "admin"
+#define SIM_ADMIN_PASS "test-admin-pass"
+#define SIM_AP_PASS    "test-ap-pass"
+
 // ---------- tasks ----------
 enum { T_FREE, T_READY, T_BLOCKED, T_DEAD };
 struct sim_task {
@@ -90,6 +96,13 @@ struct sim_http_req {
     const char *body;
     size_t body_len, body_pos;
     int auth;
+    const char *auth_user, *auth_pass;   // T8: NULL — the test admin name and password
+    const char *auth_raw;                // T8: the Authorization header value as it is (not NULL — used instead of user and password)
+    const char *host, *origin;           // the Host and Origin header values (NULL — the header is absent, as from a plain tool)
+    const char *cookie;                  // the Cookie header value (NULL — absent)
+    int stall;                           // T8: 1 — after stall_at bytes of the body the client is silent; 2 — it sends one byte per trickle_ms
+    size_t stall_at;
+    int trickle_ms;
     int status;
     char *resp;
     size_t resp_len;
@@ -207,6 +220,40 @@ struct sim_state {
     int ap_up_n, ap_open_n, sta_up_n, sta_tries;   // access point episodes; access point on air without a password (S6); connections; attempts
     int64_t ap_up_at, ap_down_at;  // start of the current access point episode (0 — no access point); end of the last one
     char sta_now[33];              // which network the ESP module is connected to ("" — none)
+    // T8: start-up states. The model NVS is seeded with the test passwords before every scenario (run_one), as a set-up module.
+    int nvs_down;                  // nvs_flash_init fails and the storage cannot be opened (LOCKED without storage)
+    int nvs_erased_n;              // nvs_flash_erase calls (the firmware never erases the storage at start)
+    int nvs_writes;                // successful writes of string keys
+    int nvs_erases;                // erases of a key that was there
+    int tcp_tasks, rst_tasks;      // "dpostcp" tasks created (port 5350); restart_later tasks
+    int wifi_inits, mdns_inits;
+    int nvs_fail_at;
+    int in_hook;                   // pre_flash_hook is running
+    // return 2 of A2
+    int http_rcv_s;                // receive timeout the firmware set on the HTTP socket, s (0 — the server's own, 30)
+    char nvs_rd_err[16];           // nvs_get_str of this key fails with an error that is not "not found"
+    int wifi_noinit;               // Wi-Fi driver calls made although esp_wifi_init was never called
+    char nvs_open_err[16];         // nvs_open of this namespace fails with an error that is not "not found"
+    int ap_mode_down;              // 1 — the driver silently takes WPA2 where WPA2/WPA3 mixed was asked for; 2 — it silently takes an open network for any mode; 3 — it keeps the mode and drops the password
+    int ap_cfg_refuse;             // esp_wifi_set_config for the access point fails: 1 — for the mixed mode only; 2 — for every mode
+    int ap_cfg_sets;               // esp_wifi_set_config calls for the access point
+    // first setup: the search for networks. The air of the search is separate from air[] (names of other people's networks, any bytes)
+    struct { uint8_t ssid[33]; int rssi, open; } scan_air[48];
+    int scan_air_n;
+    int scan_ms;                   // how long the driver takes for one search (0 — 6000)
+    int scan_refuse;               // esp_wifi_scan_start fails
+    int scan_stop_event;           // esp_wifi_scan_stop is followed by a WIFI_EVENT_SCAN_DONE (the driver may or may not send one)
+    int scan_starts, scan_stops, scan_blocking, scan_double, scan_done_n;   // calls; blocking calls; a start while one runs; ended searches
+    int scan_held;                 // the driver holds a result list that was not taken or cleared (a leak if it stays)
+    int mac_tail;                  // 1 — the last two bytes of the MAC are 3F 9A (letters in the names), else 11 11
+    char http_set_cookie[128];     // the Set-Cookie value of the last reply that set one
+    int http_challenges;           // replies with WWW-Authenticate (a browser would show its own login window)
+    char mdns_own[24];             // the delegated mDNS host name and its address (0 — none)
+    uint32_t mdns_own_ip;
+    int mdns_own_sets;
+    uint32_t rnd;                  // state of the model's random numbers
+    char http_xfo[16];             // the X-Frame-Options value of the last reply that set one
+    int scan_at_busy;              // a search was running at a moment the scenario marked as protected (sim_scan_running)
     int nfail;
     char fail[16][400];
     int sc;                        // scenario number
@@ -804,6 +851,8 @@ static int task_new(TaskFunction_t fn, const char *name, void *arg, int prio, in
         t->state = T_READY; t->ready_seq = ++S->seq;
         // tasks the model does not need (network): created but not run
         if (!strcmp(name, "dpostcp") || !strcmp(name, "wtest")) { t->state = T_BLOCKED; t->never_run = 1; t->wake = SIM_NEVER; }
+        if (!strcmp(name, "dpostcp")) S->tcp_tasks++;   // T8: the task that opens port 5350
+        if (!strcmp(name, "rst")) S->rst_tasks++;       // T8: restart requests (restart_later)
         return i;
     }
     fprintf(stderr, "no room for task %s\n", name);
@@ -1063,32 +1112,73 @@ esp_err_t httpd_query_key_value(const char *q, const char *k, char *v, size_t n)
 int mbedtls_base64_encode(unsigned char *dst, size_t dlen, size_t *olen, const unsigned char *src, size_t slen);
 esp_err_t httpd_req_get_hdr_value_str(httpd_req_t *r, const char *f, char *v, size_t n)
 {
+    if (!strcmp(f, "Host") || !strcmp(f, "Origin") || !strcmp(f, "Cookie")) {
+        const char *hv = f[0] == 'H' ? R(r)->host : f[0] == 'O' ? R(r)->origin : R(r)->cookie;
+        if (!hv) return ESP_ERR_NOT_FOUND;
+        if (strlen(hv) >= n) { snprintf(v, n, "%s", hv); return ESP_ERR_HTTPD_RESULT_TRUNC; }   // like IDF: httpd_parse.c
+        strcpy(v, hv);
+        return ESP_OK;
+    }
     if (strcmp(f, "Authorization") || !R(r)->auth) return ESP_ERR_NOT_FOUND;
-    char raw[64];
-    unsigned char b[96];
+    static char raw[160], full[240];     // not on the stack of the HTTP task: the scenarios look there for what the firmware leaves
+    static unsigned char b[220];
     size_t ol;
-    snprintf(raw, sizeof(raw), "%s:%s", SIM_ADMIN_USER, SIM_ADMIN_PASS);   // test passwords (test/lines/secrets.h), not real ones
+    if (R(r)->auth_raw) {
+        if (strlen(R(r)->auth_raw) >= n) { snprintf(v, n, "%s", R(r)->auth_raw); return ESP_ERR_HTTPD_RESULT_TRUNC; }
+        strcpy(v, R(r)->auth_raw);
+        return ESP_OK;
+    }
+    // test passwords, not real ones; a scenario may name another user or password for one request
+    snprintf(raw, sizeof(raw), "%s:%s", R(r)->auth_user ? R(r)->auth_user : SIM_ADMIN_USER, R(r)->auth_pass ? R(r)->auth_pass : SIM_ADMIN_PASS);
     mbedtls_base64_encode(b, sizeof(b), &ol, (unsigned char *)raw, strlen(raw));
-    snprintf(v, n, "Basic %s", b);
-    return ESP_OK;
+    snprintf(full, sizeof(full), "Basic %s", b);
+    const int fits = strlen(full) < n;
+    if (n) { const size_t k = strlen(full) < n ? strlen(full) : n - 1; memcpy(v, full, k); v[k] = 0; }   // like IDF: httpd_parse.c (strlcpy)
+    memset(raw, 0, sizeof(raw)); memset(full, 0, sizeof(full)); memset(b, 0, sizeof(b));   // the model leaves no copy on the stack of the HTTP task
+    return fits ? ESP_OK : ESP_ERR_HTTPD_RESULT_TRUNC;
 }
 int httpd_req_recv(httpd_req_t *r, char *buf, size_t n)
 {
     struct sim_http_req *q = R(r);
     size_t left = q->body_len - q->body_pos;
+    if (q->stall == 1 && q->body_pos >= q->stall_at) {       // silent client: the socket timeout passes, nothing arrives
+        if (!S->in_hook) sim_advance((int64_t)(S->http_rcv_s ? S->http_rcv_s : 30) * SEC);
+        return HTTPD_SOCK_ERR_TIMEOUT;
+    }
+    if (q->stall == 2 && left) {                             // one byte now and then
+        if (q->trickle_ms >= (S->http_rcv_s ? S->http_rcv_s : 30) * 1000) { sim_advance((int64_t)(S->http_rcv_s ? S->http_rcv_s : 30) * SEC); return HTTPD_SOCK_ERR_TIMEOUT; }
+        sim_advance((int64_t)q->trickle_ms * MS);
+        buf[0] = q->body[q->body_pos++];
+        return 1;
+    }
     if (!left) return 0;
+    if (q->stall == 1 && left > q->stall_at - q->body_pos) left = q->stall_at - q->body_pos;   // only what the client sent before it went silent
     if (n > left) n = left;
     if (n > 1436) n = 1436;
     memcpy(buf, q->body + q->body_pos, n);
     q->body_pos += n;
-    sim_advance(100 * US);     // network receive
+    if (!S->in_hook) sim_advance(100 * US);     // network receive (T8: a handler called from the flash hook takes no model time)
     return (int)n;
 }
-int httpd_req_to_sockfd(httpd_req_t *r) { return -1; }
+#define SIM_HTTP_FD 777
+int httpd_req_to_sockfd(httpd_req_t *r) { return SIM_HTTP_FD; }
+// T8: the firmware changes the receive timeout of the HTTP socket (main.c pw_recv); every other socket call goes nowhere in the model
+static int sim_setsockopt(int fd, int level, int opt, const void *v, unsigned n)
+{
+    if (fd == SIM_HTTP_FD && opt == SO_RCVTIMEO) S->http_rcv_s = (int)((const struct timeval *)v)->tv_sec;
+    return 0;
+}
+#define setsockopt sim_setsockopt
 esp_err_t httpd_sess_trigger_close(httpd_handle_t h, int fd) { return ESP_OK; }
 esp_err_t httpd_resp_set_status(httpd_req_t *r, const char *s) { R(r)->status = atoi(s); return ESP_OK; }
 esp_err_t httpd_resp_set_type(httpd_req_t *r, const char *t) { return ESP_OK; }
-esp_err_t httpd_resp_set_hdr(httpd_req_t *r, const char *f, const char *v) { return ESP_OK; }
+esp_err_t httpd_resp_set_hdr(httpd_req_t *r, const char *f, const char *v)
+{
+    if (!strcmp(f, "X-Frame-Options")) snprintf(S->http_xfo, sizeof(S->http_xfo), "%s", v);
+    if (!strcmp(f, "Set-Cookie")) snprintf(S->http_set_cookie, sizeof(S->http_set_cookie), "%s", v);
+    if (!strcmp(f, "WWW-Authenticate")) S->http_challenges++;
+    return ESP_OK;
+}
 static void resp_add(struct sim_http_req *q, const char *b, size_t n)
 {
     q->resp = realloc(q->resp, q->resp_len + n + 1);
@@ -1188,7 +1278,7 @@ esp_err_t esp_ota_get_state_partition(const esp_partition_t *p, esp_ota_img_stat
 static void flash_op(int64_t ns)
 {
     // flash write: cache off — tasks and timers stall, IRAM interrupts run (ESP_INTR_FLAG_IRAM)
-    if (S->pre_flash_hook) { void (*h)(void) = S->pre_flash_hook; S->pre_flash_hook = NULL; h(); }
+    if (S->pre_flash_hook) { void (*h)(void) = S->pre_flash_hook; S->pre_flash_hook = NULL; S->in_hook++; h(); S->in_hook--; }
     S->flash_busy++;
     if (ns > S->flash_pause_max) S->flash_pause_max = ns;
     const int64_t end = S->now + ns;
@@ -1245,11 +1335,13 @@ esp_err_t esp_core_dump_image_get(size_t *addr, size_t *size) { return ESP_ERR_N
 esp_err_t esp_core_dump_image_erase(void) { flash_op(50 * MS); return ESP_OK; }
 esp_flash_t *esp_flash_default_chip;
 esp_err_t esp_flash_read(esp_flash_t *c, void *buf, uint32_t addr, uint32_t len) { memset(buf, 0xff, len); return ESP_OK; }
-esp_err_t nvs_flash_init(void) { boot_api("nvs_flash_init"); return ESP_OK; }
-esp_err_t nvs_flash_erase(void) { memset(S->nvs, 0, sizeof(S->nvs)); return ESP_OK; }
+esp_err_t nvs_flash_init(void) { boot_api("nvs_flash_init"); return S->nvs_down ? ESP_ERR_NVS_NO_FREE_PAGES : ESP_OK; }
+esp_err_t nvs_flash_erase(void) { memset(S->nvs, 0, sizeof(S->nvs)); S->nvs_erased_n++; S->nvs_down = 0; flash_op(6 * SIM_SECTOR_NS); return ESP_OK; }
 static char s_nvs_open_ns[8][16];
 esp_err_t nvs_open(const char *ns, nvs_open_mode_t m, nvs_handle_t *h)
 {
+    if (S->nvs_down) return ESP_ERR_NVS_NOT_INITIALIZED;
+    if (S->nvs_open_err[0] && !strcmp(S->nvs_open_err, ns)) return ESP_FAIL;   // T8: the namespace cannot be opened (not "not found")
     for (int i = 0; i < 8; i++)
         if (!s_nvs_open_ns[i][0]) { snprintf(s_nvs_open_ns[i], 16, "%s", ns); *h = i + 1; return ESP_OK; }
     return ESP_FAIL;
@@ -1284,7 +1376,7 @@ esp_err_t nvs_erase_key(nvs_handle_t h, const char *k)
 {
     if (S->nvs_fail) return SIM_NVS_FAIL;
     struct sim_nvs *e = nvs_find(h, k, 0);
-    if (e) e->used = 0;
+    if (e) { e->used = 0; S->nvs_erases++; }
     return e ? ESP_OK : ESP_ERR_NVS_NOT_FOUND;
 }
 esp_err_t nvs_get_i32(nvs_handle_t h, const char *k, int32_t *v)
@@ -1305,6 +1397,7 @@ esp_err_t nvs_get_u8(nvs_handle_t h, const char *k, uint8_t *v)
 esp_err_t nvs_set_u8(nvs_handle_t h, const char *k, uint8_t v) { if (S->nvs_fail) return SIM_NVS_FAIL; nvs_find(h, k, 1)->i = v; return ESP_OK; }
 esp_err_t nvs_get_str(nvs_handle_t h, const char *k, char *v, size_t *len)
 {
+    if (S->nvs_rd_err[0] && !strcmp(S->nvs_rd_err, k)) return ESP_FAIL;   // T8: the key cannot be read (not "not found")
     struct sim_nvs *e = nvs_find(h, k, 0);
     if (!e) return ESP_ERR_NVS_NOT_FOUND;
     if (strlen(e->s) + 1 > *len) return ESP_ERR_INVALID_SIZE;
@@ -1312,7 +1405,20 @@ esp_err_t nvs_get_str(nvs_handle_t h, const char *k, char *v, size_t *len)
     *len = strlen(e->s) + 1;
     return ESP_OK;
 }
-esp_err_t nvs_set_str(nvs_handle_t h, const char *k, const char *v) { if (S->nvs_fail) return SIM_NVS_FAIL; snprintf(nvs_find(h, k, 1)->s, 96, "%s", v); return ESP_OK; }
+// T8: nvs_fail_at = k — the k-th string write from now fails (the ones before it succeed); nvs_writes counts the successful ones
+esp_err_t nvs_set_str(nvs_handle_t h, const char *k, const char *v)
+{
+    if (S->nvs_fail || (S->nvs_fail_at && !--S->nvs_fail_at)) return SIM_NVS_FAIL;
+    snprintf(nvs_find(h, k, 1)->s, 96, "%s", v);
+    S->nvs_writes++;
+    return ESP_OK;
+}
+static int sim_nvs_open_n(void)   // handles not closed
+{
+    int n = 0;
+    for (int i = 0; i < 8; i++) n += s_nvs_open_ns[i][0] != 0;
+    return n;
+}
 esp_err_t temperature_sensor_install(const temperature_sensor_config_t *c, temperature_sensor_handle_t *h) { *h = (void *)1; return ESP_OK; }
 esp_err_t temperature_sensor_enable(temperature_sensor_handle_t h) { return ESP_OK; }
 esp_err_t temperature_sensor_get_celsius(temperature_sensor_handle_t h, float *t) { *t = 45; return ESP_OK; }
@@ -1351,7 +1457,7 @@ size_t heap_caps_get_minimum_free_size(uint32_t caps) { return 150000; }
 size_t heap_caps_get_largest_free_block(uint32_t caps) { return 100000; }
 uint32_t esp_get_free_heap_size(void) { return 200000; }
 uint32_t esp_get_minimum_free_heap_size(void) { return 150000; }
-esp_err_t esp_read_mac(uint8_t *mac, esp_mac_type_t t) { memset(mac, 0x11, 6); return ESP_OK; }
+esp_err_t esp_read_mac(uint8_t *mac, esp_mac_type_t t) { memset(mac, 0x11, 6); if (S->mac_tail) { mac[4] = 0x3F; mac[5] = 0x9A; } return ESP_OK; }
 esp_reset_reason_t esp_reset_reason(void) { return S->reset_reason; }
 static shutdown_handler_t s_shutdown[4];
 esp_err_t esp_register_shutdown_handler(shutdown_handler_t h)
@@ -1401,7 +1507,9 @@ void esp_deep_sleep_start(void)
 // @attention 1); events "address obtained" / "connection lost" — from the event task (priority 20), asynchronously.
 #define SIM_ERR_WIFI_MODE 0x3005
 esp_event_base_t WIFI_EVENT = "WIFI_EVENT", IP_EVENT = "IP_EVENT";
-static esp_event_handler_t s_wev_h, s_ip_h;
+static esp_event_handler_t s_wev_h, s_ip_h, s_scan_h;
+static int s_scan_run;             // 1 - a search is running; 2 - it was stopped and the driver still owes its event
+static int64_t s_scan_due;
 static void *s_wev_arg, *s_ip_arg;
 static wifi_config_t s_wcfg[2];
 static int s_wcfg_set[2];
@@ -1413,6 +1521,7 @@ esp_err_t esp_event_handler_register(esp_event_base_t b, int32_t id, esp_event_h
 {
     if (b == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) { s_wev_h = h; s_wev_arg = arg; }
     if (b == IP_EVENT && id == IP_EVENT_STA_GOT_IP) { s_ip_h = h; s_ip_arg = arg; }
+    if (b == WIFI_EVENT && id == WIFI_EVENT_SCAN_DONE) s_scan_h = h;
     return ESP_OK;
 }
 esp_err_t esp_netif_init(void) { boot_api("esp_netif_init"); return ESP_OK; }
@@ -1441,10 +1550,14 @@ static void sim_ap_track(void)
         S->ap_up_at = S->now ? S->now : 1;
         S->ap_up_n++;
         const wifi_ap_config_t *c = &s_wcfg[WIFI_IF_AP].ap;
-        if (!s_wcfg_set[WIFI_IF_AP] || c->authmode == WIFI_AUTH_OPEN || strlen((const char *)c->password) < 8) {
-            S->ap_open_n++;
-            sim_viol("S6: access point on air without a password (settings %s)", s_wcfg_set[WIFI_IF_AP] ? "open" : "default");
-        }
+        // Open only by the choice the user stored (project decision 2026-12-25): the model reads its own NVS, not the firmware's variables.
+        int chosen = 0;
+        for (int i = 0; i < SIM_NVS; i++)
+            if (S->nvs[i].used && !strcmp(S->nvs[i].ns, "espcfg") && !strcmp(S->nvs[i].key, "ap_none") && !strcmp(S->nvs[i].s, "yes")) chosen = 1;
+        const int open = c->authmode == WIFI_AUTH_OPEN || strlen((const char *)c->password) < 8;
+        if (open) S->ap_open_n++;
+        if (!s_wcfg_set[WIFI_IF_AP] || (open && !(chosen && c->authmode == WIFI_AUTH_OPEN && !c->password[0])))
+            sim_viol("S6: access point on air without a password and without the stored choice (settings %s)", s_wcfg_set[WIFI_IF_AP] ? "open" : "default");
     } else if (!on && S->ap_up_at) {
         S->ap_up_at = 0;
         S->ap_down_at = S->now;
@@ -1469,6 +1582,13 @@ static void sim_wev_task(void *arg)
     for (;;) {
         sim_block(&s_wev_kind, 100 * MS);
         if (s_wconn && !S->air[s_wconn - 1].up) sim_sta_drop(200);          // network vanished from the air (BEACON_TIMEOUT)
+        if (s_scan_run && S->now >= s_scan_due) {                           // the search ended (or was stopped): the driver's event
+            const int stopped = s_scan_run == 2;
+            s_scan_run = 0;
+            if (!stopped) { S->scan_held = 1; S->scan_done_n++; }
+            wifi_event_sta_scan_done_t e = {.status = (uint32_t)stopped, .number = (uint8_t)(stopped ? 0 : S->scan_air_n)};
+            if (s_scan_h) s_scan_h(NULL, WIFI_EVENT, WIFI_EVENT_SCAN_DONE, &e);
+        }
         if (s_wev_kind && S->now >= s_wev_due) {
             const int k = s_wev_kind;
             s_wev_kind = 0;
@@ -1476,7 +1596,7 @@ static void sim_wev_task(void *arg)
                 s_wconn = s_wev_idx + 1;
                 snprintf(S->sta_now, sizeof(S->sta_now), "%s", S->air[s_wev_idx].ssid);
                 S->sta_up_n++;
-                ip_event_got_ip_t e = {.ip_info.ip.addr = 0x0A0CA8C0};
+                ip_event_got_ip_t e = {.ip_info.ip.addr = 0x0A01A8C0};
                 if (s_ip_h) s_ip_h(s_ip_arg, IP_EVENT, IP_EVENT_STA_GOT_IP, &e);
             } else {
                 sim_sta_drop(k == 1 ? 200 : s_wev_reason);
@@ -1484,15 +1604,21 @@ static void sim_wev_task(void *arg)
         }
     }
 }
-esp_err_t esp_wifi_init(const wifi_init_config_t *c) { boot_api("esp_wifi_init"); return ESP_OK; }
+// T8: the Wi-Fi driver keeps its data in NVS — without storage esp_wifi_init fails (the firmware must not call it then)
+esp_err_t esp_wifi_init(const wifi_init_config_t *c) { boot_api("esp_wifi_init"); S->wifi_inits++; return S->nvs_down ? ESP_ERR_NVS_NOT_INITIALIZED : ESP_OK; }
 esp_err_t esp_wifi_set_storage(wifi_storage_t s) { return ESP_OK; }
-esp_err_t esp_wifi_set_mode(wifi_mode_t m) { s_wmode = m; sim_ap_track(); return ESP_OK; }
+esp_err_t esp_wifi_set_mode(wifi_mode_t m) { if (!S->wifi_inits) S->wifi_noinit++; s_wmode = m; sim_ap_track(); return ESP_OK; }
 esp_err_t esp_wifi_get_config(wifi_interface_t i, wifi_config_t *c) { *c = s_wcfg[i]; return ESP_OK; }
 esp_err_t esp_wifi_set_config(wifi_interface_t i, wifi_config_t *c)
 {
     if (i == WIFI_IF_AP && s_wmode != WIFI_MODE_AP && s_wmode != WIFI_MODE_APSTA) return SIM_ERR_WIFI_MODE;
+    if (i == WIFI_IF_AP) S->ap_cfg_sets++;
+    if (i == WIFI_IF_AP && (S->ap_cfg_refuse == 2 || (S->ap_cfg_refuse == 1 && c->ap.authmode == WIFI_AUTH_WPA2_WPA3_PSK))) return ESP_FAIL;
     s_wcfg[i] = *c;
     s_wcfg_set[i] = 1;
+    if (i == WIFI_IF_AP && S->ap_mode_down == 1 && c->ap.authmode == WIFI_AUTH_WPA2_WPA3_PSK) s_wcfg[i].ap.authmode = WIFI_AUTH_WPA2_PSK;
+    if (i == WIFI_IF_AP && S->ap_mode_down == 2) s_wcfg[i].ap.authmode = WIFI_AUTH_OPEN;
+    if (i == WIFI_IF_AP && S->ap_mode_down == 3) memset(s_wcfg[i].ap.password, 0, sizeof(s_wcfg[i].ap.password));   // mode kept, password lost
     return ESP_OK;
 }
 esp_err_t esp_wifi_start(void)
@@ -1505,8 +1631,12 @@ esp_err_t esp_wifi_start(void)
 esp_err_t esp_wifi_stop(void) { s_wstarted = 0; s_wconn = 0; S->sta_now[0] = 0; s_wev_kind = 0; sim_ap_track(); return ESP_OK; }
 esp_err_t esp_wifi_connect(void)
 {
+    if (!S->wifi_inits) S->wifi_noinit++;
     if (!s_wstarted) return 0x3002;   // ESP_ERR_WIFI_NOT_STARTED
     if (s_wconn) return ESP_OK;
+    // The driver reports "left the network" (esp_wifi_disconnect, ASSOC_LEAVE) before the new attempt starts; the model has one
+    // pending event, so that report is delivered here instead of being replaced by the outcome of the attempt.
+    if (s_wev_kind == 2 && s_wev_reason == WIFI_REASON_ASSOC_LEAVE) { s_wev_kind = 0; sim_sta_drop(WIFI_REASON_ASSOC_LEAVE); }
     S->sta_tries++;
     const char *ss = (const char *)s_wcfg[WIFI_IF_STA].sta.ssid, *pw = (const char *)s_wcfg[WIFI_IF_STA].sta.password;
     for (int i = 0; i < 4; i++)
@@ -1514,7 +1644,12 @@ esp_err_t esp_wifi_connect(void)
             sim_wev_post(1, i, 1500 * MS, 0);
             return ESP_OK;
         }
-    sim_wev_post(2, 0, 3000 * MS, 201);   // NO_AP_FOUND / wrong password — the attempt failed
+    for (int i = 0; i < 4; i++)           // the network is there, the password is not its password: the handshake times out (wifi.rst)
+        if (S->air[i].up && S->air[i].ssid[0] && !strcmp(S->air[i].ssid, ss) && S->air[i].pass[0] && pw[0]) {
+            sim_wev_post(2, 0, 3000 * MS, WIFI_REASON_HANDSHAKE_TIMEOUT);
+            return ESP_OK;
+        }
+    sim_wev_post(2, 0, 3000 * MS, 201);   // NO_AP_FOUND — the attempt failed
     return ESP_OK;
 }
 esp_err_t esp_wifi_disconnect(void)
@@ -1523,7 +1658,7 @@ esp_err_t esp_wifi_disconnect(void)
     if (s_wconn) { s_wconn = 0; S->sta_now[0] = 0; sim_wev_post(2, 0, 10 * MS, 8); }   // ASSOC_LEAVE
     return ESP_OK;
 }
-esp_err_t esp_wifi_set_ps(wifi_ps_type_t t) { return ESP_OK; }
+esp_err_t esp_wifi_set_ps(wifi_ps_type_t t) { if (!S->wifi_inits) S->wifi_noinit++; return ESP_OK; }
 esp_err_t esp_wifi_get_ps(wifi_ps_type_t *t) { *t = WIFI_PS_NONE; return ESP_OK; }
 esp_err_t esp_wifi_ap_get_sta_list(wifi_sta_list_t *l) { memset(l, 0, sizeof(*l)); l->num = sim_ap_air() ? S->ap_clients : 0; return ESP_OK; }
 esp_err_t esp_wifi_sta_get_ap_info(wifi_ap_record_t *r)
@@ -1533,8 +1668,47 @@ esp_err_t esp_wifi_sta_get_ap_info(wifi_ap_record_t *r)
     r->rssi = -52; r->primary = 36;
     return ESP_OK;
 }
-esp_err_t esp_wifi_scan_start(const wifi_scan_config_t *c, bool block) { return ESP_OK; }
-esp_err_t esp_wifi_scan_get_ap_records(uint16_t *n, wifi_ap_record_t *r) { *n = 0; return ESP_OK; }
+// Search for networks (esp_wifi.h:520-555, 607, 640, 674): the result list lives in the driver until it is taken or cleared.
+esp_err_t esp_wifi_scan_start(const wifi_scan_config_t *c, bool block)
+{
+    if (!S->wifi_inits) S->wifi_noinit++;
+    if (!s_wstarted) return 0x3002;
+    S->scan_starts++;
+    if (block) S->scan_blocking++;
+    if (S->scan_refuse) return ESP_FAIL;
+    if (s_scan_run == 1) { S->scan_double++; return ESP_FAIL; }
+    S->scan_held = 0;                         // a new search drops the previous list
+    s_scan_run = 1;
+    s_scan_due = S->now + (int64_t)(S->scan_ms ? S->scan_ms : 6000) * MS;
+    return ESP_OK;
+}
+esp_err_t esp_wifi_scan_stop(void)
+{
+    S->scan_stops++;
+    if (s_scan_run == 1) { S->scan_held = 1; s_scan_run = S->scan_stop_event ? 2 : 0; s_scan_due = S->now + 10 * MS; }
+    return ESP_OK;
+}
+esp_err_t esp_wifi_clear_ap_list(void) { S->scan_held = 0; return ESP_OK; }
+esp_err_t esp_wifi_scan_get_ap_records(uint16_t *n, wifi_ap_record_t *r)
+{
+    int ord[48], cnt = S->scan_held ? S->scan_air_n : 0;
+    for (int i = 0; i < cnt; i++) {           // strongest first, as the driver sorts
+        int j = i;
+        for (; j > 0 && S->scan_air[ord[j - 1]].rssi < S->scan_air[i].rssi; j--) ord[j] = ord[j - 1];
+        ord[j] = i;
+    }
+    if (cnt > *n) cnt = *n;
+    for (int i = 0; i < cnt; i++) {
+        memset(&r[i], 0, sizeof(r[i]));
+        memcpy(r[i].ssid, S->scan_air[ord[i]].ssid, 33);
+        r[i].rssi = (int8_t)S->scan_air[ord[i]].rssi;
+        r[i].authmode = S->scan_air[ord[i]].open ? WIFI_AUTH_OPEN : WIFI_AUTH_WPA2_PSK;
+    }
+    *n = (uint16_t)cnt;
+    S->scan_held = 0;                         // "frees the memory" whatever the count
+    return ESP_OK;
+}
+static int sim_scan_running(void) { return s_scan_run == 1; }
 esp_err_t esp_wifi_set_band_mode(wifi_band_mode_t m) { return ESP_OK; }
 esp_err_t esp_wifi_get_band_mode(wifi_band_mode_t *m) { *m = WIFI_BAND_MODE_AUTO; return ESP_OK; }
 esp_err_t esp_wifi_set_protocols(wifi_interface_t i, wifi_protocols_t *p) { return ESP_OK; }
@@ -1547,8 +1721,23 @@ esp_err_t esp_wifi_enable_tx_statistics(esp_wifi_aci_t a, bool en) { return ESP_
 esp_err_t esp_wifi_get_tx_statistics(esp_wifi_aci_t a, esp_test_tx_statistics_t *ts, esp_test_tx_fail_statistics_t *tf) { return ESP_FAIL; }
 esp_err_t esp_wifi_clr_tx_statistics(esp_wifi_aci_t a) { return ESP_OK; }
 void esp_test_clr_hw_statistics(void) {}
-esp_err_t mdns_init(void) { return ESP_OK; }
+esp_err_t mdns_init(void) { S->mdns_inits++; S->mdns_own[0] = 0; S->mdns_own_ip = 0; return ESP_OK; }   // a start of the module: nothing is announced yet
 esp_err_t mdns_hostname_set(const char *h) { return ESP_OK; }
+// A second host name with its own address list (mdns.h:256, 271): add once, then set the address.
+esp_err_t mdns_delegate_hostname_add(const char *h, const mdns_ip_addr_t *a)
+{
+    if (!S->mdns_inits || S->mdns_own[0]) return ESP_FAIL;
+    snprintf(S->mdns_own, sizeof(S->mdns_own), "%s", h);
+    S->mdns_own_ip = a->addr.u_addr.ip4.addr; S->mdns_own_sets++;
+    return ESP_OK;
+}
+esp_err_t mdns_delegate_hostname_set_address(const char *h, const mdns_ip_addr_t *a)
+{
+    if (strcmp(S->mdns_own, h)) return ESP_FAIL;
+    S->mdns_own_ip = a->addr.u_addr.ip4.addr; S->mdns_own_sets++;
+    return ESP_OK;
+}
+uint32_t esp_random(void) { S->rnd = S->rnd * 1664525u + 1013904223u + (uint32_t)S->now; return S->rnd ^ (S->rnd >> 15); }
 esp_err_t mdns_service_add(const char *inst, const char *svc, const char *proto, uint16_t port, void *txt, size_t n) { return ESP_OK; }
 int mbedtls_base64_encode(unsigned char *dst, size_t dlen, size_t *olen, const unsigned char *src, size_t slen)
 {
@@ -1579,8 +1768,16 @@ size_t strlcpy(char *dst, const char *src, size_t n)
     return l;
 }
 static vprintf_like_t s_vpf;
-vprintf_like_t esp_log_set_vprintf(vprintf_like_t f) { boot_api("esp_log_set_vprintf"); vprintf_like_t o = s_vpf; s_vpf = f; return o ? o : (vprintf_like_t)vprintf; }
+static int sim_vsink(const char *fmt, va_list ap) { return 0; }   // the console: nothing is printed by the model
+vprintf_like_t esp_log_set_vprintf(vprintf_like_t f) { boot_api("esp_log_set_vprintf"); vprintf_like_t o = s_vpf; s_vpf = f; return o ? o : sim_vsink; }
 void esp_log_level_set(const char *tag, esp_log_level_t l) {}
+static void sim_vpf_call(const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    s_vpf(fmt, ap);
+    va_end(ap);
+}
 void sim_log(int lvl, const char *tag, const char *fmt, ...)
 {
     va_list ap;
@@ -1588,6 +1785,17 @@ void sim_log(int lvl, const char *tag, const char *fmt, ...)
     vsnprintf(S->log_last, sizeof(S->log_last), fmt, ap);
     va_end(ap);
     if (S->verbose > 1) fprintf(stderr, "    [%.3f %s] %s\n", S->now / 1e6, S->cur >= 0 ? S->t[S->cur].name : "-", S->log_last);
+    // T8: the message also goes through the function the firmware registered (esp_log_set_vprintf → main.c log_vprintf → s_log), as in
+    // IDF: otherwise GET /api/log is empty in the model and "no password in the log" proves nothing.
+    if (s_vpf) {
+        char line[260];
+        snprintf(line, sizeof(line), "%c %s: %s\n", "?EWI"[lvl & 3], tag, S->log_last);
+        sim_vpf_call("%s", line);
+    }
 }
 const char sim_index_html_start[] __asm__("_binary_index_html_start") = "<html></html>";
-const char sim_index_html_end[] __asm__("_binary_index_html_end") = "";
+__asm__(".globl _binary_index_html_end\n.set _binary_index_html_end, _binary_index_html_start + 13");   // the end follows the start
+const char sim_setup_html_start[] __asm__("_binary_setup_html_start") = "<html>setup</html>";
+const char sim_login_html_start[] __asm__("_binary_login_html_start") = "<html>login</html>";
+__asm__(".globl _binary_login_html_end\n.set _binary_login_html_end, _binary_login_html_start + 18");
+__asm__(".globl _binary_setup_html_end\n.set _binary_setup_html_end, _binary_setup_html_start + 18");   // the end follows the start

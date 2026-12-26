@@ -34,11 +34,11 @@
 #endif
 #include "soc/gpio_reg.h"
 #include "soc/soc.h"
-#include "mbedtls/base64.h"
 #include "cJSON.h"
 #include "mdns.h"
 #include "pins.h"
-#include "secrets.h"
+#include "auth_logic.h"         // T8: start-up state and password rules (no password comes from the build)
+#include "cfg_logic.h"          // NVS port layer (defined in upd_esp.c)
 #include "freertos/semphr.h"
 #include "fan_logic.c"            // fan level decision: a pure function, PC test test/test_fan_logic.c
 #include "key_logic.c"            // M1-A: hold key (ESP module spec, rules 5.3, 5.4) - pure decisions, PC test test/test_key_logic.c
@@ -55,9 +55,14 @@ static const char *TAG = "dposesp";
 // FAN_HOT_C, FAN_COOL_C, FAN_COOL_S, FAN_STREAM_PCT are in fan_logic.h
 #define JTAG_HALF_US      5   // TCK half-period: about 100 kHz, the wires are long
 #define LOG_SIZE       8192
+#define HTTP_RECV_S      30   // HTTP server: wait for one piece of a request
 
 extern const char index_html_start[] asm("_binary_index_html_start");
 extern const char index_html_end[] asm("_binary_index_html_end");
+extern const char setup_html_start[] asm("_binary_setup_html_start");   // T8: first-setup page (NEVER SET UP only)
+extern const char setup_html_end[] asm("_binary_setup_html_end");
+extern const char login_html_start[] asm("_binary_login_html_start");   // the module's own login page: one field, the password
+extern const char login_html_end[] asm("_binary_login_html_end");
 
 static esp_netif_t *s_sta, *s_ap;
 static char s_sta_ssid[33];
@@ -67,7 +72,11 @@ static volatile bool s_ota_busy;       // firmware reception in progress
 static int64_t s_stay_until_us;        // do not sleep before this moment (/api/stay, margin after start)
 static int64_t s_sta_lost_us;      // when the network connection was lost (or never appeared) - for the HT40 and band fallback
 static int64_t s_sta_up_us;        // when it appeared
-static char s_auth[96];            // expected header "Basic ..."
+static bool s_auth_set;            // false - no login is accepted (NEVER SET UP, LOCKED) or none is asked (SET UP by the choice "no login")
+// T8 (D1): the admin password in force - the one that was stored when the module started. Read from NVS once (auth_load) and used by
+// both logins, the web header above and the first line of port 5350, until the next start: a change by /api/passwords or by frame 11
+// op 4, and a reset by op 5, take effect for both at the same moment - the restart.
+static char s_admin_pw[AUTH_PASS_BUF];
 static temperature_sensor_handle_t s_tsens;
 static int s_fan_pct = 100, s_fan_hz;
 static int s_fan_user_pct = 100, s_fan_user_hz = 25000;   // set level (NVS / /api/fan); 100 % for heating - temporary
@@ -1003,6 +1012,7 @@ static void sleep_now(void)
 // the second network of 0.12.0...0.14.3 (ssid2/pass2/pref) is not read and is erased at the start of confirmed firmware (No. 64).
 // There is no module restart without network (S3, R-32). This section does not touch pins.
 #include "net_logic.c"
+#include "setup_logic.c"                                         // first setup: list of networks, stay-awake window, Host/Origin check
 
 static struct net_state s_net;
 static portMUX_TYPE s_net_mux = portMUX_INITIALIZER_UNLOCKED;   // s_net: driver events, supervisor, HTTP
@@ -1012,9 +1022,25 @@ static char s_home_ssid[33];
 static char s_tmp_ssid[33], s_tmp_pass[65];                      // temporary network (S5): RAM only; the password is not printed
 static wifi_config_t s_ap_cfg;                                   // own AP settings (S6: always with a password)
 static bool s_ap_ok;                                             // AP with password configured and verified; otherwise it is not brought up
-static bool s_ap_pass_nvs;                                       // AP password - from the settings (espcfg/ap_pass), not from the build
+static bool s_ap_pass_nvs;                                       // AP password - from the settings (espcfg/ap_pass); false - the published one or none
+static bool s_ap_open;                                           // AP without a password by the stored choice (espcfg/ap_none), SET UP only
+static volatile int s_home_fail;                                 // reason of the last failed attempt to join the home network; 0 - none or online
+static bool s_boot_awake;                                        // this start is not a wake-up from sleep: the first-setup window may apply
+// Sessions of the login page; memory only. Touched by the single HTTP task alone (session_tok, h_login, h_logout, h_passwords), so no
+// lock: the Cookie header of a request - text from anybody - is never looked at with interrupts off (the RESET interrupt must not wait).
+static struct setup_sess s_sess[SETUP_SESS_N];
+static char s_cookie_hdr[SETUP_COOKIE_HDR];                      // copy of the "Cookie:" header while it is looked at (one HTTP task); wiped after
+static int64_t s_login_fail_us;                                  // the last wrong password on the login page (HTTP task only)
+static char s_own_name[20];                                      // "dpos-esp-xxxx": this module's own mDNS name, the bytes of its access-point name
+static bool s_mdns_up, s_mdns_own;                               // mDNS runs; the own name is announced
+static uint32_t s_mdns_ip;                                       // the address announced under the own name
+#define AFTER_SETUP_MAGIC 0x50555453u                            // "STUP"
+static RTC_NOINIT_ATTR uint32_t s_after_setup;                   // set by the first setup just before its restart: that start gets the long margin
+static struct setup_scan s_scan;                                 // search for networks of the first-setup page (under s_net_mux)
+static struct setup_list s_scan_list;                            // its last result (under s_net_mux)
+static bool s_radio;                                             // T8: Wi-Fi driver started (not without storage - LOCKED)
 static uint32_t s_ap_refused, s_net_legacy_erased;
-_Static_assert(sizeof(SECRET_AP_PASS) - 1 >= 8 && sizeof(SECRET_AP_PASS) - 1 <= 63, "C6: access point password from the build must be 8…63 characters");
+_Static_assert(sizeof(AUTH_SETUP_PASS) - 1 >= 8 && sizeof(AUTH_SETUP_PASS) - 1 <= 63, "C6: the published first-setup password must be 8…63 characters");
 static unsigned net_busy_now(void);                              // below, after upd_esp.c: protected operation (S7)
 
 static void nvs_get_home(char *ssid, size_t ssid_len, char *pass, size_t pass_len)
@@ -1067,7 +1093,7 @@ static void net_legacy_cleanup(void)
     }
     uint8_t v;
     if (!have) have = nvs_get_u8(h, "pref", &v) == ESP_OK;
-    memset(tmp, 0, sizeof(tmp));
+    auth_wipe(tmp, sizeof(tmp));     // T8: may hold the password of the old second network
     nvs_close(h);
     if (!have || !flash_wr_take()) return;
     esp_err_t e = nvs_open("wifi", NVS_READWRITE, &h);
@@ -1088,10 +1114,22 @@ static void net_legacy_cleanup(void)
 static bool ap_cfg_check(void)
 {
     wifi_config_t c;
-    bool ok = esp_wifi_get_config(WIFI_IF_AP, &c) == ESP_OK && c.ap.authmode != WIFI_AUTH_OPEN && c.ap.password[0] &&
-              strnlen((char *)c.ap.password, sizeof(c.ap.password)) >= 8 && !strcmp((char *)c.ap.ssid, (char *)s_ap_cfg.ap.ssid);
-    memset(&c, 0, sizeof(c));
+    // An open access point is accepted only when the user stored that choice (s_ap_open) and the open mode was the one asked for.
+    const bool open = s_ap_open && s_ap_cfg.ap.authmode == WIFI_AUTH_OPEN;
+    bool ok = esp_wifi_get_config(WIFI_IF_AP, &c) == ESP_OK &&
+              c.ap.authmode == s_ap_cfg.ap.authmode &&     // T8 §2.6: the mode in force is the requested one
+              (open ? c.ap.authmode == WIFI_AUTH_OPEN && !c.ap.password[0]
+                    : c.ap.authmode != WIFI_AUTH_OPEN && c.ap.password[0] && strnlen((char *)c.ap.password, sizeof(c.ap.password)) >= 8) &&
+              !strcmp((char *)c.ap.ssid, (char *)s_ap_cfg.ap.ssid);
+    auth_wipe(&c, sizeof(c));
     return ok;
+}
+
+// T8: the security mode in force of the own access point, for the log and GET /api/setup. "none" - no access point.
+static const char *ap_auth_name(void)
+{
+    return !s_ap_ok ? "none" : s_ap_cfg.ap.authmode == WIFI_AUTH_WPA2_WPA3_PSK ? "wpa2_wpa3"
+         : s_ap_cfg.ap.authmode == WIFI_AUTH_OPEN ? "open" : "wpa2";
 }
 
 static void ap_set(bool on)
@@ -1131,7 +1169,7 @@ static void sta_apply(const char *ssid, const char *pass)
     s_sta_lost_us = esp_timer_get_time();
     esp_wifi_disconnect();
     esp_wifi_set_config(WIFI_IF_STA, &wc);
-    memset(&wc, 0, sizeof(wc));
+    auth_wipe(&wc, sizeof(wc));      // T8: holds the network password
     if (s_sta_configured) esp_wifi_connect();
 }
 
@@ -1148,7 +1186,7 @@ static void net_go_home(void)
     net_target(&s_net, esp_timer_get_time(), 0);
     portEXIT_CRITICAL(&s_net_mux);
     sta_apply(ssid, pass);
-    memset(pass, 0, sizeof(pass));
+    auth_wipe(pass, sizeof(pass));   // T8: not memset - a store to a buffer that is not read again is dropped by the compiler
 }
 
 // Radio mode at start (0.10.1): 5 GHz - 11a/n with 40 MHz width (measured 2026-11-08: UDP 9.2 MB/s vs 5.5 in 11ax HE20,
@@ -1170,6 +1208,50 @@ static void wifi_mode_ht40(bool on)
 }
 #endif
 
+// ---------- first setup: networks in reach ----------
+// The search is started by GET /api/setup/scan (below, web) and never waited for: the handler returns at once, the driver reports
+// the end by WIFI_EVENT_SCAN_DONE, and the result is copied here into a bounded list. The names are foreign bytes (setup_list_add).
+#define SCAN_RECS 24                       // records taken from the driver per search; the rest is freed by the driver in the same call
+static void scan_collect(void)
+{
+    static wifi_ap_record_t recs[SCAN_RECS];   // event task only; too large for its stack
+    static struct setup_list l;
+    uint16_t n = SCAN_RECS;
+    if (esp_wifi_scan_get_ap_records(&n, recs) != ESP_OK) n = 0;   // frees the driver's list in every case (esp_wifi.h)
+    if (n > SCAN_RECS) n = SCAN_RECS;
+    memset(&l, 0, sizeof(l));
+    for (int i = 0; i < n; i++) {
+        size_t len = 0;
+        while (len < 32 && recs[i].ssid[len]) len++;       // the name ends at the first NUL (wifi_ap_record_t: uint8_t ssid[33])
+        setup_list_add(&l, recs[i].ssid, len, recs[i].rssi, recs[i].authmode != WIFI_AUTH_OPEN);
+    }
+    const int64_t now = esp_timer_get_time();
+    portENTER_CRITICAL(&s_net_mux);
+    if (s_scan.running) {                      // a search that was stopped (time limit, protected operation) leaves the previous list
+        s_scan_list = l;
+        s_scan.have = true;
+    }
+    s_scan.running = false;
+    s_scan.end_us = now;
+    portEXIT_CRITICAL(&s_net_mux);
+}
+
+// Stops a search that runs too long or meets a protected operation (FPGA load, module update, install). Supervisor, every 2 s.
+static void scan_watch(int64_t now)
+{
+    portENTER_CRITICAL(&s_net_mux);
+    const bool running = s_scan.running, late = setup_scan_overdue(&s_scan, now);
+    portEXIT_CRITICAL(&s_net_mux);
+    if (!running || (!late && !net_busy_now())) return;
+    portENTER_CRITICAL(&s_net_mux);
+    s_scan.running = false;
+    s_scan.end_us = now;
+    portEXIT_CRITICAL(&s_net_mux);
+    esp_wifi_scan_stop();
+    esp_wifi_clear_ap_list();                  // whatever the driver collected so far is freed; a late end event finds nothing
+    ESP_LOGW(TAG, "network search stopped: %s", late ? "time limit" : "a protected operation started");
+}
+
 static void wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     const int64_t now = esp_timer_get_time();
@@ -1181,14 +1263,19 @@ static void wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         }
         s_sta_connected = false;
         portENTER_CRITICAL(&s_net_mux);
+        // Why the home network is not joined, for the page of the module. Our own esp_wifi_disconnect (ASSOC_LEAVE) says nothing.
+        if (!s_net.temp && e->reason != WIFI_REASON_ASSOC_LEAVE) s_home_fail = e->reason;
         net_ev_down(&s_net, now);                   // retry - by the supervisor (net_decide), to the same target
         portEXIT_CRITICAL(&s_net_mux);
+    } else if (base == WIFI_EVENT && id == WIFI_EVENT_SCAN_DONE) {
+        scan_collect();                             // first-setup page: the list of networks in reach
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         ip_event_got_ip_t *e = data;
         ESP_LOGI(TAG, "online, IP " IPSTR, IP2STR(&e->ip_info.ip));
         s_sta_connected = true;
         s_sta_up_us = now;
         portENTER_CRITICAL(&s_net_mux);
+        if (!s_net.temp) s_home_fail = 0;
         net_ev_up(&s_net, now);
         portEXIT_CRITICAL(&s_net_mux);
         if (s_ht40) s_ht40_ok = true;
@@ -1211,7 +1298,7 @@ static uint32_t s_ps_switches;
 
 static void ps_set(wifi_ps_type_t t)
 {
-    if (s_ps_cur == t) return;
+    if (!s_radio || s_ps_cur == t) return;      // T8: without storage the Wi-Fi driver is not started
     s_ps_cur = t;
     esp_wifi_set_ps(t);
     s_ps_switches++;
@@ -1229,6 +1316,16 @@ static void wifi_start(void)
     static StaticSemaphore_t net_mx_buf;
     s_net_mx = xSemaphoreCreateMutexStatic(&net_mx_buf);
     net_legacy_cleanup();                                         // No. 64 - before reading the settings
+    const enum auth_state as = auth_state_now();
+    if (!auth_nvs_ok()) {
+        // T8 (§1.2, R3): no storage - LOCKED, and the Wi-Fi driver (it keeps its data in NVS) is not started at all. The module is
+        // reached over the wire only (frame 11 op 5 formats the storage); the supervisor has nothing to do.
+        portENTER_CRITICAL(&s_net_mux);
+        net_init(&s_net, esp_timer_get_time());
+        portEXIT_CRITICAL(&s_net_mux);
+        ESP_LOGE(TAG, "network: off — the settings storage cannot be read");
+        return;
+    }
     s_sta = esp_netif_create_default_wifi_sta();
     s_ap = esp_netif_create_default_wifi_ap();
     esp_netif_set_hostname(s_sta, "dpos-esp");
@@ -1238,29 +1335,37 @@ static void wifi_start(void)
     esp_wifi_set_storage(WIFI_STORAGE_RAM);   // we store the network ourselves in NVS
     esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, wifi_event, NULL);
     esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, wifi_event, NULL);
+    if (as == AUTH_NEVER_SET_UP) esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_SCAN_DONE, wifi_event, NULL);   // first-setup page only
 
-    // Own AP (choice of M1-B): name DPOS-ESP-XXXX (last two bytes of the AP MAC), address 192.168.4.1 (IDF default),
-    // channel 1, up to 2 clients, WPA2. Password - from the settings (frame 11 op 2 or HTTP: espcfg/ap_pass, 8...63), otherwise from the build.
+    // Own AP (choice of M1-B): address 192.168.4.1 (IDF default), channel 1, up to 2 clients; the last two bytes of the AP MAC in the name.
+    // T8 (§2.6) - by the start-up state, no password comes from the build:
+    //   NEVER SET UP - DPOS-SETUP-XXXX, the published first-setup password, WPA2/WPA3 mixed;
+    //   SET UP       - DPOS-ESP-XXXX: WPA2 with the password from the settings (espcfg/ap_pass, 8...63); or open, when the user stored
+    //                  that choice (espcfg/ap_none, project decision 2026-12-25); neither - no access point at all;
+    //   LOCKED       - no access point, ever.
     uint8_t mac[6];
     esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
-    int n = snprintf((char *)s_ap_cfg.ap.ssid, sizeof(s_ap_cfg.ap.ssid), "DPOS-ESP-%02X%02X", mac[4], mac[5]);
+    snprintf(s_own_name, sizeof(s_own_name), "dpos-esp-%02x%02x", mac[4], mac[5]);
+    int n = snprintf((char *)s_ap_cfg.ap.ssid, sizeof(s_ap_cfg.ap.ssid), as == AUTH_NEVER_SET_UP ? "DPOS-SETUP-%02X%02X" : "DPOS-ESP-%02X%02X",
+                     mac[4], mac[5]);
     s_ap_cfg.ap.ssid_len = n;
-    {
-        nvs_handle_t h;
-        char p[65] = {0};
-        size_t len = sizeof(p);
-        if (nvs_open("espcfg", NVS_READONLY, &h) == ESP_OK) {
-            if (nvs_get_str(h, "ap_pass", p, &len) != ESP_OK) p[0] = 0;
-            nvs_close(h);
-        }
-        size_t pl = strnlen(p, sizeof(p));
-        bool good = pl >= 8 && pl <= 63;
-        for (size_t i = 0; i < pl && good; i++) good = (unsigned char)p[i] >= 32 && (unsigned char)p[i] != 127;
-        s_ap_pass_nvs = good;
-        strlcpy((char *)s_ap_cfg.ap.password, good ? p : SECRET_AP_PASS, sizeof(s_ap_cfg.ap.password));
-        memset(p, 0, sizeof(p));
-    }
+    bool ap_pass = false;                                         // a password for the access point exists in this state
     s_ap_cfg.ap.authmode = WIFI_AUTH_WPA2_PSK;
+    if (as == AUTH_NEVER_SET_UP) {
+        strlcpy((char *)s_ap_cfg.ap.password, AUTH_SETUP_PASS, sizeof(s_ap_cfg.ap.password));
+        s_ap_cfg.ap.authmode = WIFI_AUTH_WPA2_WPA3_PSK;           // a WPA3 client is protected from passive listening (wifi-security.rst)
+        s_ap_cfg.ap.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;              // as the IDF soft-AP example
+        ap_pass = true;
+    } else {                                                      // SET UP; in LOCKED auth_ap_mode says "no access point"
+        char p[AUTH_PASS_BUF + 1];
+        const enum auth_ap am = auth_ap_mode(p, sizeof(p));
+        s_ap_pass_nvs = am == AUTH_AP_PASS;
+        s_ap_open = am == AUTH_AP_OPEN;
+        ap_pass = am != AUTH_AP_OFF;                              // "a password or the stored choice of none"
+        if (am == AUTH_AP_PASS) strlcpy((char *)s_ap_cfg.ap.password, p, sizeof(s_ap_cfg.ap.password));
+        if (am == AUTH_AP_OPEN) s_ap_cfg.ap.authmode = WIFI_AUTH_OPEN;
+        auth_wipe(p, sizeof(p));
+    }
     s_ap_cfg.ap.max_connection = 2;
     s_ap_cfg.ap.channel = 1;
 
@@ -1270,15 +1375,28 @@ static void wifi_start(void)
     strlcpy(s_home_ssid, ssid, sizeof(s_home_ssid));
     s_sta_configured = s_home_set;
     // AP settings - with the AP interface enabled and before esp_wifi_start (no radio yet); then the mode per S3.
-    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_APSTA));
-    s_ap_ok = esp_wifi_set_config(WIFI_IF_AP, &s_ap_cfg) == ESP_OK && ap_cfg_check();
-    if (!s_ap_ok) ESP_LOGE(TAG, "access point: settings with the password not accepted — access point not raised (C6)");
+    // T8: without a password for this state the AP interface is not enabled even here.
+    if (ap_pass) ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_APSTA));
+    s_ap_ok = ap_pass && esp_wifi_set_config(WIFI_IF_AP, &s_ap_cfg) == ESP_OK && ap_cfg_check();
+    if (ap_pass && !s_ap_ok && as == AUTH_NEVER_SET_UP) {
+        // Owner's decision: a module that was never set up raises its access point. The driver refused the mixed mode or silently took
+        // another one - one more try with plain WPA2 and the same password, in NEVER SET UP only. Never an open network: ap_cfg_check
+        // accepts only a mode with a password that is the mode asked for. From here on s_ap_cfg holds the mode in force (ap_set).
+        ESP_LOGW(TAG, "access point: WPA2/WPA3 mixed mode not accepted — trying WPA2");
+        s_ap_cfg.ap.authmode = WIFI_AUTH_WPA2_PSK;
+        s_ap_cfg.ap.sae_pwe_h2e = WPA3_SAE_PWE_UNSPECIFIED;
+        s_ap_ok = esp_wifi_set_config(WIFI_IF_AP, &s_ap_cfg) == ESP_OK && ap_cfg_check();
+    }
+    if (ap_pass && !s_ap_ok) ESP_LOGE(TAG, "access point: settings with the password not accepted — access point not raised (C6)");
+    if (s_ap_ok) ESP_LOGI(TAG, "access point: security %s", ap_auth_name());
+    if (!ap_pass) ESP_LOGW(TAG, "access point: none (%s)", as == AUTH_SET_UP ? "no access-point password or choice in the settings" : "locked");
     s_ap_on = !s_home_set && s_ap_ok;                             // S3: home network not configured - AP right away
     ESP_ERROR_CHECK(esp_wifi_set_mode(s_ap_on ? WIFI_MODE_APSTA : WIFI_MODE_STA));
     portENTER_CRITICAL(&s_net_mux);
     net_init(&s_net, esp_timer_get_time());
     portEXIT_CRITICAL(&s_net_mux);
     ESP_ERROR_CHECK(esp_wifi_start());
+    s_radio = true;
     s_act_us = esp_timer_get_time();
     ps_set(s_ps_auto ? WIFI_PS_NONE : s_ps);      // awake at start; auto goes to MIN after PS_IDLE_S
 #if CONFIG_ESP_WIFI_ENABLE_WIFI_TX_STATS
@@ -1291,19 +1409,83 @@ static void wifi_start(void)
     if (s_band5) esp_wifi_set_band_mode(WIFI_BAND_MODE_5G_ONLY);
 #endif
     if (s_home_set) sta_apply(ssid, pass);
-    memset(pass, 0, sizeof(pass));
+    auth_wipe(pass, sizeof(pass));
     s_sta_lost_us = esp_timer_get_time();
-    ESP_LOGI(TAG, "network: %s, access point %s", s_home_set ? ssid : "not set", (char *)s_ap_cfg.ap.ssid);
+    ESP_LOGI(TAG, "network: %s, access point %s", s_home_set ? ssid : "not set", s_ap_ok ? (char *)s_ap_cfg.ap.ssid : "none");
 }
 
 // ---------- web ----------
 
+// T8: the login is checked only in SET UP (s_auth_set); in every other state it is refused whatever the header says - the second
+// barrier behind the route tables of web_start. A header longer than the longest valid one does not fit h and is refused.
+// The comparison takes the same time for every content (auth_ct_equal).
+// Was the request addressed to this module? (setup_logic.h) A page of another web site, open in the user's browser, can send requests
+// to the module: with "Origin" it is refused unless the origin is the module itself; with a "Host" that is not the module's name or
+// address (DNS rebinding) it is refused too. PC programs send no Origin and the module's address as Host: nothing changes for them.
+// Checked on every route in every state, before the login. false - 403 sent.
+static bool req_local_ok(httpd_req_t *req)
+{
+    char host[80], origin[96];
+    uint32_t ip[2] = {0, 0};
+    esp_netif_ip_info_t ii = {0};
+    if (s_sta && esp_netif_get_ip_info(s_sta, &ii) == ESP_OK) ip[0] = ii.ip.addr;
+    if (s_ap && esp_netif_get_ip_info(s_ap, &ii) == ESP_OK) ip[1] = ii.ip.addr;
+    const esp_err_t eh = httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host));
+    const esp_err_t eo = httpd_req_get_hdr_value_str(req, "Origin", origin, sizeof(origin));
+    // ESP_ERR_NOT_FOUND - the header is absent; any other failure (a value that does not fit) is a refusal.
+    const bool ok = (eh == ESP_OK ? setup_host_ok(host, ip, 2, s_own_name) : eh == ESP_ERR_NOT_FOUND) &&
+                    (eo == ESP_OK ? setup_origin_ok(origin, ip, 2, s_own_name) : eo == ESP_ERR_NOT_FOUND);
+    if (ok) return true;
+    httpd_resp_set_status(req, "403 Forbidden");
+    httpd_resp_sendstr(req, "refused: open the module by its address or as dpos-esp.local");
+    return false;
+}
+
+// Login (return 2): no user name anywhere. A request is let in by a session cookie of the module's own login page, or by an
+// "Authorization: Basic" header whose password is the admin password - the user name in it is not looked at, so PC programs that
+// send "admin" work as before. Both comparisons take the same time for every content. Only in SET UP with a password (s_auth_set).
+// The open session among the cookies of the request: its token is copied to tok (2 * SETUP_TOKEN_LEN + 1). false - none (tok
+// empty). The copy of the header is wiped; the caller wipes tok.
+static bool session_tok(httpd_req_t *req, char *tok)
+{
+    tok[0] = 0;
+    bool ok = false;
+    if (httpd_req_get_hdr_value_str(req, "Cookie", s_cookie_hdr, sizeof(s_cookie_hdr)) == ESP_OK) {
+        ok = setup_cookie_sess(s_sess, s_cookie_hdr, tok);
+    }
+    auth_wipe(s_cookie_hdr, sizeof(s_cookie_hdr));
+    return ok;
+}
+static bool session_ok(httpd_req_t *req)
+{
+    char tok[2 * SETUP_TOKEN_LEN + 1];
+    const bool ok = session_tok(req, tok);
+    auth_wipe(tok, sizeof(tok));
+    return ok;
+}
+static bool basic_ok(httpd_req_t *req)
+{
+    char h[SETUP_BASIC_HDR], pw[AUTH_PASS_BUF];
+    int n = -1;
+    if (httpd_req_get_hdr_value_str(req, "Authorization", h, sizeof(h)) == ESP_OK) n = setup_basic_pass(h, pw, sizeof(pw));
+    const bool ok = n >= 0 && auth_ct_equal(pw, (size_t)n, s_admin_pw, strlen(s_admin_pw));
+    auth_wipe(h, sizeof(h));
+    auth_wipe(pw, sizeof(pw));
+    return ok;
+}
+// SET UP by the stored choice "no login" (project decision 2026-12-25): nothing is asked. Otherwise a session or the password.
+static bool login_ok(httpd_req_t *req)
+{
+    if (auth_open()) return true;
+    return s_auth_set && (session_ok(req) || basic_ok(req));
+}
+// No "WWW-Authenticate" in the refusal: a browser would show its own window with a user-name field. The page of the module goes back
+// to the login page on a 401; the PC programs send their header with every request and do not need the challenge.
 static bool auth_ok(httpd_req_t *req)
 {
-    char h[96];
-    if (httpd_req_get_hdr_value_str(req, "Authorization", h, sizeof(h)) == ESP_OK && strcmp(h, s_auth) == 0) return true;
+    if (!req_local_ok(req)) return false;
+    if (login_ok(req)) return true;
     httpd_resp_set_status(req, "401 Unauthorized");
-    httpd_resp_set_hdr(req, "WWW-Authenticate", "Basic realm=\"dpos-esp\"");
     httpd_resp_send(req, "auth required", HTTPD_RESP_USE_STRLEN);
     return false;
 }
@@ -1318,10 +1500,13 @@ static esp_err_t send_json(httpd_req_t *req, cJSON *j)
     return ESP_OK;
 }
 
+// GET /: the page of the module - or, without a session and without the password, its login page (200, one field).
 static esp_err_t h_index(httpd_req_t *req)
 {
-    if (!auth_ok(req)) return ESP_OK;
+    if (!req_local_ok(req)) return ESP_OK;
     httpd_resp_set_type(req, "text/html; charset=utf-8");
+    httpd_resp_set_hdr(req, "X-Frame-Options", "DENY");   // the page is never shown inside a page of another site
+    if (!login_ok(req)) return httpd_resp_send(req, login_html_start, login_html_end - login_html_start);
     return httpd_resp_send(req, index_html_start, index_html_end - index_html_start);
 }
 
@@ -1384,7 +1569,8 @@ static void net_status_json(cJSON *j)
     cJSON_AddStringToObject(apj, "ssid", (char *)s_ap_cfg.ap.ssid);
     cJSON_AddNumberToObject(apj, "clients", ap_clients());
     cJSON_AddBoolToObject(apj, "ok", s_ap_ok);
-    cJSON_AddStringToObject(apj, "pass_from", s_ap_pass_nvs ? "settings" : "build");
+    cJSON_AddStringToObject(apj, "pass_from", s_ap_pass_nvs ? "settings" : "none");   // T8: no password from the build any more
+    cJSON_AddBoolToObject(apj, "open", s_ap_ok && s_ap_cfg.ap.authmode == WIFI_AUTH_OPEN);
 
     cJSON *n = cJSON_AddObjectToObject(j, "net");
     cJSON_AddStringToObject(n, "mode", mode_name[mode & 3]);
@@ -1400,6 +1586,10 @@ static void net_status_json(cJSON *j)
     cJSON_AddBoolToObject(n, "home_configured", s_home_set);
     cJSON_AddStringToObject(n, "home_ssid", s_home_ssid);
     cJSON_AddBoolToObject(n, "home_seen", ns.home_seen);
+    // Why the home network is not joined (the last failed attempt): "", "not_found", "password", "refused", "other" + the IDF reason code.
+    const int hf = s_home_set && !s_sta_connected && !ns.temp ? s_home_fail : 0;
+    cJSON_AddStringToObject(n, "home_fail", setup_sta_why(hf));
+    cJSON_AddNumberToObject(n, "home_fail_reason", hf);
     cJSON_AddBoolToObject(n, "protected", busy != 0);
     cJSON_AddStringToObject(n, "protected_what", net_busy_name(busy));
     cJSON_AddBoolToObject(n, "install", (busy & NET_BUSY_INSTALL) != 0);
@@ -1617,9 +1807,9 @@ static cJSON *net_parse_body(httpd_req_t *req, char *body, size_t blen, const ch
 static void net_body_wipe(cJSON *j, char *body, size_t blen)
 {
     cJSON *p = cJSON_GetObjectItem(j, "pass");
-    if (cJSON_IsString(p)) memset(p->valuestring, 0, strlen(p->valuestring));
+    if (cJSON_IsString(p)) auth_wipe(p->valuestring, strlen(p->valuestring));   // T8: not memset - a store before free() is dropped
     cJSON_Delete(j);
-    memset(body, 0, blen);
+    auth_wipe(body, blen);
 }
 // S7: a protected operation is running - "busy" refusal (409) with its name. Call under s_net_mx.
 static bool net_busy_reply(httpd_req_t *req)
@@ -1664,7 +1854,20 @@ static esp_err_t h_wifi_body(httpd_req_t *req)
     }
     xSemaphoreTake(s_net_mx, portMAX_DELAY);
     if (net_busy_reply(req)) goto out;
-    if (nvs_set_home(ssid, pw) != ESP_OK) {                 // M0-S (M-3): not written - error, the network is not touched
+    if (!cfg_port_lock()) {                                 // T8: a frame 11 from the processor is changing the settings right now
+        httpd_resp_set_status(req, "409 Conflict");
+        httpd_resp_sendstr(req, "busy: settings are being changed by another request");
+        goto out;
+    }
+    if (!auth_choice_stored()) {                            // T8: reset by frame 11 op 5, waiting for the restart - a home network now
+        cfg_port_unlock();                                  // would bring the module up LOCKED instead of NEVER SET UP
+        httpd_resp_set_status(req, "409 Conflict");
+        httpd_resp_sendstr(req, "not allowed: the module was reset and waits for its restart");
+        goto out;
+    }
+    const esp_err_t we = nvs_set_home(ssid, pw);
+    cfg_port_unlock();
+    if (we != ESP_OK) {                                     // M0-S (M-3): not written - error, the network is not touched
         httpd_resp_set_status(req, "500 Internal Server Error");
         httpd_resp_sendstr(req, "nvs write failed");
         goto out;
@@ -1676,6 +1879,7 @@ static esp_err_t h_wifi_body(httpd_req_t *req)
         memset(s_tmp_pass, 0, sizeof(s_tmp_pass));
         s_tmp_ssid[0] = 0;
         portENTER_CRITICAL(&s_net_mux);
+        s_home_fail = 0;
         net_home_changed(&s_net, esp_timer_get_time());
         portEXIT_CRITICAL(&s_net_mux);
         sta_apply(ssid, pw);
@@ -1733,7 +1937,14 @@ static esp_err_t h_forget_body(httpd_req_t *req)
     if (!auth_ok(req)) return ESP_OK;
     xSemaphoreTake(s_net_mx, portMAX_DELAY);
     if (net_busy_reply(req)) goto out;
-    if (nvs_set_home(NULL, NULL) != ESP_OK) {   // M0-S (M-3): not erased - error, the network is not touched
+    if (!cfg_port_lock()) {                     // T8: a frame 11 from the processor is changing the settings right now
+        httpd_resp_set_status(req, "409 Conflict");
+        httpd_resp_sendstr(req, "busy: settings are being changed by another request");
+        goto out;
+    }
+    const esp_err_t we = nvs_set_home(NULL, NULL);
+    cfg_port_unlock();
+    if (we != ESP_OK) {                         // M0-S (M-3): not erased - error, the network is not touched
         httpd_resp_set_status(req, "500 Internal Server Error");
         httpd_resp_sendstr(req, "nvs write failed");
         goto out;
@@ -1744,6 +1955,7 @@ static esp_err_t h_forget_body(httpd_req_t *req)
         memset(s_tmp_pass, 0, sizeof(s_tmp_pass));
         s_tmp_ssid[0] = 0;
         portENTER_CRITICAL(&s_net_mux);
+        s_home_fail = 0;
         net_home_changed(&s_net, esp_timer_get_time());
         portEXIT_CRITICAL(&s_net_mux);
         sta_apply("", "");
@@ -1835,7 +2047,10 @@ static esp_err_t h_stay(httpd_req_t *req)
     if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK && httpd_query_key_value(q, "min", v, sizeof(v)) == ESP_OK) min = atoi(v);
     if (min < 0) min = 0;
     if (min > STAY_MAX_MIN) min = STAY_MAX_MIN;
-    s_stay_until_us = esp_timer_get_time() + min * 60000000LL;
+    const int64_t until = esp_timer_get_time() + min * 60000000LL;
+    portENTER_CRITICAL(&s_net_mux);                      // the supervisor (net_step) reads and writes the same moment
+    s_stay_until_us = until;
+    portEXIT_CRITICAL(&s_net_mux);
     return httpd_resp_sendstr(req, "ok");
 }
 
@@ -2126,9 +2341,10 @@ static esp_err_t h_test_panic(httpd_req_t *req)
 // 0.13.9: handlers that write the ESP flash - only when no FPGA design is loading, otherwise 409; for the duration of the request the launcher's LOAD gets
 // FS_E_BUSY (fl_busy_take_load). M0-A (review of M0, S-3): the request holds only s_flash_req; the flash writes in the bodies are each
 // in flash_wr_take()/flash_wr_give() (FW_OP), so that the module replies to the processor between them.
-static esp_err_t flash_wr_wrap(httpd_req_t *req, esp_err_t (*body)(httpd_req_t *))
+// T8 (return 2): the flag is taken by flash_req_enter() and given back by flash_req_leave(); a handler without a login (POST /api/setup)
+// takes it only after the whole body is received and parsed, so a slow or silent client cannot hold FPGA loads off.
+static bool flash_req_enter(httpd_req_t *req)
 {
-    if (!auth_ok(req)) return ESP_OK;
     bool ok;
     portENTER_CRITICAL(&s_fl_mux);
     ok = !s_fl_busy;
@@ -2137,12 +2353,22 @@ static esp_err_t flash_wr_wrap(httpd_req_t *req, esp_err_t (*body)(httpd_req_t *
     if (!ok) {
         s_grd_flash_busy++;
         httpd_resp_set_status(req, "409 Conflict");
-        return httpd_resp_sendstr(req, "busy: FPGA load from the instrument (no flash writes now)");
+        httpd_resp_sendstr(req, "busy: FPGA load from the instrument (no flash writes now)");
     }
-    esp_err_t e = body(req);
+    return ok;
+}
+static void flash_req_leave(void)
+{
     portENTER_CRITICAL(&s_fl_mux);
     s_flash_req--;
     portEXIT_CRITICAL(&s_fl_mux);
+}
+static esp_err_t flash_wr_wrap(httpd_req_t *req, esp_err_t (*body)(httpd_req_t *))
+{
+    if (!auth_ok(req)) return ESP_OK;
+    if (!flash_req_enter(req)) return ESP_OK;
+    esp_err_t e = body(req);
+    flash_req_leave();
     return e;
 }
 static esp_err_t update_locked(httpd_req_t *req)
@@ -2159,23 +2385,355 @@ static esp_err_t h_forget(httpd_req_t *req) { return flash_wr_wrap(req, h_forget
 static esp_err_t h_confirm(httpd_req_t *req) { return flash_wr_wrap(req, h_confirm_body); }
 static esp_err_t h_fan(httpd_req_t *req) { return flash_wr_wrap(req, h_fan_body); }
 
+// ---------- T8: first setup and password change (the T8 specification §2.1; rules and NVS order - auth_logic.c) ----------
+// No password ever goes into a reply or the log. The request body and the parsed copies are wiped before the reply.
+#define PW_BODY_MAX 512         // two passwords of 63, a network name of 32 (escaped: 64) and its password of 64, with the keys
+#define PW_BODY_S   5           // the whole body of a password request arrives within this many seconds
+
+// The body must be one flat JSON object: outside strings exactly one '{' and no '['. cJSON parses nested values by recursion; without
+// this check a body made of brackets would run the HTTP task out of stack - and POST /api/setup is open to anyone on the setup network.
+static bool pw_json_flat(const char *s)
+{
+    bool in = false;
+    int open = 0;
+    for (; *s; s++) {
+        if (in) {
+            if (*s == '\\' && s[1]) s++;
+            else if (*s == '"') in = false;
+        } else if (*s == '"') in = true;
+        else if (*s == '[' || (*s == '{' && ++open > 1)) return false;
+    }
+    return open == 1;
+}
+// A string member: *p = NULL when absent; false when present but not a string.
+static bool pw_member(const cJSON *j, const char *key, const char **p, size_t *n)
+{
+    const cJSON *it = cJSON_GetObjectItem(j, key);
+    *p = NULL;
+    *n = 0;
+    if (!it) return true;
+    if (!cJSON_IsString(it) || !it->valuestring) return false;
+    *p = it->valuestring;
+    *n = strlen(it->valuestring);
+    return true;
+}
+// The body of a password request, with one time limit for the whole of it (PW_BODY_S; the server's own limit, HTTP_RECV_S, is per
+// piece: a client that sends a byte now and then would hold the only HTTP task for hours). Returns the length or -1.
+static int pw_recv(httpd_req_t *req, char *buf, size_t len)
+{
+    buf[0] = 0;
+    if (req->content_len >= len) return -1;
+    const int fd = httpd_req_to_sockfd(req);
+    const int64_t end = esp_timer_get_time() + PW_BODY_S * 1000000LL;
+    struct timeval tv = {.tv_sec = 1};
+    size_t got = 0;
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    while (got < req->content_len && esp_timer_get_time() < end) {
+        const int r = httpd_req_recv(req, buf + got, req->content_len - got);
+        if (r == HTTPD_SOCK_ERR_TIMEOUT) continue;
+        if (r <= 0) break;
+        got += r;
+    }
+    tv.tv_sec = HTTP_RECV_S;
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    buf[got] = 0;
+    return got == req->content_len ? (int)got : -1;
+}
+static cJSON *pw_parse(httpd_req_t *req, char *body, size_t blen)
+{
+    if (pw_recv(req, body, blen) < 0 || !pw_json_flat(body)) return NULL;
+    return cJSON_Parse(body);
+}
+static void pw_wipe(cJSON *j, char *body, size_t blen)
+{
+    for (cJSON *c = j ? j->child : NULL; c; c = c->next)
+        if (cJSON_IsString(c) && c->valuestring) auth_wipe(c->valuestring, strlen(c->valuestring));
+    cJSON_Delete(j);
+    auth_wipe(body, blen);
+}
+// Result of auth_setup / auth_change as an HTTP reply; the reason of a refusal names the rule, never the value.
+static esp_err_t pw_reply(httpd_req_t *req, int e, enum auth_why why, const char *ok_json)
+{
+    switch (e) {
+    case UPD_OK:
+        httpd_resp_set_type(req, "application/json");
+        return httpd_resp_sendstr(req, ok_json);
+    case UPD_E_BAD_ARG:
+        httpd_resp_set_status(req, "400 Bad Request");
+        return httpd_resp_sendstr(req, auth_why_text(why));
+    case UPD_E_BUSY_UPDATE:
+        httpd_resp_set_status(req, "409 Conflict");
+        return httpd_resp_sendstr(req, "busy: module update in progress (no settings change now)");
+    case UPD_E_BUSY_FPGA:
+        httpd_resp_set_status(req, "409 Conflict");
+        return httpd_resp_sendstr(req, "busy: FPGA load from the instrument (no flash writes now)");
+    case UPD_E_BUSY_OTHER:
+        httpd_resp_set_status(req, "409 Conflict");
+        return httpd_resp_sendstr(req, "busy: settings are being changed by another request");
+    case UPD_E_STATE:
+        httpd_resp_set_status(req, "409 Conflict");
+        return httpd_resp_sendstr(req, "not allowed: this module is already set up or its storage cannot be read; restart the module");
+    default:
+        httpd_resp_set_status(req, "500 Internal Server Error");
+        return httpd_resp_sendstr(req, "nvs write failed");
+    }
+}
+
+// GET / in NEVER SET UP: the first-setup page, no login.
+static esp_err_t h_setup_page(httpd_req_t *req)
+{
+    if (!req_local_ok(req)) return ESP_OK;
+    httpd_resp_set_type(req, "text/html; charset=utf-8");
+    httpd_resp_set_hdr(req, "X-Frame-Options", "DENY");   // the page is never shown inside a page of another site
+    return httpd_resp_send(req, setup_html_start, setup_html_end - setup_html_start);
+}
+// The working name of the access point (after the setup): DPOS-ESP-XXXX with the same two bytes as the setup network.
+static void ap_work_name(char *b, size_t n)
+{
+    uint8_t mac[6] = {0};
+    esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
+    snprintf(b, n, "DPOS-ESP-%02X%02X", mac[4], mac[5]);
+}
+// GET /api/setup: state, version, the name of the setup network and its security mode in force, the name the access point gets after
+// the setup. No passwords, no line state.
+static esp_err_t h_setup_get(httpd_req_t *req)
+{
+    char m[256], wn[20];
+    if (!req_local_ok(req)) return ESP_OK;
+    ap_work_name(wn, sizeof(wn));
+    snprintf(m, sizeof(m), "{\"state\":\"%s\",\"version\":\"%s\",\"ap\":\"%s\",\"ap_auth\":\"%s\",\"ap_after\":\"%s\",\"host\":\"%s.local\"}",
+             auth_state_name(auth_state_now()), esp_app_get_description()->version, (char *)s_ap_cfg.ap.ssid, ap_auth_name(), wn, s_own_name);
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_sendstr(req, m);
+}
+// GET /api/setup/scan: the networks in reach, for the first-setup page; no login, NEVER SET UP only (the route exists in no other
+// state). Never waits: the first request starts a search and answers "scanning", later ones answer "scanning" until the driver is done,
+// then the list. One search at a time; a new one not earlier than SETUP_SCAN_GAP_S after the previous one; none during an FPGA load, a
+// module update or an install (the reply then is the last list, state "busy"). The reply is bounded (SETUP_SCAN_JSON); the names are
+// escaped. Nothing here takes a lock of the SPI link, the flash or the settings.
+static esp_err_t h_setup_scan(httpd_req_t *req)
+{
+    static char out[SETUP_SCAN_JSON];          // one HTTP task
+    static struct setup_list l;
+    if (!req_local_ok(req)) return ESP_OK;
+    if (auth_state_now() != AUTH_NEVER_SET_UP) {
+        httpd_resp_set_status(req, "409 Conflict");
+        return httpd_resp_sendstr(req, "not allowed in this state");
+    }
+    const int64_t now = esp_timer_get_time();
+    const bool busy = net_busy_now() != 0;
+    portENTER_CRITICAL(&s_net_mux);
+    int d = setup_scan_decide(&s_scan, now, busy);
+    if (d == SETUP_SC_START) { s_scan.running = true; s_scan.start_us = now; }   // claimed here: a second request cannot start another
+    portEXIT_CRITICAL(&s_net_mux);
+    if (d == SETUP_SC_START) {
+        wifi_scan_config_t sc = {.show_hidden = false, .scan_type = WIFI_SCAN_TYPE_ACTIVE,
+                                 .scan_time = {.active = {.min = 0, .max = SETUP_SCAN_CHAN_MS}, .passive = SETUP_SCAN_CHAN_MS},
+                                 .home_chan_dwell_time = SETUP_SCAN_HOME_MS};
+        if (esp_wifi_scan_start(&sc, false) != ESP_OK) {     // not blocking: the end comes as WIFI_EVENT_SCAN_DONE
+            portENTER_CRITICAL(&s_net_mux);
+            s_scan.running = false;
+            s_scan.end_us = now;                             // the pause applies after a refusal too
+            portEXIT_CRITICAL(&s_net_mux);
+            d = SETUP_SC_BUSY;
+        } else d = SETUP_SC_RUNNING;
+    }
+    portENTER_CRITICAL(&s_net_mux);
+    l = s_scan_list;
+    const int age = s_scan.have ? (int)((now - s_scan.end_us) / 1000000LL) : -1;
+    portEXIT_CRITICAL(&s_net_mux);
+    const int n = setup_list_json(out, sizeof(out), &l, d == SETUP_SC_RUNNING ? "scanning" : d == SETUP_SC_BUSY ? "busy" : "done", age);
+    if (n < 0) {
+        httpd_resp_set_status(req, "500 Internal Server Error");
+        return httpd_resp_sendstr(req, "list too long");
+    }
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_send(req, out, n);
+}
+// POST /api/setup {"admin_pass","ap_pass"[,"ssid","pass"]}: NEVER SET UP -> SET UP. Both passwords must be named; an empty string is
+// the choice "no password" (project decision 2026-12-25). "ssid" (optional) is the home network, "pass" its password. The NVS writes
+// and their order - auth_logic.c auth_setup. Then the reply, then a restart through restart_later (as /api/reboot: it waits for an
+// FPGA load and for the key). The reply says what was saved and how the module is reached after the restart; no password is in it.
+// Once per start: with a login choice in the storage - written by this handler or by the processor - auth_setup refuses (409).
+static esp_err_t h_setup_post(httpd_req_t *req)
+{
+    char body[PW_BODY_MAX + 1];
+    struct auth_setup_in in = {0};
+    const char *wp = NULL;
+    enum auth_why why = AUTH_WHY_OK;
+    bool home = false;
+    if (!req_local_ok(req)) return ESP_OK;
+    if (auth_state_now() != AUTH_NEVER_SET_UP) {
+        httpd_resp_set_status(req, "409 Conflict");
+        return httpd_resp_sendstr(req, "not allowed in this state");
+    }
+    cJSON *j = pw_parse(req, body, sizeof(body));           // the whole body first: nothing is held while a client is slow
+    const bool ok = j && pw_member(j, "admin_pass", &in.admin, &in.an) && pw_member(j, "ap_pass", &in.ap, &in.apn) && in.admin && in.ap &&
+                    pw_member(j, "ssid", &in.ssid, &in.sn) && pw_member(j, "pass", &wp, &in.wn) && (in.ssid || !wp);
+    if (!ok) {
+        pw_wipe(j, body, sizeof(body));
+        httpd_resp_set_status(req, "400 Bad Request");
+        return httpd_resp_sendstr(req, "need {\"admin_pass\", \"ap_pass\"} (an empty string: no password) and, for a home network, {\"ssid\", \"pass\"}");
+    }
+    in.wpass = wp ? wp : "";
+    if (!flash_req_enter(req)) {                            // 409 sent
+        pw_wipe(j, body, sizeof(body));
+        return ESP_OK;
+    }
+    const int e = auth_setup(&in, &why, &home);
+    flash_req_leave();
+    const bool with_home = in.ssid != NULL, open_ap = in.apn == 0, open_login = in.an == 0;
+    pw_wipe(j, body, sizeof(body));
+    char okj[224], wn[20];
+    ap_work_name(wn, sizeof(wn));
+    snprintf(okj, sizeof(okj), "{\"result\":\"saved\",\"home\":\"%s\",\"ap\":\"%s\",\"ap_open\":%s,\"login\":%s,\"host\":\"%s.local\",\"ap_ip\":\"192.168.4.1\"}",
+             !with_home ? "none" : home ? "saved" : "not_saved", wn, open_ap ? "true" : "false", open_login ? "false" : "true", s_own_name);
+    const esp_err_t r = pw_reply(req, e, why, okj);
+    if (e == UPD_OK) s_after_setup = AFTER_SETUP_MAGIC;     // the start that follows gets the long margin before sleep (app_main)
+    if (e == UPD_OK) xTaskCreate(restart_later, "rst", 2048, NULL, 5, NULL);
+    return r;
+}
+// POST /api/passwords {"admin_pass"?, "ap_pass"?}: SET UP, with the login (when one is set). Only the named keys are written; an empty
+// string removes that password (stored as the choice "none"). In force after a restart.
+static esp_err_t h_passwords(httpd_req_t *req)
+{
+    if (!auth_ok(req)) return ESP_OK;
+    char body[PW_BODY_MAX + 1];
+    const char *ad = NULL, *ap = NULL;
+    size_t an = 0, apn = 0;
+    enum auth_why why = AUTH_WHY_OK;
+    cJSON *j = pw_parse(req, body, sizeof(body));           // as /api/setup: the body before the flash-request flag
+    const bool ok = j && pw_member(j, "admin_pass", &ad, &an) && pw_member(j, "ap_pass", &ap, &apn);
+    if (!ok) {
+        pw_wipe(j, body, sizeof(body));
+        httpd_resp_set_status(req, "400 Bad Request");
+        return httpd_resp_sendstr(req, "need {\"admin_pass\"} and/or {\"ap_pass\"}: a password, or an empty string to remove it");
+    }
+    if (!flash_req_enter(req)) {
+        pw_wipe(j, body, sizeof(body));
+        return ESP_OK;
+    }
+    const int e = auth_change(ad, an, ap, apn, &why);
+    flash_req_leave();
+    if (e == UPD_OK && ad) {
+        // The login changed or was removed (in force after the restart): every other session of the page is closed at once; the one
+        // this request came with stays open until the restart - the old password is still the one in force, and without a session
+        // the person could not press "Restart". A request with the password in a header (a PC program) closes all.
+        char tok[2 * SETUP_TOKEN_LEN + 1];
+        session_tok(req, tok);
+        setup_sess_keep(s_sess, tok[0] ? tok : NULL, strlen(tok));
+        auth_wipe(tok, sizeof(tok));
+    }
+    pw_wipe(j, body, sizeof(body));
+    return pw_reply(req, e, why, "{\"result\":\"saved\",\"restart_needed\":true}");
+}
+
+// POST /api/login {"pass"}: the login page. A right password opens a session: a random token (esp_random - the radio is on) in a
+// cookie that scripts cannot read and that is not sent with requests of other sites. After a wrong password no attempt is judged for
+// SETUP_LOGIN_PAUSE_MS (429) - nothing waits, the single HTTP task is not held. No password in the reply or the log.
+static esp_err_t h_login(httpd_req_t *req)
+{
+    static char ck[2 * SETUP_TOKEN_LEN + 64];              // the header value must live until the reply is sent; one HTTP task
+    char body[PW_BODY_MAX + 1], hex[2 * SETUP_TOKEN_LEN + 1];
+    const char *pw = NULL;
+    size_t pn = 0;
+    if (!req_local_ok(req)) return ESP_OK;
+    httpd_resp_set_type(req, "application/json");
+    if (auth_open()) return httpd_resp_sendstr(req, "{\"result\":\"open\"}");
+    const int64_t now = esp_timer_get_time();
+    const bool may = setup_login_may(s_login_fail_us, now);
+    if (!s_auth_set || !may) {
+        httpd_resp_set_status(req, s_auth_set ? "429 Too Many Requests" : "401 Unauthorized");
+        return httpd_resp_sendstr(req, s_auth_set ? "{\"result\":\"wait\"}" : "{\"result\":\"refused\"}");
+    }
+    cJSON *j = pw_parse(req, body, sizeof(body));
+    const bool ok = j && pw_member(j, "pass", &pw, &pn) && pw && auth_ct_equal(pw, pn, s_admin_pw, strlen(s_admin_pw));
+    pw_wipe(j, body, sizeof(body));
+    if (!ok) {
+        s_login_fail_us = now;
+        httpd_resp_set_status(req, "401 Unauthorized");
+        return httpd_resp_sendstr(req, "{\"result\":\"wrong\"}");
+    }
+    uint32_t r[SETUP_TOKEN_LEN / 4];
+    uint8_t tok[SETUP_TOKEN_LEN];
+    for (size_t i = 0; i < sizeof(r) / sizeof(r[0]); i++) r[i] = esp_random();
+    memcpy(tok, r, sizeof(tok));
+    setup_sess_new(s_sess, tok, hex);
+    snprintf(ck, sizeof(ck), SETUP_COOKIE "=%s; Path=/; HttpOnly; SameSite=Strict", hex);
+    auth_wipe(r, sizeof(r));
+    auth_wipe(tok, sizeof(tok));
+    auth_wipe(hex, sizeof(hex));
+    httpd_resp_set_hdr(req, "Set-Cookie", ck);
+    const esp_err_t e = httpd_resp_sendstr(req, "{\"result\":\"ok\"}");
+    auth_wipe(ck, sizeof(ck));
+    return e;
+}
+// POST /api/logout: closes the session of the cookie that came with the request.
+static esp_err_t h_logout(httpd_req_t *req)
+{
+    char tok[2 * SETUP_TOKEN_LEN + 1];
+    if (!req_local_ok(req)) return ESP_OK;
+    if (session_tok(req, tok)) {
+        setup_sess_drop(s_sess, tok, strlen(tok));
+    }
+    auth_wipe(tok, sizeof(tok));
+    httpd_resp_set_hdr(req, "Set-Cookie", SETUP_COOKIE "=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict");
+    return httpd_resp_sendstr(req, "ok");
+}
+
+// T8: the admin password in force is read from NVS once - in SET UP only. Otherwise no login is accepted.
+static void auth_load(void)
+{
+    char pw[AUTH_PASS_BUF];
+    s_auth_set = false;
+    if (auth_admin_get(pw, sizeof(pw))) {
+        memcpy(s_admin_pw, pw, sizeof(s_admin_pw));     // the same password for the web login and port 5350 (spilink.c sl_auth_line_ok)
+        s_auth_set = true;
+    }
+    auth_wipe(pw, sizeof(pw));
+}
+
+// The module's own name "dpos-esp-xxxx.local" (the bytes of DPOS-ESP-XXXX): a second mDNS name next to "dpos-esp", which another
+// module on the same network may already hold. It is announced with one address - the one in the home network when the module is
+// in it, else the one of its access point - and follows a change of that address (supervisor, every 2 s).
+static void mdns_own_update(void)
+{
+    if (!s_mdns_up || !s_own_name[0]) return;
+    esp_netif_ip_info_t ii = {0};
+    uint32_t ip = 0;
+    if (s_sta_connected && s_sta && esp_netif_get_ip_info(s_sta, &ii) == ESP_OK) ip = ii.ip.addr;
+    else if (s_ap_on && s_ap && esp_netif_get_ip_info(s_ap, &ii) == ESP_OK) ip = ii.ip.addr;
+    if (!ip || ip == s_mdns_ip) return;
+    mdns_ip_addr_t a = {0};
+    a.addr.type = ESP_IPADDR_TYPE_V4;
+    a.addr.u_addr.ip4.addr = ip;
+    const esp_err_t e = s_mdns_own ? mdns_delegate_hostname_set_address(s_own_name, &a) : mdns_delegate_hostname_add(s_own_name, &a);
+    if (e != ESP_OK) return;                              // next time
+    s_mdns_own = true;
+    s_mdns_ip = ip;
+}
+
+// T8 (§2.1): one of three route tables, chosen by the start-up state. SET UP - everything, with the login; NEVER SET UP - only the
+// setup page and /api/setup; LOCKED - nothing (every request gets 404). The state does not change until the next start.
 static void web_start(void)
 {
-    char raw[64];
-    unsigned char b64[64];
-    size_t olen;
-    snprintf(raw, sizeof(raw), "%s:%s", SECRET_ADMIN_USER, SECRET_ADMIN_PASS);
-    mbedtls_base64_encode(b64, sizeof(b64), &olen, (unsigned char *)raw, strlen(raw));
-    snprintf(s_auth, sizeof(s_auth), "Basic %.*s", (int)olen, b64);
+    const enum auth_state as = auth_state_now();
+    if (as == AUTH_SET_UP) auth_load();
 
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 8192;
     cfg.max_uri_handlers = 56;          // M0-B (review S-3): was 40 with 40 handlers - margin; every registration is checked
-    cfg.recv_wait_timeout = 30;
+    cfg.recv_wait_timeout = HTTP_RECV_S;
     cfg.lru_purge_enable = true;
     httpd_handle_t srv;
     ESP_ERROR_CHECK(httpd_start(&srv, &cfg));
-    const httpd_uri_t uris[] = {
+    static const httpd_uri_t setup_uris[] = {                  // NEVER SET UP
+        {.uri = "/", .method = HTTP_GET, .handler = h_setup_page},
+        {.uri = "/api/setup", .method = HTTP_GET, .handler = h_setup_get},
+        {.uri = "/api/setup", .method = HTTP_POST, .handler = h_setup_post},
+        {.uri = "/api/setup/scan", .method = HTTP_GET, .handler = h_setup_scan},
+    };
+    const httpd_uri_t uris[] = {                               // SET UP
         {.uri = "/", .method = HTTP_GET, .handler = h_index},
         {.uri = "/api/status", .method = HTTP_GET, .handler = h_status},
         {.uri = "/api/pins/sample", .method = HTTP_GET, .handler = h_sample},
@@ -2221,18 +2779,26 @@ static void web_start(void)
         {.uri = "/api/button/release", .method = HTTP_POST, .handler = h_button_release},   // M1-A: "release key"
 #endif
         {.uri = "/update", .method = HTTP_POST, .handler = h_update},
+        {.uri = "/api/passwords", .method = HTTP_POST, .handler = h_passwords},     // T8
+        {.uri = "/api/login", .method = HTTP_POST, .handler = h_login},             // login page: one field, the password
+        {.uri = "/api/logout", .method = HTTP_POST, .handler = h_logout},
     };
-    for (int i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) {
-        esp_err_t re = httpd_register_uri_handler(srv, &uris[i]);
+    const httpd_uri_t *tab = as == AUTH_SET_UP ? uris : as == AUTH_NEVER_SET_UP ? setup_uris : NULL;
+    const int ntab = as == AUTH_SET_UP ? (int)(sizeof(uris) / sizeof(uris[0]))
+                   : as == AUTH_NEVER_SET_UP ? (int)(sizeof(setup_uris) / sizeof(setup_uris[0])) : 0;
+    for (int i = 0; i < ntab; i++) {
+        esp_err_t re = httpd_register_uri_handler(srv, &tab[i]);
         if (re != ESP_OK) {             // M0-B (review S-3): refusal - to the log and to /api/status "http_uri_failed"
             s_http_uri_failed++;
-            ESP_LOGE(TAG, "handler %s not registered: %s", uris[i].uri, esp_err_to_name(re));
+            ESP_LOGE(TAG, "handler %s not registered: %s", tab[i].uri, esp_err_to_name(re));
         }
     }
 
-    if (mdns_init() == ESP_OK) {
+    if (as != AUTH_LOCKED && mdns_init() == ESP_OK) {          // T8 §2.3: LOCKED does not announce itself
         mdns_hostname_set("dpos-esp");
         mdns_service_add(NULL, "_http", "_tcp", 80, NULL, 0);
+        s_mdns_up = true;
+        mdns_own_update();                                 // the own name, as soon as the module has an address
     }
 }
 
@@ -2253,6 +2819,20 @@ static unsigned net_busy_now(void)
 // Network supervisor step: decision by net_decide, execution here (outside the critical section; target changes - under s_net_mx).
 static void net_step(int64_t now, int clients)
 {
+    // First setup (setup_logic.h): on a start that is not a wake-up from sleep, a client on the module's access point keeps it awake
+    // while the module is not set up, has no home network or has not reached it since the start - up to SETUP_AWAKE_MAX_S from the
+    // start. A module that reached its home network, or that was woken by the instrument, sleeps as before.
+    portENTER_CRITICAL(&s_net_mux);
+    const bool seen = s_net.home_seen;
+    portEXIT_CRITICAL(&s_net_mux);
+    const enum auth_state as = auth_state_now();
+    const bool window = s_boot_awake && (as == AUTH_NEVER_SET_UP || (as == AUTH_SET_UP && (!s_home_set || !seen)));
+    portENTER_CRITICAL(&s_net_mux);                      // read and write as one step: /api/stay may set the moment meanwhile
+    s_stay_until_us = setup_stay_until(s_stay_until_us, now, clients, window);
+    portEXIT_CRITICAL(&s_net_mux);
+    if (!s_radio) return;                                // T8: no storage - the Wi-Fi driver is not started (LOCKED)
+    mdns_own_update();                                   // the own mDNS name follows the address of the module
+    scan_watch(now);                                     // first-setup page: a search has a time limit and yields to protected operations
     if (xSemaphoreTake(s_net_mx, 0) != pdTRUE) return;   // a network change command is in progress - step next time
     struct net_in in = {.now_us = now, .home_set = s_home_set, .ap_on = s_ap_on, .ap_ok = s_ap_ok, .ap_clients = clients,
                         .busy = net_busy_now()};
@@ -2347,12 +2927,12 @@ void app_main(void)
     if (!s_log) s_log = calloc(1, LOG_SIZE);
     if (s_log) s_log_next = esp_log_set_vprintf(log_vprintf);
     esp_log_level_set("wifi", ESP_LOG_WARN);   // otherwise service messages push the log out within a minute
-    esp_err_t e = nvs_flash_init();
-    if (e == ESP_ERR_NVS_NO_FREE_PAGES || e == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        nvs_flash_erase();
-        e = nvs_flash_init();
-    }
-    ESP_ERROR_CHECK(e);
+    // T8 (D8, §1.2): the storage is never erased at start and a failure does not restart the module. With an automatic erase a fitted,
+    // set-up module could silently become NEVER SET UP and raise the public access point; a restart would repeat for ever. A storage
+    // that cannot be read means LOCKED: no login, no access point; the way out is frame 11 op 5 over the wire.
+    const esp_err_t nvs_e = nvs_flash_init();
+    if (nvs_e != ESP_OK) ESP_LOGE(TAG, "settings storage: %s — the module is locked", esp_err_to_name(nvs_e));
+    auth_start(nvs_e == ESP_OK);   // the state is decided once, here; it changes only at the next start
 
     if (esp_reset_reason() != ESP_RST_DEEPSLEEP) s_stay_until_us = SLEEP_GRACE_S * 1000000LL;
 
@@ -2369,6 +2949,17 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     wifi_start();
+    // First setup: a module that is not set up, or is set up without a home network, gets SETUP_GRACE_S instead of SLEEP_GRACE_S after
+    // a start that is not a wake-up - time for a person to join its network and fill in the page (setup_logic.h).
+    // The same after power was applied (a module that is fitted is fed from the battery all the time and woken by the instrument:
+    // power-up is the bench, before the module is wired in) and on the start that follows the first setup.
+    s_boot_awake = esp_reset_reason() != ESP_RST_DEEPSLEEP;
+    const bool after_setup = esp_reset_reason() == ESP_RST_SW && s_after_setup == AFTER_SETUP_MAGIC;
+    s_after_setup = 0;
+    // Not after a restart by the supply dropping (the chip names it: ESP_RST_BROWNOUT): on a nearly empty battery that could repeat.
+    if (esp_reset_reason() != ESP_RST_BROWNOUT && (esp_reset_reason() == ESP_RST_POWERON || after_setup ||
+        (s_boot_awake && (auth_state_now() == AUTH_NEVER_SET_UP || (auth_state_now() == AUTH_SET_UP && !s_home_set)))))
+        s_stay_until_us = SETUP_GRACE_S * 1000000LL;
     web_start();
     xTaskCreate(monitor_task, "mon", 4096, NULL, 3, NULL);
     ESP_LOGI(TAG, "version %s, start: %s, partition %s%s", esp_app_get_description()->version, reset_name(esp_reset_reason()),

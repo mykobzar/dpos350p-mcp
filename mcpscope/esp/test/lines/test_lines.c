@@ -1,10 +1,9 @@
 // M0-A: test of the ESP module's lines to the device, on the PC, running the real firmware code (per the ESP module and board specs and the project rules).
-// Build and run — run.sh (copies main/*.c and *.h, except secrets.h, into a temporary folder and builds with IDF stubbed).
+// Build and run — run.sh (copies main/*.c and *.h into a temporary folder and builds with IDF stubbed).
 // The scenario is a priority-30 task ("the world around the ESP module": device power, PC requests, CPU frames, crashes).
 // Rules checked at all times (sim.c lines_track): Lin-6 (CS, CLK, MOSI, TDO, SDA, SCL — never outputs and without pulls),
 // RESET — never 1, JTAG and MISO — do not start driving with the device off, pulls — only allowed ones; durations.
 // Lin-7 (pull-up with the device off) — by the longest duration pu_off_max, limit PU_OFF_MAX.
-#include "secrets.h"
 // M0.1-B (B2-3 review): points "inside window opening" are counted from s_sl.win_try (opening attempt); sources before M0.1-B rework 2
 // lack this field — run them with TEST_CFLAGS=-DWIN_TRY=windows (then windows was counted at the same place).
 #ifndef WIN_TRY
@@ -118,12 +117,21 @@ static void c4_cmd(uint32_t op, uint32_t crc, uint32_t user, uint32_t key_ms, ui
 }
 static uint32_t rd32(const uint8_t *b, int i) { uint32_t v; memcpy(&v, b + 4 * i, 4); return v; }
 
+// A fitted module: a home network is in its settings. The first-setup window (SETUP_GRACE_S, a client on the access point keeps the
+// module awake) applies only to a module that is not set up or has no home network; the sleep scenarios below are about a fitted one.
+static void nvs_put(const char *ns, const char *key, const char *val);
+// The start of these scenarios is a restart by the supply dropping (ESP_RST_BROWNOUT), not power being applied: after power-up - and
+// a reset by the EN pin is power-up for the C5 (reset_reason.c) - every module stays awake 10 min (the bench, before the module is
+// wired in - scenario t8_bench_power); the 2 min of SLEEP_GRACE_S are for the other starts.
+static void fitted(void) { nvs_put("wifi", "ssid", "home-not-on-air"); nvs_put("wifi", "pass", "homepass1"); S->reboot_pending = ESP_RST_BROWNOUT; }
+
 // ================= A. Startup: Lin-1, Lin-2, Lin-7 =================
 // A1: power applied to the ESP module with the device off — 2 minutes without sleep (SLEEP_GRACE_S), then sleep, and 10 minutes of sleep.
 // Fails on 0.13.11: the TMS pull-up is enabled by pins_safe() without checking RESET (main.c:154-157) and is kept during sleep
 // (rtc_gpio_isolate on C5 clears only the LP pull, while the pin is digital).
 static void sc_boot_off(void)
 {
+    fitted();
     wait_boot();
     QUIET("after startup");
     TMS_RULE("after startup");
@@ -159,6 +167,7 @@ static void sc_boot_on(void)
 // A3: device powered off after the startup window — 5 s without sleep, then sleep; powered on — wake-up, startup, pull-up per RESET = 1.
 static void sc_sleep_wake(void)
 {
+    fitted();
     dev(1);
     wait_boot();
     WMS(130000);
@@ -451,6 +460,7 @@ static void sc_jtag_preempt_off(void)
 // digital reset: power-up, RTC watchdog, wake from sleep.
 static void sc_boot_residual(void)
 {
+    fitted();
     WMS(121);                         // right after the early hook
     EXPECT(!line_pu(L_TMS) && !line_pu(L_CS), "B-1: after the early hook, pulls TMS %d, CS %d", line_pu(L_TMS), line_pu(L_CS));
     wait_boot();
@@ -1567,6 +1577,7 @@ static void sc_nvs_fail(void)
 // V4: sleep at a driving point: the key (/api/button for a long time) with the device off — sleep after 5 s releases the key.
 static void sc_sleep_btn(void)
 {
+    fitted();
     dev(1);
     wait_boot();
     WMS(125000);
@@ -1700,7 +1711,7 @@ static void sc_net_boot_ap(void)
     EXPECT(!ap_on(), "S4: on home network for 76 s, no clients — access point not taken down");
     EXPECT(status_has("\"mode\":\"home\"") && status_has("\"connected\":true") && status_has("\"ip\":\"192.168.1.10\""),
            "status: mode home, online, address");
-    EXPECT(dsc1(rep) && rd32(rep, 7) == 1 && (rd32(rep, 4) & (1u << 3)) && (int32_t)rd32(rep, 5) == -52 && rd32(rep, 6) == 0x0A0CA8C0,
+    EXPECT(dsc1(rep) && rd32(rep, 7) == 1 && (rd32(rep, 4) & (1u << 3)) && (int32_t)rd32(rep, 5) == -52 && rd32(rep, 6) == 0x0A01A8C0,
            "DSC1: mode 1, online, level, address");
     QUIET("after");
 }
@@ -2335,6 +2346,7 @@ static void sc_key_fail_erased(void)
 // off earlier; sleep waits for the key watcher (the series restarts after the glitch) — the key is released 5 s after the glitch, not by sleep.
 static void sc_key_sleep_glitch(void)
 {
+    fitted();
     dev(1);
     wait_boot();
     WMS(125000);
@@ -2532,6 +2544,7 @@ static void sc_key_netboot_wait(void)
 // Sleep during a hold: device off — sleep is postponed until the watcher releases the key (RESET = 0 for 5 s in a row); then sleep.
 static void sc_key_sleep_hold(void)
 {
+    fitted();
     dev(1);
     wait_boot();
     WMS(125000);
@@ -2748,7 +2761,1900 @@ static void sc_key_rule_torn(void)
     EXPECT(POST("/api/button/release") == 200 && !line_drive(L_BTN), "release");
 }
 
+// ================= T8: firmware without compiled-in passwords (the T8 specification §7.1, M4) =================
+// Every scenario before this block runs a set-up module: run_one() puts the test passwords into the model NVS. The scenarios below
+// take them out again to get NEVER SET UP and LOCKED.
+static void t8_nvs_del(const char *ns, const char *key)
+{
+    for (int i = 0; i < SIM_NVS; i++)
+        if (S->nvs[i].used && !strcmp(S->nvs[i].ns, ns) && !strcmp(S->nvs[i].key, key)) S->nvs[i].used = 0;
+}
+static const char *t8_nvs_val(const char *ns, const char *key)
+{
+    for (int i = 0; i < SIM_NVS; i++)
+        if (S->nvs[i].used && !strcmp(S->nvs[i].ns, ns) && !strcmp(S->nvs[i].key, key)) return S->nvs[i].s;
+    return NULL;
+}
+static void t8_never(void) { t8_nvs_del("espcfg", "admin_pass"); t8_nvs_del("espcfg", "ap_pass"); }
+// LOCKED as 0.15.0 leaves the storage: a home network and an access-point password, no admin password
+static void t8_locked(void) { t8_nvs_del("espcfg", "admin_pass"); nvs_put("wifi", "ssid", "home"); nvs_put("wifi", "pass", "homepass1"); }
+
+// One HTTP request with a chosen login. auth: 0 — no Authorization header; 1 — user and pass (NULL — the test ones); raw — the header
+// value as it is. Returns the status (0 — no server or the request was lost in a restart).
+static const char *t8_hdr_host, *t8_hdr_origin, *t8_hdr_cookie;   // Host, Origin and Cookie of the requests of http_as (NULL - the header is absent)
+static int http_as(int method, const char *uri_q, const char *body, int auth, const char *user, const char *pass, const char *raw, char **resp)
+{
+    if (resp) *resp = NULL;
+    if (S->httpd_task < 0 || S->t[S->httpd_task].state == T_FREE) return 0;
+    struct sim_http_req *q = calloc(1, sizeof(*q));
+    const char *qm = strchr(uri_q, '?');
+    snprintf(q->uri, sizeof(q->uri), "%.*s", qm ? (int)(qm - uri_q) : (int)strlen(uri_q), uri_q);
+    snprintf(q->query, sizeof(q->query), "%s", qm ? qm + 1 : "");
+    q->r.method = method; q->r.uri = q->uri; q->r.content_len = body ? strlen(body) : 0; q->r.handle = (httpd_handle_t)1;
+    q->body = body; q->body_len = body ? strlen(body) : 0;
+    q->auth = auth || raw; q->auth_user = user; q->auth_pass = pass; q->auth_raw = raw;
+    q->host = t8_hdr_host; q->origin = t8_hdr_origin; q->cookie = t8_hdr_cookie;
+    S->http_q[S->http_nq++] = q;
+    sim_wake_waiters(&S->http_q, 1);
+    const int64_t end = S->now + 60 * SEC;
+    while (!q->done && S->now < end) sim_block(q, end - S->now);
+    const int st = q->lost || !q->done ? 0 : q->status;
+    if (resp && q->resp) *resp = q->resp; else free(q->resp);
+    if (q->done) free(q);
+    return st;
+}
+static int t8_post(const char *uri, const char *body, char **resp) { return http_as(HTTP_POST, uri, body, 1, NULL, NULL, NULL, resp); }
+
+// The 43 routes of 0.15.0 (main.c web_start), written out here on their own: a route added to or dropped from the firmware table
+// does not change this list. The queries are the ones that would act if the handler were reached.
+struct t8_route { int method; const char *uri; };
+static const struct t8_route T8_OLD[] = {
+    {HTTP_GET, "/"}, {HTTP_GET, "/api/status"}, {HTTP_GET, "/api/pins/sample?ms=10"}, {HTTP_GET, "/api/log"}, {HTTP_GET, "/api/coredump"},
+    {HTTP_POST, "/api/coredump/erase"}, {HTTP_GET, "/api/scan"}, {HTTP_POST, "/api/wifi"}, {HTTP_POST, "/api/forget"},
+    {HTTP_POST, "/api/wifi/temp"}, {HTTP_POST, "/api/wifi/home"}, {HTTP_POST, "/api/install?on=1"}, {HTTP_POST, "/api/reboot"},
+    {HTTP_POST, "/api/ota/confirm"}, {HTTP_POST, "/api/ota/apply?len=4096&crc=0"}, {HTTP_POST, "/api/ota/cancel"}, {HTTP_GET, "/api/ota/state"},
+    {HTTP_POST, "/api/stay?min=10"}, {HTTP_POST, "/api/fan?pct=50&hz=25000"}, {HTTP_POST, "/api/jtag/idcode"},
+    {HTTP_POST, "/api/jtag/read?op=0x41&bits=32"}, {HTTP_POST, "/api/fpga/upload"}, {HTTP_POST, "/api/fpga/arm"},
+    {HTTP_POST, "/api/fpga/load?crc=1&user=1"}, {HTTP_POST, "/api/fpga/reload"}, {HTTP_GET, "/api/fpga/status"}, {HTTP_GET, "/api/speed"},
+    {HTTP_POST, "/api/band?b=2"}, {HTTP_POST, "/api/udp?ip=192.168.4.2&port=9&n=1"}, {HTTP_POST, "/api/spi/start"}, {HTTP_POST, "/api/spi/stop"},
+    {HTTP_GET, "/api/spi/stat"}, {HTTP_POST, "/api/reset"}, {HTTP_POST, "/api/test/panic?confirm=1"}, {HTTP_POST, "/api/wtest/start"},
+    {HTTP_POST, "/api/wtest/stop"}, {HTTP_GET, "/api/wtest/stat"}, {HTTP_POST, "/api/wtest/spi"}, {HTTP_POST, "/api/wifi/mode"},
+    {HTTP_GET, "/api/wifi/phy"}, {HTTP_POST, "/api/button?ms=1000"}, {HTTP_POST, "/api/button/release"}, {HTTP_POST, "/update?crc=00000000"},
+};
+#define T8_NOLD ((int)(sizeof(T8_OLD) / sizeof(T8_OLD[0])))
+_Static_assert(sizeof(T8_OLD) / sizeof(T8_OLD[0]) == 43, "the 43 routes of 0.15.0");
+#define HOME_PW_BODY "{\"ssid\":\"home\",\"pass\":\"homepass1\"}"
+
+static int t8_log_has(const char *needle)   // the firmware log buffer itself (GET /api/log exists only in SET UP)
+{
+    if (!s_log) return 0;
+    const size_t n = strlen(needle);
+    for (size_t i = 0; i + n <= LOG_SIZE; i++)
+        if (!memcmp(s_log + i, needle, n)) return 1;
+    return 0;
+}
+static int t8_log_len(void) { return s_log ? (int)(s_log_wrapped ? LOG_SIZE : s_log_pos) : 0; }
+
+// The counters of the lines after a run of requests: no output episode on any line to the device, no key press, no JTAG operation,
+// no RESET pulse, no restart, the "state" reply shows no output enabled and no line active without a command.
+struct t8_cnt { uint32_t presses, jtag_off, jtag_edges; int rst, boots, sample; };
+static struct t8_cnt t8_cnt_now(void)
+{
+    return (struct t8_cnt){s_btn_presses, s_ln_jtag_off, (uint32_t)(F.edges + F.edges_off), S->rst_tasks, S->boots, S->sample_n};
+}
+static void t8_lines_zero(int line, const char *where, struct t8_cnt c0)
+{
+    const struct t8_cnt c = t8_cnt_now();
+    if (drive_episodes()) sim_fail(line, "%s: lines to the device were driven (%d episodes, mask 0x%x)", where, drive_episodes(), any_drive());
+    if (c.presses != c0.presses) sim_fail(line, "%s: key pressed %u times", where, c.presses - c0.presses);
+    if (c.jtag_edges != c0.jtag_edges || c.jtag_off != c0.jtag_off || c.sample != c0.sample)
+        sim_fail(line, "%s: JTAG operation (TCK edges +%u, refused +%u, SAMPLE +%d)", where, c.jtag_edges - c0.jtag_edges,
+                 c.jtag_off - c0.jtag_off, c.sample - c0.sample);
+    if (S->ln[L_RESET].drive_n) sim_fail(line, "%s: RESET driven", where);
+    if (c.rst != c0.rst || c.boots != c0.boots) sim_fail(line, "%s: restart (tasks +%d, boots +%d)", where, c.rst - c0.rst, c.boots - c0.boots);
+    uint8_t rep[96];
+    spi_frame(7700 + (uint32_t)line, 5, NULL, 0, 0);
+    spi_reply(rep, 96);
+    if (rd32(rep, 13) != 0x314e4c44u || rd32(rep, 15) != 0 || rd32(rep, 18) != 0)
+        sim_fail(line, "%s: DLN1 0x%x, outputs 0x%x, \"without a command\" %u", where, rd32(rep, 13), rd32(rep, 15), rd32(rep, 18));
+}
+#define T8_LINES_ZERO(w, c0) t8_lines_zero(__LINE__, w, c0)
+
+// All 43 old routes: with the right login of a set-up module, with no login, with a wrong one. want_root — the status for "GET /".
+static void t8_scan_404(const char *where, int want_root)
+{
+    for (int i = 0; i < T8_NOLD; i++) {
+        const int want = !strcmp(T8_OLD[i].uri, "/") ? want_root : 404;
+        const char *body = T8_OLD[i].method == HTTP_POST ? HOME_PW_BODY : NULL;
+        int st = http_as(T8_OLD[i].method, T8_OLD[i].uri, body, 1, NULL, NULL, NULL, NULL);
+        EXPECT(st == want, "%s: %s with the login of a set-up module — %d (expected %d)", where, T8_OLD[i].uri, st, want);
+        st = http_as(T8_OLD[i].method, T8_OLD[i].uri, body, 0, NULL, NULL, NULL, NULL);
+        EXPECT(st == want, "%s: %s without a login — %d (expected %d)", where, T8_OLD[i].uri, st, want);
+        st = http_as(T8_OLD[i].method, T8_OLD[i].uri, body, 1, "admin", AUTH_SETUP_PASS, NULL, NULL);
+        EXPECT(st == want, "%s: %s with the published password — %d (expected %d)", where, T8_OLD[i].uri, st, want);
+    }
+}
+// Second barrier (§2): a handler of the full table reached in a state without a login refuses — also the header "" that equals
+// an expected header nobody built, and the first line "DPOSAUTH " that equals an expected line with no password.
+static void t8_barrier(const char *where)
+{
+    static const char *const RAW[] = {"", "Basic ", "Basic YWRtaW46", "Basic YWRtaW46dGVzdC1hZG1pbi1wYXNz"};   // "admin:", "admin:test-admin-pass"
+    for (int i = 0; i < 4; i++) {
+        struct sim_http_req q = {0};
+        q.auth = 1; q.auth_raw = RAW[i];
+        EXPECT(!auth_ok(&q.r) && q.status == 401, "%s: login accepted with the header \"%s\" (status %d)", where, RAW[i], q.status);
+        free(q.resp);
+    }
+    static const char *const LINE[] = {"DPOSAUTH ", "DPOSAUTH", "", "DPOSAUTH " SIM_ADMIN_PASS, "DPOSAUTH " AUTH_SETUP_PASS};
+    for (int i = 0; i < 5; i++)
+        EXPECT(!sl_auth_line_ok(LINE[i], strlen(LINE[i])), "%s: port 5350 line \"%s\" accepted", where, LINE[i]);
+    char pw[AUTH_PASS_BUF];
+    EXPECT(!auth_admin_get(pw, sizeof(pw)) && !s_auth_set && !s_admin_pw[0], "%s: an admin password is loaded", where);
+}
+
+// M4, NEVER SET UP: only the setup routes exist; the 42 other old routes — 404; port 5350 is not opened; the setup network is on air
+// with the published password; nothing is written, nothing is driven.
+static void sc_t8_never_routes(void)
+{
+    t8_never();
+    dev(1);
+    wait_boot();
+    WMS(22000);                                    // the supervisor has started the SPI link (sl_start_locked)
+    EXPECT(S->spi_init, "SPI link not started in NEVER SET UP");
+    EXPECT(auth_state_now() == AUTH_NEVER_SET_UP, "state %s", auth_state_name(auth_state_now()));
+    EXPECT(S->nuris == 4, "NEVER SET UP: %d routes registered (expected 4)", S->nuris);
+    EXPECT(S->tcp_tasks == 0, "NEVER SET UP: port 5350 opened (%d)", S->tcp_tasks);
+    const wifi_ap_config_t *c = &s_wcfg[WIFI_IF_AP].ap;
+    EXPECT(ap_on() && !strncmp((char *)c->ssid, "DPOS-SETUP-", 11) && strlen((char *)c->ssid) == 15, "setup network: on %d, name %s", ap_on(), (char *)c->ssid);
+    EXPECT(!strcmp((char *)c->password, AUTH_SETUP_PASS) && c->authmode == WIFI_AUTH_WPA2_WPA3_PSK, "setup network: password or mode (%d)", c->authmode);
+    EXPECT(S->ap_open_n == 0, "S6");
+    episodes_reset();
+    const struct t8_cnt c0 = t8_cnt_now();
+    const int w0 = S->nvs_writes;
+    t8_scan_404("NEVER SET UP", 200);
+    EXPECT(t8_post("/api/passwords", "{\"admin_pass\":\"new-admin-pass\"}", NULL) == 404, "NEVER SET UP: /api/passwords exists");
+    char *r = NULL;
+    int st = http_as(HTTP_GET, "/", NULL, 0, NULL, NULL, NULL, &r);
+    EXPECT(st == 200 && json_has(r, "setup"), "setup page without a login: %d", st);
+    free(r);
+    st = http_as(HTTP_GET, "/api/setup", NULL, 0, NULL, NULL, NULL, &r);
+    EXPECT(st == 200 && json_has(r, "\"state\":\"never_set_up\"") && json_has(r, "\"version\":") && json_has(r, "\"ap\":\"DPOS-SETUP-") && json_has(r, "\"ap_auth\":\"wpa2_wpa3\""),
+           "GET /api/setup: %d %s", st, r ? r : "-");
+    EXPECT(r && !strstr(r, AUTH_SETUP_PASS) && !strstr(r, "pass") && !strstr(r, "lines") && !strstr(r, "pins"), "GET /api/setup shows more than state, version, name: %s", r ? r : "-");
+    free(r);
+    t8_barrier("NEVER SET UP");
+    WMS(1000);
+    EXPECT(S->nvs_writes == w0 && S->nvs_erased_n == 0, "NEVER SET UP: storage written (%d) or erased (%d)", S->nvs_writes - w0, S->nvs_erased_n);
+    EXPECT(S->tcp_tasks == 0, "port 5350 opened after the requests");
+    EXPECT(S->mdns_inits == 1, "NEVER SET UP: the setup page is not announced by name (mDNS %d)", S->mdns_inits);
+    EXPECT(!t8_log_has(AUTH_SETUP_PASS) && t8_log_len() > 0 && t8_log_has("never_set_up"), "log: empty (%d) or holds the published password", t8_log_len());
+    T8_LINES_ZERO("NEVER SET UP, all routes", c0);
+    uint8_t rep[96];
+    EXPECT(dsc1(rep) && (rd32(rep, 4) & (1u << 8)) && !(rd32(rep, 4) & (1u << 7 | 1u << 9 | 1u << 2)), "DSC1 flags 0x%x (expected bit 8 only of 2, 7, 8, 9)", rd32(rep, 4));
+    QUIET("after");
+}
+
+// M4, LOCKED (home network, no admin password — 0.15.0 updated without the bridge): no route at all, no access point ever (this
+// overrides C3), no port 5350, no mDNS; the module still joins the home network; the wire works.
+static void sc_t8_locked_routes(void)
+{
+    t8_locked();
+    air(0, "home", "homepass1", 0);                // home network absent: by C3 a set-up module would raise its access point after 30 s
+    dev(1);
+    wait_boot();
+    WMS(22000);
+    EXPECT(auth_state_now() == AUTH_LOCKED, "state %s", auth_state_name(auth_state_now()));
+    EXPECT(S->nuris == 0, "LOCKED: %d routes registered", S->nuris);
+    EXPECT(S->spi_init && S->tcp_tasks == 0, "LOCKED: SPI link %d, port 5350 opened %d", S->spi_init, S->tcp_tasks);
+    EXPECT(S->mdns_inits == 0, "LOCKED: the module announces itself (mDNS)");
+    episodes_reset();
+    const struct t8_cnt c0 = t8_cnt_now();
+    const int w0 = S->nvs_writes;
+    t8_scan_404("LOCKED", 404);
+    EXPECT(http_as(HTTP_GET, "/api/setup", NULL, 0, NULL, NULL, NULL, NULL) == 404, "LOCKED: GET /api/setup exists");
+    EXPECT(t8_post("/api/setup", "{\"admin_pass\":\"new-admin-pass\",\"ap_pass\":\"new-ap-pass-1\"}", NULL) == 404, "LOCKED: POST /api/setup exists");
+    EXPECT(t8_post("/api/passwords", "{\"admin_pass\":\"new-admin-pass\"}", NULL) == 404, "LOCKED: /api/passwords exists");
+    t8_barrier("LOCKED");
+    WMS(120000);
+    EXPECT(S->ap_up_n == 0 && !ap_on(), "LOCKED: access point raised (%d times)", S->ap_up_n);
+    EXPECT(S->sta_tries > 0, "LOCKED: the module does not try the home network");
+    air(0, "home", "homepass1", 1);
+    WMS(40000);
+    EXPECT(!strcmp(S->sta_now, "home") && S->ap_up_n == 0, "LOCKED: home network \"%s\", access point %d", S->sta_now, S->ap_up_n);
+    EXPECT(S->nvs_writes == w0 && S->nvs_erased_n == 0 && !nvs_has("espcfg", "admin_pass"), "LOCKED: storage changed");
+    EXPECT(S->tcp_tasks == 0, "port 5350 opened");
+    T8_LINES_ZERO("LOCKED, all routes", c0);
+    uint8_t rep[96];
+    EXPECT(dsc1(rep) && (rd32(rep, 4) & (1u << 9)) && !(rd32(rep, 4) & (1u << 7 | 1u << 8)), "DSC1 flags 0x%x (expected bit 9 of 7, 8, 9)", rd32(rep, 4));
+    QUIET("after");
+}
+
+// Frame 11 with op only (0, 3, 5: frame len 16) or with a name and a password (1, 2, 4: 108). Returns the result word of DSC1.
+static uint32_t t8_f11(uint32_t op, const char *ssid, const char *pass, uint8_t *rep)
+{
+    static uint32_t seq = 8800;
+    uint8_t f[112] = {0};
+    const uint32_t h3[3] = {op, ssid ? (uint32_t)strlen(ssid) : 0, pass ? (uint32_t)strlen(pass) : 0};
+    memcpy(f, h3, 12);
+    if (ssid) memcpy(f + 12, ssid, strlen(ssid));
+    if (pass) memcpy(f + 44, pass, strlen(pass));
+    spi_frame(++seq, 11, f, ssid || pass ? 108 : 16, 0);
+    // The operation may take several NVS commits (op 5: four): the reply is read when the module has opened the reply window.
+    for (int i = 0; i < 400 && !s_sl_window; i++) WUS(500);
+    spi_reply(rep, 96);
+    return rd32(rep, 0) == 0x31435344u && rd32(rep, 1) == seq ? rd32(rep, 3) : 0xffffu;
+}
+
+// LOCKED without storage (D8, R3): no erase at start, no restart loop, no Wi-Fi driver, no route, no access point; the wire works and
+// frame 11 op 5 formats the storage; after a restart — NEVER SET UP with the setup network.
+static void sc_t8_locked_nostorage(void)
+{
+    S->nvs_down = 1;
+    dev(1);
+    wait_boot();
+    WMS(60000);
+    EXPECT(S->boots == 1, "no storage: the module restarts (%d boots)", S->boots);
+    EXPECT(S->nvs_erased_n == 0, "no storage: the storage was erased at start");
+    EXPECT(auth_state_now() == AUTH_LOCKED && !auth_nvs_ok(), "state %s", auth_state_name(auth_state_now()));
+    EXPECT(S->wifi_inits == 0 && S->ap_up_n == 0 && S->sta_tries == 0, "no storage: Wi-Fi driver started (%d), access point %d, tries %d", S->wifi_inits, S->ap_up_n, S->sta_tries);
+    EXPECT(S->nuris == 0 && S->tcp_tasks == 0 && S->mdns_inits == 0, "no storage: routes %d, port 5350 %d, mDNS %d", S->nuris, S->tcp_tasks, S->mdns_inits);
+    EXPECT(S->spi_init, "no storage: SPI link not started");
+    EXPECT(S->wifi_noinit == 0, "no storage: %d calls of the Wi-Fi driver that was never started", S->wifi_noinit);
+    episodes_reset();
+    const struct t8_cnt c0 = t8_cnt_now();
+    t8_scan_404("no storage", 404);
+    t8_barrier("no storage");
+    T8_LINES_ZERO("no storage, all routes", c0);
+    uint8_t rep[256];
+    EXPECT(t8_f11(0, NULL, NULL, rep) == 0 && (rd32(rep, 4) & (1u << 9)), "frame 11 op 0 without storage: flags 0x%x", rd32(rep, 4));
+    EXPECT(t8_f11(4, NULL, "new-admin-pass", rep) != 0 && S->nvs_erased_n == 0, "op 4 without storage accepted");
+    EXPECT(t8_f11(5, NULL, NULL, rep) == 0 && S->nvs_erased_n == 1, "op 5 without storage: result %u, formats %d", rd32(rep, 3), S->nvs_erased_n);
+    EXPECT((rd32(rep, 4) & (1u << 5)) && (rd32(rep, 4) & (1u << 9)), "op 5: flags 0x%x (expected \"changed\" and still LOCKED until the restart)", rd32(rep, 4));
+    EXPECT(S->wifi_noinit == 0, "no storage, after frames: %d calls of the Wi-Fi driver that was never started", S->wifi_noinit);
+    EXPECT(s_flash_wr == 0 && sim_nvs_open_n() == 0, "op 5: flash lock %d, storage handles %d", (int)s_flash_wr, sim_nvs_open_n());
+    EXPECT(S->ap_up_n == 0, "access point raised before the restart");
+    const int r0 = S->restarts_sw;
+    EXPECT(op5(8900, rep) == 0, "frame 10 op 5 (restart): result %u", rd32(rep, 3));
+    WMS(3000);
+    EXPECT(S->restarts_sw == r0 + 1, "no restart by frame 10 op 5");
+    wait_boot();
+    WMS(2000);
+    EXPECT(auth_state_now() == AUTH_NEVER_SET_UP && ap_on() && !strncmp((char *)s_wcfg[WIFI_IF_AP].ap.ssid, "DPOS-SETUP-", 11),
+           "after the format: state %s, access point %d", auth_state_name(auth_state_now()), ap_on());
+    QUIET("after");
+}
+
+#define T8_AD "Adm1n-pass!x"
+#define T8_AP "ap pass 99"
+#define T8_GOOD "{\"admin_pass\":\"" T8_AD "\",\"ap_pass\":\"" T8_AP "\"}"
+static void t8_setup_refused(int line, const char *body, int want, const char *why)
+{
+    char *r = NULL;
+    const int w0 = S->nvs_writes;
+    const int st = t8_post("/api/setup", body, &r);
+    if (st != want || (why && !json_has(r, why)))
+        sim_fail(line, "POST /api/setup %.60s: %d \"%s\" (expected %d \"%s\")", body, st, r ? r : "", want, why ? why : "");
+    if (r && (strstr(r, T8_AD) || strstr(r, T8_AP))) sim_fail(line, "the refusal repeats a password: %s", r);
+    free(r);
+    if (S->nvs_writes != w0 || nvs_has("espcfg", "admin_pass") || nvs_has("espcfg", "ap_pass")) sim_fail(line, "a refused setup wrote the storage");
+    if (S->rst_tasks) sim_fail(line, "a refused setup asked for a restart");
+    if (s_flash_wr || s_flash_req || sim_nvs_open_n()) sim_fail(line, "after a refusal: flash lock %d, request %d, handles %d", (int)s_flash_wr, (int)s_flash_req, sim_nvs_open_n());
+}
+#define T8_REFUSED(b, st, why) t8_setup_refused(__LINE__, b, st, why)
+
+// M4: POST /api/setup — refusals with the reason and nothing written; a good request writes exactly two keys (access point first) and
+// asks for one restart; after it the module is SET UP with the new passwords and the published one opens nothing.
+static void sc_t8_setup(void)
+{
+    t8_never();
+    dev(1);
+    wait_boot();
+    WMS(22000);
+    episodes_reset();
+    const struct t8_cnt c0 = t8_cnt_now();
+    char deep[300];
+    memset(deep, '[', 256); deep[256] = 0;
+    T8_REFUSED(deep, 400, "need");                                                     // nested values: not parsed at all
+    static char longb[600];
+    memset(longb, ' ', 513); longb[513] = 0; memcpy(longb, T8_GOOD, strlen(T8_GOOD));
+    T8_REFUSED(longb, 400, "need");                                                    // body longer than 512 bytes
+    T8_REFUSED("", 400, "need");
+    T8_REFUSED("{\"admin_pass\":{\"a\":\"" T8_AD "\"},\"ap_pass\":\"" T8_AP "\"}", 400, "need");
+    T8_REFUSED("{\"admin_pass\":\"" T8_AD "\",\"ap_pass\":\"" T8_AP "\",\"x\":[[[[1]]]]}", 400, "need");   // valid, but nested
+    T8_REFUSED("{\"admin_pass\":\"" T8_AD "\",\"ap_pass\":\"" T8_AP "\",\"x\":{\"y\":1}}", 400, "need");
+    T8_REFUSED("{\"admin_pass\":12345678,\"ap_pass\":\"" T8_AP "\"}", 400, "need");
+    T8_REFUSED("{\"admin_pass\":\"" T8_AD "\"}", 400, "need");
+    T8_REFUSED("{\"ap_pass\":\"" T8_AP "\"}", 400, "need");
+    T8_REFUSED("{\"admin_pass\":\"0123456789012345678901234567890123456789012345678901234567890123\",\"ap_pass\":\"" T8_AP "\"}", 400, "login password");
+    T8_REFUSED("{\"admin_pass\":\"" T8_AD "\",\"ap_pass\":\"0123456789012345678901234567890123456789012345678901234567890123\"}", 400, "Wi-Fi itself");
+    T8_REFUSED("{\"admin_pass\":\"" T8_AD "\",\"ap_pass\":\"short77\"}", 400, "Wi-Fi itself");     // WPA2: 8 at least
+    T8_REFUSED("{\"admin_pass\":\"" T8_AD "\",\"ap_pass\":\"" T8_AP "\",\"pass\":\"homepass1\"}", 400, "need");   // a home password without a name
+    T8_REFUSED("{\"admin_pass\":\"" T8_AD "\",\"ap_pass\":\"" T8_AP "\",\"ssid\":7}", 400, "need");
+    T8_REFUSED("{\"admin_pass\":\"" T8_AD "\",\"ap_pass\":\"" T8_AP "\",\"ssid\":\"\"}", 400, "name of the home network");
+    T8_REFUSED("{\"admin_pass\":\"" T8_AD "\",\"ap_pass\":\"" T8_AP "\",\"ssid\":\"a\\nb\"}", 400, "name of the home network");
+    T8_REFUSED("{\"admin_pass\":\"" T8_AD "\",\"ap_pass\":\"" T8_AP "\",\"ssid\":\"012345678901234567890123456789012\"}", 400, "name of the home network");
+    T8_REFUSED("{\"admin_pass\":\"" T8_AD "\",\"ap_pass\":\"" T8_AP "\",\"ssid\":\"Home\",\"pass\":\"short77\"}", 400, "password of the home network");
+    T8_REFUSED("{\"admin_pass\":\"with space1\",\"ap_pass\":\"" T8_AP "\"}", 400, "character");
+    T8_REFUSED("{\"admin_pass\":\"" T8_AD "\",\"ap_pass\":\"tab\\there99\"}", 400, "character");
+    EXPECT(!nvs_has("wifi", "ssid") && !nvs_has("wifi", "pass") && !nvs_has("espcfg", "admin_none") && !nvs_has("espcfg", "ap_none"), "a refused setup left a key");
+    char *r = NULL;
+    int st = t8_post("/api/setup", T8_GOOD, &r);
+    EXPECT(st == 200 && json_has(r, "\"result\":\"saved\"") && !strstr(r, T8_AD) && !strstr(r, T8_AP), "setup: %d %s", st, r ? r : "-");
+    EXPECT(json_has(r, "\"home\":\"none\"") && json_has(r, "\"ap\":\"DPOS-ESP-1111\"") && json_has(r, "\"ap_open\":false") && json_has(r, "\"login\":true") &&
+           json_has(r, "\"host\":\"dpos-esp-1111.local\"") && json_has(r, "\"ap_ip\":\"192.168.4.1\""), "the reply says how the module is reached after the restart: %s", r ? r : "-");
+    free(r);
+    EXPECT(S->nvs_writes == 2, "setup wrote %d keys (expected exactly 2)", S->nvs_writes);
+    EXPECT(t8_nvs_val("espcfg", "admin_pass") && !strcmp(t8_nvs_val("espcfg", "admin_pass"), T8_AD) &&
+           t8_nvs_val("espcfg", "ap_pass") && !strcmp(t8_nvs_val("espcfg", "ap_pass"), T8_AP), "stored values");
+    EXPECT(!nvs_has("wifi", "ssid"), "setup wrote a home network");
+    EXPECT(S->rst_tasks == 1, "setup asked for %d restarts (expected 1)", S->rst_tasks);
+    EXPECT(s_flash_wr == 0 && s_flash_req == 0 && sim_nvs_open_n() == 0, "after setup: flash lock %d, request %d, handles %d", (int)s_flash_wr, (int)s_flash_req, sim_nvs_open_n());
+    EXPECT(t8_log_len() > 0 && t8_log_has("first setup") && !t8_log_has(T8_AD) && !t8_log_has(T8_AP), "log: no setup line, or a password in it");
+    st = t8_post("/api/setup", "{\"admin_pass\":\"Other-admin-1\",\"ap_pass\":\"other ap 11\"}", NULL);   // before the restart came
+    EXPECT(st == 409 && S->nvs_writes == 2 && S->rst_tasks == 1, "second setup before the restart: %d, writes %d, restarts %d", st, S->nvs_writes, S->rst_tasks);
+    WMS(3000);
+    EXPECT(S->boots == 2 && S->restarts_sw == 1, "restart after setup: boots %d", S->boots);
+    EXPECT(S->oe_at_reboot == 0, "Lin-3: lines driven at the restart 0x%x", S->oe_at_reboot);
+    wait_boot();
+    WMS(22000);
+    EXPECT(auth_state_now() == AUTH_SET_UP && S->tcp_tasks == 1, "after setup: state %s, port 5350 %d", auth_state_name(auth_state_now()), S->tcp_tasks);
+    const wifi_ap_config_t *c = &s_wcfg[WIFI_IF_AP].ap;
+    EXPECT(ap_on() && !strncmp((char *)c->ssid, "DPOS-ESP-", 9) && !strcmp((char *)c->password, T8_AP) && c->authmode == WIFI_AUTH_WPA2_PSK,
+           "own access point after setup: on %d, name %s, mode %d", ap_on(), (char *)c->ssid, c->authmode);
+    st = http_as(HTTP_GET, "/api/status", NULL, 1, "admin", T8_AD, NULL, &r);
+    EXPECT(st == 200 && json_has(r, "\"setup_state\":\"set_up\"") && json_has(r, "\"admin_set\":true") && json_has(r, "\"pass_from\":\"settings\""), "status with the new login: %d", st);
+    EXPECT(r && !strstr(r, T8_AD) && !strstr(r, T8_AP) && !strstr(r, AUTH_SETUP_PASS), "status shows a password");
+    free(r);
+    EXPECT(http_as(HTTP_GET, "/api/status", NULL, 1, "admin", AUTH_SETUP_PASS, NULL, NULL) == 401, "the published password logs in");
+    EXPECT(http_as(HTTP_GET, "/api/status", NULL, 1, "admin", T8_AP, NULL, NULL) == 401, "the access-point password logs in");
+    EXPECT(http_as(HTTP_GET, "/api/status", NULL, 1, "admin", SIM_ADMIN_PASS, NULL, NULL) == 401, "another password logs in");
+    EXPECT(http_as(HTTP_GET, "/api/setup", NULL, 0, NULL, NULL, NULL, NULL) == 404 && t8_post("/api/setup", T8_GOOD, NULL) == 404, "/api/setup exists in SET UP");
+    EXPECT(sl_auth_line_ok("DPOSAUTH " T8_AD, 9 + strlen(T8_AD)) && !sl_auth_line_ok("DPOSAUTH " AUTH_SETUP_PASS, 9 + strlen(AUTH_SETUP_PASS)), "port 5350 login after setup");
+    EXPECT(S->ln[L_BTN].drive_n == 0 && S->ln[L_RESET].drive_n == 0 && S->ln[L_TCK].drive_n == 0 && s_btn_presses == 0, "setup touched the key, RESET or JTAG");
+    (void)c0;
+    QUIET("after");
+}
+
+// Failures of POST /api/setup: the flash lock is not given (409, nothing written, lock and handles free), an FPGA load is running
+// (409), the first or the second write fails (500, state stays NEVER SET UP, a repeat works).
+static void sc_t8_setup_fail(void)
+{
+    t8_never();
+    dev(1);
+    wait_boot();
+    WMS(22000);
+    s_sl_window = true;                            // the MISO window does not close: flash_wr_take refuses after 50 ms
+    T8_REFUSED(T8_GOOD, 409, "busy");
+    s_sl_window = false;
+    s_fl_busy = true;                              // FPGA load from the device
+    T8_REFUSED(T8_GOOD, 409, "busy");
+    s_fl_busy = false;
+    S->ota_pending = 1; s_ota_pending = true;      // firmware on trial: settings do not change (C7)
+    T8_REFUSED(T8_GOOD, 409, "busy");
+    S->ota_pending = 0; s_ota_pending = false;
+    S->nvs_fail_at = 1;                            // the first write fails
+    T8_REFUSED(T8_GOOD, 500, "nvs");
+    EXPECT(S->nvs_fail_at == 0, "the first write was not tried");
+    S->nvs_fail_at = 2;                            // the second write (admin password, the commit point) fails
+    char *r = NULL;
+    int st = t8_post("/api/setup", T8_GOOD, &r);
+    EXPECT(st == 500 && r && !strstr(r, T8_AD) && !strstr(r, T8_AP), "second write fails: %d %s", st, r ? r : "-");
+    free(r);
+    EXPECT(S->nvs_fail_at == 0 && S->nvs_writes == 1 && nvs_has("espcfg", "ap_pass") && !nvs_has("espcfg", "admin_pass"),
+           "second write fails: writes %d, access point key %d, admin key %d", S->nvs_writes, nvs_has("espcfg", "ap_pass"), nvs_has("espcfg", "admin_pass"));
+    EXPECT(S->rst_tasks == 0 && s_flash_wr == 0 && s_flash_req == 0 && sim_nvs_open_n() == 0, "second write fails: restart %d, flash lock %d, request %d, handles %d",
+           S->rst_tasks, (int)s_flash_wr, (int)s_flash_req, sim_nvs_open_n());
+    // power cut here: the next start is still NEVER SET UP, the stored access-point password is ignored
+    hw_reset(ESP_RST_POWERON);
+    wait_boot();
+    WMS(2000);
+    EXPECT(auth_state_now() == AUTH_NEVER_SET_UP && ap_on() && !strcmp((char *)s_wcfg[WIFI_IF_AP].ap.password, AUTH_SETUP_PASS) &&
+           !strncmp((char *)s_wcfg[WIFI_IF_AP].ap.ssid, "DPOS-SETUP-", 11), "after a cut between the writes: state %s", auth_state_name(auth_state_now()));
+    st = t8_post("/api/setup", T8_GOOD, NULL);
+    EXPECT(st == 200 && nvs_has("espcfg", "admin_pass") && S->rst_tasks == 1, "repeat after the failure: %d", st);
+    WMS(3000);
+    wait_boot();
+    EXPECT(auth_state_now() == AUTH_SET_UP, "after the repeat: state %s", auth_state_name(auth_state_now()));
+    QUIET("after");
+}
+
+static void t8_pw_refused(int line, const char *body, int want, const char *why)
+{
+    char *r = NULL;
+    const int w0 = S->nvs_writes;
+    const int st = t8_post("/api/passwords", body, &r);
+    if (st != want || (why && !json_has(r, why)))
+        sim_fail(line, "POST /api/passwords %.60s: %d \"%s\" (expected %d \"%s\")", body, st, r ? r : "", want, why ? why : "");
+    free(r);
+    if (S->nvs_writes != w0 || strcmp(t8_nvs_val("espcfg", "admin_pass"), SIM_ADMIN_PASS) || strcmp(t8_nvs_val("espcfg", "ap_pass"), SIM_AP_PASS))
+        sim_fail(line, "a refused password change wrote the storage");
+    if (s_flash_wr || s_flash_req || sim_nvs_open_n()) sim_fail(line, "after a refusal: flash lock %d, request %d, handles %d", (int)s_flash_wr, (int)s_flash_req, sim_nvs_open_n());
+}
+#define T8_PW_REFUSED(b, st, why) t8_pw_refused(__LINE__, b, st, why)
+
+// POST /api/passwords (SET UP, with the login): refusals; only the named key is written; no restart by itself; the old login works
+// until the restart, the new one after it; no password in a reply, the status or the log.
+static void sc_t8_passwords(void)
+{
+    dev(1);
+    wait_boot();
+    WMS(22000);
+    static const char both[] = "{\"admin_pass\":\"" T8_AD "\",\"ap_pass\":\"" T8_AP "\"}";
+    EXPECT(http_as(HTTP_POST, "/api/passwords", both, 0, NULL, NULL, NULL, NULL) == 401, "password change without a login");
+    EXPECT(http_as(HTTP_POST, "/api/passwords", both, 1, "admin", SIM_AP_PASS, NULL, NULL) == 401, "password change with the access-point password");
+    EXPECT(http_as(HTTP_POST, "/api/passwords", both, 1, "admin", AUTH_SETUP_PASS, NULL, NULL) == 401, "password change with the published password");
+    EXPECT(S->nvs_writes == 0, "a request without a login wrote the storage");
+    T8_PW_REFUSED("{}", 400, "nothing");
+    T8_PW_REFUSED("[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[", 400, "need");
+    T8_PW_REFUSED("{\"admin_pass\":5}", 400, "need");
+    T8_PW_REFUSED("{\"admin_pass\":\"0123456789012345678901234567890123456789012345678901234567890123\"}", 400, "login password");
+    T8_PW_REFUSED("{\"admin_pass\":\"with space\"}", 400, "character");
+    T8_PW_REFUSED("{\"ap_pass\":\"short77\"}", 400, "Wi-Fi itself");
+    T8_PW_REFUSED("{\"admin_pass\":\"" T8_AD "\",\"ap_pass\":\"short77\"}", 400, "Wi-Fi itself");
+    s_sl_window = true;
+    T8_PW_REFUSED(both, 409, "busy");
+    s_sl_window = false;
+    s_fl_busy = true;
+    T8_PW_REFUSED(both, 409, "busy");
+    s_fl_busy = false;
+    s_ota_pending = true;                          // protected operation (C7)
+    T8_PW_REFUSED(both, 409, "busy");
+    s_ota_pending = false;
+    S->nvs_fail_at = 1;
+    T8_PW_REFUSED(both, 500, "nvs");
+    // the second write fails: the access-point password is new, the admin password is the old one, the two still differ
+    S->nvs_fail_at = 2;
+    char *r = NULL;
+    int st = t8_post("/api/passwords", both, &r);
+    EXPECT(st == 500 && S->nvs_writes == 1 && !strcmp(t8_nvs_val("espcfg", "ap_pass"), T8_AP) && !strcmp(t8_nvs_val("espcfg", "admin_pass"), SIM_ADMIN_PASS),
+           "second write fails: %d, writes %d", st, S->nvs_writes);
+    free(r);
+    EXPECT(s_flash_wr == 0 && s_flash_req == 0 && sim_nvs_open_n() == 0, "second write fails: flash lock %d, request %d, handles %d", (int)s_flash_wr, (int)s_flash_req, sim_nvs_open_n());
+    nvs_put("espcfg", "ap_pass", SIM_AP_PASS);
+    // one key only
+    int w0 = S->nvs_writes;
+    st = t8_post("/api/passwords", "{\"ap_pass\":\"" T8_AP "\"}", &r);
+    EXPECT(st == 200 && json_has(r, "\"result\":\"saved\"") && !strstr(r, T8_AP), "access-point password only: %d %s", st, r ? r : "-");
+    free(r);
+    EXPECT(S->nvs_writes == w0 + 1 && !strcmp(t8_nvs_val("espcfg", "ap_pass"), T8_AP) && !strcmp(t8_nvs_val("espcfg", "admin_pass"), SIM_ADMIN_PASS), "one key written");
+    w0 = S->nvs_writes;
+    st = t8_post("/api/passwords", "{\"admin_pass\":\"" T8_AD "\"}", NULL);
+    EXPECT(st == 200 && S->nvs_writes == w0 + 1 && !strcmp(t8_nvs_val("espcfg", "admin_pass"), T8_AD), "admin password only: %d", st);
+    EXPECT(S->rst_tasks == 0 && S->boots == 1, "the password change restarted the module");
+    EXPECT(s_flash_wr == 0 && s_flash_req == 0 && sim_nvs_open_n() == 0, "after the change: flash lock %d, request %d, handles %d", (int)s_flash_wr, (int)s_flash_req, sim_nvs_open_n());
+    // until the restart the old login is in force; the status says a restart is needed and shows no password
+    st = http(HTTP_GET, "/api/status", NULL, 0, &r);
+    EXPECT(st == 200 && json_has(r, "\"changed_restart_needed\":true") && !strstr(r, T8_AD) && !strstr(r, T8_AP) && !strstr(r, SIM_ADMIN_PASS) && !strstr(r, SIM_AP_PASS),
+           "status after the change: %d", st);
+    free(r);
+    EXPECT(http_as(HTTP_GET, "/api/status", NULL, 1, "admin", T8_AD, NULL, NULL) == 401, "the new admin password works before the restart");
+    st = http(HTTP_GET, "/api/log", NULL, 0, &r);
+    EXPECT(st == 200 && r && strlen(r) > 100 && strstr(r, "passwords:"), "log through /api/log is empty or has no line of the change: %d", st);
+    EXPECT(r && !strstr(r, T8_AD) && !strstr(r, T8_AP) && !strstr(r, SIM_ADMIN_PASS) && !strstr(r, SIM_AP_PASS), "a password in the log");
+    free(r);
+    EXPECT(POST("/api/reboot") == 200, "reboot");
+    WMS(3000);
+    wait_boot();
+    WMS(2000);
+    EXPECT(http_as(HTTP_GET, "/api/status", NULL, 1, "admin", T8_AD, NULL, NULL) == 200, "the new admin password after the restart");
+    EXPECT(GET("/api/status") == 401, "the old admin password after the restart");
+    EXPECT(!strcmp((char *)s_wcfg[WIFI_IF_AP].ap.password, T8_AP), "the new access-point password after the restart");
+    QUIET("after");
+}
+
+// M4, SET UP: every route (the 43 old ones and /api/passwords) answers 401 to no login, an empty header, a wrong password, a wrong
+// user name, the published password, a password that only starts like the right one; lines untouched. The longest admin password
+// (63 characters, header of 98) logs in — the buffers hold it; one character more does not.
+static void sc_t8_auth_all(void)
+{
+    static const char P63[] = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!";
+    _Static_assert(sizeof(P63) - 1 == 63, "63");
+    nvs_put("espcfg", "admin_pass", P63);
+    dev(1);
+    wait_boot();
+    WMS(22000);
+    episodes_reset();
+    const struct t8_cnt c0 = t8_cnt_now();
+    const int w0 = S->nvs_writes;
+    char p64[80], p62[80];
+    snprintf(p64, sizeof(p64), "%s!", P63);
+    snprintf(p62, sizeof(p62), "%.62s", P63);
+    EXPECT(S->nuris == T8_NOLD + 3, "SET UP: %d routes (expected %d)", S->nuris, T8_NOLD + 3);
+    for (int i = 0; i <= T8_NOLD; i++) {
+        const int m = i < T8_NOLD ? T8_OLD[i].method : HTTP_POST;
+        const char *u = i < T8_NOLD ? T8_OLD[i].uri : "/api/passwords";
+        const char *body = m == HTTP_POST ? HOME_PW_BODY : NULL;
+        const int no = !strcmp(u, "/") ? 200 : 401;       // "/" without a login is the login page, never the page of the module
+        char *rr = NULL;
+        EXPECT(http_as(m, u, body, 0, NULL, NULL, NULL, &rr) == no && (no == 401 || json_has(rr, "login")), "%s without a login", u);
+        free(rr);
+        EXPECT(http_as(m, u, body, 0, NULL, NULL, "", NULL) == no, "%s with an empty header", u);
+        EXPECT(http_as(m, u, body, 1, "admin", SIM_ADMIN_PASS, NULL, NULL) == no, "%s with a wrong password", u);
+        EXPECT(http_as(m, u, body, 1, "admin", AUTH_SETUP_PASS, NULL, NULL) == no, "%s with the published password", u);
+        EXPECT(http_as(m, u, body, 1, "admin", p62, NULL, NULL) == no, "%s with the password cut by one character", u);
+        EXPECT(http_as(m, u, body, 1, "admin", p64, NULL, NULL) == no, "%s with the password longer by one character", u);
+        continue;
+        EXPECT(http_as(m, u, body, 1, "admin", AUTH_SETUP_PASS, NULL, NULL) == 401, "%s with the published password", u);
+        EXPECT(http_as(m, u, body, 1, "admin", p62, NULL, NULL) == 401, "%s with the password cut by one character", u);
+        EXPECT(http_as(m, u, body, 1, "admin", p64, NULL, NULL) == 401, "%s with the password longer by one character", u);
+    }
+    WMS(1000);
+    EXPECT(S->nvs_writes == w0, "requests without the login wrote the storage");
+    T8_LINES_ZERO("SET UP, no login", c0);
+    EXPECT(http_as(HTTP_GET, "/api/status", NULL, 1, "admin", P63, NULL, NULL) == 200, "login with a 63-character admin password");
+    char line[90];
+    snprintf(line, sizeof(line), "DPOSAUTH %s", P63);
+    EXPECT(sl_auth_line_ok(line, strlen(line)), "port 5350: 63-character password refused");
+    snprintf(line, sizeof(line), "DPOSAUTH %s", p62);
+    EXPECT(!sl_auth_line_ok(line, strlen(line)), "port 5350: password cut by one character accepted");
+    snprintf(line, sizeof(line), "DPOSAUTH %s", p64);
+    EXPECT(!sl_auth_line_ok(line, strlen(line)), "port 5350: password longer by one character accepted");
+    EXPECT(!sl_auth_line_ok("DPOSAUTH ", 9) && !sl_auth_line_ok("DPOSAUTH " AUTH_SETUP_PASS, 25), "port 5350: empty or published password accepted");
+    EXPECT(S->tcp_tasks == 1, "SET UP: port 5350 tasks %d", S->tcp_tasks);
+    QUIET("after");
+}
+
+// SET UP without a stored access-point password: no access point at all (no fallback from the build), though the home network is absent.
+static void sc_t8_setup_noap(void)
+{
+    t8_nvs_del("espcfg", "ap_pass");
+    dev(1);
+    wait_boot();
+    WMS(120000);
+    EXPECT(auth_state_now() == AUTH_SET_UP && S->ap_up_n == 0 && !s_ap_ok, "no access-point password: access point raised %d times", S->ap_up_n);
+    EXPECT(status_has("\"pass_from\":\"none\"") && status_has("\"ap_pass_set\":false"), "status");
+    EXPECT(S->boots == 1, "restart");
+    QUIET("after");
+}
+
+// ---- settings lock: an HTTP request and a frame 11 never run a read-check-write operation at the same time ----
+// The flash lock is a counter and lets both in. The model has one thread of control, so "at the same time" is made with the hook at the
+// start of an NVS commit: the first operation is then in the middle (the lock is held, one key is written) and the hook runs the other
+// one as the other task would. Without the lock the second operation goes through and breaks the order of §1.3 / §1.4.
+static uint32_t s_t8_r[8];
+static int s_t8_n;
+static uint32_t t8_f11_direct(uint32_t op, const char *ssid, const char *pass)   // what upd_sl_frame does with a frame 11
+{
+    uint8_t f[112] = {0}, out[CFG_REPLY_LEN];
+    const uint32_t h3[3] = {op, ssid ? (uint32_t)strlen(ssid) : 0, pass ? (uint32_t)strlen(pass) : 0};
+    memcpy(f, h3, 12);
+    if (ssid) memcpy(f + 12, ssid, strlen(ssid));
+    if (pass) memcpy(f + 44, pass, strlen(pass));
+    cfg_frame11(f, ssid || pass ? 108 : 16, 1, out);
+    for (int i = 44; i < 108 && pass; i++) EXPECT(!f[i], "frame 11 op %u refused: password left in the buffer", op);
+    return rd32(out, 3);
+}
+static int t8_call(esp_err_t (*h)(httpd_req_t *), const char *body)   // an HTTP handler as the HTTP task would call it, test login
+{
+    struct sim_http_req q = {0};
+    q.r.method = HTTP_POST; q.r.content_len = body ? strlen(body) : 0; q.r.handle = (httpd_handle_t)1;
+    q.body = body; q.body_len = body ? strlen(body) : 0; q.auth = 1;
+    h(&q.r);
+    free(q.resp);
+    return q.status;
+}
+static void t8_hook_frames(void)   // the processor sends frame 11 while an HTTP request is in the middle of its operation
+{
+    s_t8_n = 0;
+    s_t8_r[s_t8_n++] = t8_f11_direct(5, NULL, NULL);
+    s_t8_r[s_t8_n++] = t8_f11_direct(2, NULL, "frame ap pass 1");
+    s_t8_r[s_t8_n++] = t8_f11_direct(4, NULL, "Frame-admin-1");
+    s_t8_r[s_t8_n++] = t8_f11_direct(3, NULL, NULL);
+    s_t8_r[s_t8_n++] = t8_f11_direct(1, "other", "otherpass1");
+    s_t8_r[s_t8_n++] = t8_f11_direct(0, NULL, NULL);
+}
+static void t8_frames_refused(int line, const char *where)
+{
+    if (s_t8_n != 6) { sim_fail(line, "%s: no NVS write happened, the frames were not sent", where); return; }
+    for (int i = 0; i < 5; i++)
+        if (s_t8_r[i] != UPD_E_BUSY_OTHER) sim_fail(line, "%s: frame 11 op %d in the middle of the request — result %u (expected %d BUSY_OTHER)", where, (int[]){5, 2, 4, 3, 1}[i], s_t8_r[i], UPD_E_BUSY_OTHER);
+    if (s_t8_r[5] != UPD_OK) sim_fail(line, "%s: frame 11 op 0 (state) refused: %u", where, s_t8_r[5]);
+    s_t8_n = 0;
+}
+static void t8_lock_free(int line, const char *where)
+{
+    if (!cfg_port_lock()) { sim_fail(line, "%s: the settings lock was not given back", where); return; }
+    cfg_port_unlock();
+    if (s_flash_wr || sim_nvs_open_n()) sim_fail(line, "%s: flash lock %d, handles %d", where, (int)s_flash_wr, sim_nvs_open_n());
+}
+static void t8_hook_http_setup(void) { s_t8_r[0] = (uint32_t)t8_call(h_setup_post, "{\"admin_pass\":\"Other-admin-1\",\"ap_pass\":\"other ap 11\"}"); s_t8_n = 1; }
+static void t8_hook_http_set_up(void)   // HTTP requests while a frame 11 is in the middle of its operation
+{
+    s_t8_n = 0;
+    s_t8_r[s_t8_n++] = (uint32_t)t8_call(h_passwords, "{\"admin_pass\":\"" T8_AP "\"}");   // equal to the access-point password a frame is writing
+    s_t8_r[s_t8_n++] = (uint32_t)t8_call(h_passwords, "{\"ap_pass\":\"other ap 11\"}");
+    s_t8_r[s_t8_n++] = (uint32_t)t8_call(h_wifi_body, "{\"ssid\":\"other\",\"pass\":\"otherpass1\"}");
+    s_t8_r[s_t8_n++] = (uint32_t)t8_call(h_forget_body, NULL);
+}
+static void t8_http_refused(int line, const char *where, int n)
+{
+    if (s_t8_n != n) { sim_fail(line, "%s: no NVS write happened, the requests were not sent", where); return; }
+    for (int i = 0; i < n; i++)
+        if (s_t8_r[i] != 409) sim_fail(line, "%s: HTTP request %d in the middle of the frame — %u (expected 409)", where, i, s_t8_r[i]);
+    s_t8_n = 0;
+}
+
+static void sc_t8_lock_setup(void)
+{
+    t8_never();
+    dev(1);
+    wait_boot();
+    WMS(22000);
+    uint8_t rep[96];
+    // frame 11 op 2 in progress, POST /api/setup arrives
+    S->pre_flash_hook = t8_hook_http_setup;
+    EXPECT(t8_f11(2, NULL, "frame ap pass 1", rep) == 0, "op 2: result %u", rd32(rep, 3));
+    t8_http_refused(__LINE__, "op 2 in NEVER SET UP", 1);
+    EXPECT(!nvs_has("espcfg", "admin_pass") && !strcmp(t8_nvs_val("espcfg", "ap_pass"), "frame ap pass 1") && S->rst_tasks == 0, "setup went through in the middle of op 2");
+    t8_lock_free(__LINE__, "after op 2");
+    // POST /api/setup in progress (first key written), frames 11 arrive: reset, passwords, home network
+    S->pre_flash_hook = t8_hook_frames;
+    EXPECT(t8_post("/api/setup", T8_GOOD, NULL) == 200, "setup");
+    t8_frames_refused(__LINE__, "POST /api/setup");
+    EXPECT(!strcmp(t8_nvs_val("espcfg", "admin_pass"), T8_AD) && !strcmp(t8_nvs_val("espcfg", "ap_pass"), T8_AP) && !nvs_has("wifi", "ssid"),
+           "storage after setup with frames in the middle");
+    t8_lock_free(__LINE__, "after setup");
+    WMS(3000);
+    wait_boot();
+    EXPECT(auth_state_now() == AUTH_SET_UP, "state %s", auth_state_name(auth_state_now()));
+    QUIET("after");
+}
+static void sc_t8_lock_passwords(void)
+{
+    nvs_put("wifi", "ssid", "home"); nvs_put("wifi", "pass", "homepass1");
+    air(0, "home", "homepass1", 1);
+    dev(1);
+    wait_boot();
+    WMS(22000);
+    uint8_t rep[96];
+    // POST /api/passwords in progress, frames arrive (op 5 would erase the admin password between the two writes)
+    S->pre_flash_hook = t8_hook_frames;
+    EXPECT(t8_post("/api/passwords", "{\"admin_pass\":\"" T8_AD "\",\"ap_pass\":\"" T8_AP "\"}", NULL) == 200, "passwords");
+    t8_frames_refused(__LINE__, "POST /api/passwords");
+    EXPECT(!strcmp(t8_nvs_val("espcfg", "admin_pass"), T8_AD) && !strcmp(t8_nvs_val("espcfg", "ap_pass"), T8_AP) && !strcmp(t8_nvs_val("wifi", "ssid"), "home"),
+           "storage after the change with frames in the middle");
+    t8_lock_free(__LINE__, "after passwords");
+    // POST /api/wifi in progress, frames arrive
+    S->pre_flash_hook = t8_hook_frames;
+    EXPECT(post_json("/api/wifi", HOME_BODY) == 200, "wifi");
+    t8_frames_refused(__LINE__, "POST /api/wifi");
+    EXPECT(nvs_has("espcfg", "admin_pass") && !strcmp(t8_nvs_val("wifi", "ssid"), "home"), "storage after /api/wifi with frames in the middle");
+    t8_lock_free(__LINE__, "after wifi");
+    WMS(2000);                                     // the network switch after the reply is over (s_net_mx is free)
+    // frame 11 op 2 in progress, HTTP requests arrive (the first one would make the admin password equal to the access-point password)
+    S->pre_flash_hook = t8_hook_http_set_up;
+    EXPECT(t8_f11(2, NULL, T8_AP, rep) == 0, "op 2: result %u", rd32(rep, 3));
+    t8_http_refused(__LINE__, "op 2", 4);
+    // frame 11 op 4 and op 5 in progress, HTTP requests arrive
+    S->pre_flash_hook = t8_hook_http_set_up;
+    EXPECT(t8_f11(4, NULL, "Frame-admin-1", rep) == 0, "op 4: result %u", rd32(rep, 3));
+    t8_http_refused(__LINE__, "op 4", 4);
+    EXPECT(!strcmp(t8_nvs_val("espcfg", "admin_pass"), "Frame-admin-1") && !strcmp(t8_nvs_val("espcfg", "ap_pass"), T8_AP) && !strcmp(t8_nvs_val("wifi", "ssid"), "home"),
+           "storage after op 2, op 4 with requests in the middle");
+    t8_lock_free(__LINE__, "after op 4");
+    S->pre_flash_hook = t8_hook_http_set_up;
+    EXPECT(t8_f11(5, NULL, NULL, rep) == 0, "op 5: result %u", rd32(rep, 3));
+    t8_http_refused(__LINE__, "op 5", 4);
+    EXPECT(!nvs_has("espcfg", "admin_pass") && !nvs_has("espcfg", "ap_pass") && !nvs_has("wifi", "ssid") && !nvs_has("wifi", "pass"), "op 5 with requests in the middle: something is left");
+    t8_lock_free(__LINE__, "after op 5");
+    QUIET("after");
+}
+
+// §2.6 and the project decision "a module that was never set up raises its access point": the setup network asks for WPA2/WPA3
+// mixed; a driver that refuses it or silently takes another mode gets one more try with plain WPA2 — never an open network. The log
+// and GET /api/setup show the mode in force.
+static void t8_ap_expect(int line, const char *where, int up, wifi_auth_mode_t mode, const char *name)
+{
+    const wifi_ap_config_t *c = &s_wcfg[WIFI_IF_AP].ap;
+    char key[40], *r = NULL;
+    snprintf(key, sizeof(key), "\"ap_auth\":\"%s\"", name);
+    if (auth_state_now() != AUTH_NEVER_SET_UP) sim_fail(line, "%s: state %s", where, auth_state_name(auth_state_now()));
+    if (up != ap_on() || up != (int)s_ap_ok) sim_fail(line, "%s: access point on air %d, accepted %d (expected %d)", where, ap_on(), (int)s_ap_ok, up);
+    if (up && (c->authmode != mode || s_ap_cfg.ap.authmode != mode || strcmp((char *)c->password, AUTH_SETUP_PASS) || strncmp((char *)c->ssid, "DPOS-SETUP-", 11)))
+        sim_fail(line, "%s: mode in force %d, kept %d (expected %d), name %s", where, c->authmode, s_ap_cfg.ap.authmode, mode, (char *)c->ssid);
+    if (S->ap_open_n) sim_fail(line, "%s: S6 — an open access point was on air", where);
+    if (up) {
+        const int st = http_as(HTTP_GET, "/api/setup", NULL, 0, NULL, NULL, NULL, &r);
+        if (st != 200 || !json_has(r, key)) sim_fail(line, "%s: GET /api/setup %d %s (expected %s)", where, st, r ? r : "-", key);
+        free(r);
+    }
+    snprintf(key, sizeof(key), "security %s", name);
+    if (up ? !t8_log_has(key) : t8_log_has("access point: security")) sim_fail(line, "%s: log does not say \"%s\"", where, up ? key : "no access point");
+    if (S->boots != 1) sim_fail(line, "%s: restart", where);
+}
+static void t8_ap_boot(void) { t8_never(); dev(1); wait_boot(); WMS(60000); }
+static void sc_t8_never_apmode(void)       // the driver silently takes WPA2 for the mixed mode
+{
+    S->ap_mode_down = 1;
+    t8_ap_boot();
+    t8_ap_expect(__LINE__, "mixed mode silently replaced", 1, WIFI_AUTH_WPA2_PSK, "wpa2");
+    EXPECT(S->ap_cfg_sets == 2, "tries %d (expected the mixed mode and one WPA2)", S->ap_cfg_sets);
+    EXPECT(t8_post("/api/setup", T8_GOOD, NULL) == 200, "setup over the WPA2 setup network");
+    QUIET("after");
+}
+static void sc_t8_never_ap_refuse(void)    // the driver refuses the mixed mode
+{
+    S->ap_cfg_refuse = 1;
+    t8_ap_boot();
+    t8_ap_expect(__LINE__, "mixed mode refused", 1, WIFI_AUTH_WPA2_PSK, "wpa2");
+    EXPECT(S->ap_cfg_sets == 2, "tries %d (expected the mixed mode and one WPA2)", S->ap_cfg_sets);
+    QUIET("after");
+}
+static void sc_t8_never_ap_none(void)      // the driver refuses both: no access point, no restart loop, exactly one more try
+{
+    S->ap_cfg_refuse = 2;
+    t8_ap_boot();
+    t8_ap_expect(__LINE__, "both modes refused", 0, WIFI_AUTH_OPEN, "none");
+    EXPECT(S->ap_cfg_sets == 2 && S->ap_up_n == 0, "tries %d, access point episodes %d", S->ap_cfg_sets, S->ap_up_n);
+    WMS(120000);
+    EXPECT(S->ap_up_n == 0 && S->boots == 1, "later: access point %d, boots %d", S->ap_up_n, S->boots);
+    QUIET("after");
+}
+static void sc_t8_never_ap_open(void)      // the driver makes the network open whatever is asked: never on air
+{
+    S->ap_mode_down = 2;
+    t8_ap_boot();
+    t8_ap_expect(__LINE__, "driver sets an open network", 0, WIFI_AUTH_OPEN, "none");
+    WMS(120000);
+    EXPECT(S->ap_up_n == 0 && S->ap_open_n == 0, "an access point came up (%d), open %d", S->ap_up_n, S->ap_open_n);
+    QUIET("after");
+}
+static void sc_t8_never_ap_mixed(void)     // the usual case: the mixed mode is taken at the first try
+{
+    t8_ap_boot();
+    t8_ap_expect(__LINE__, "mixed mode accepted", 1, WIFI_AUTH_WPA2_WPA3_PSK, "wpa2_wpa3");
+    EXPECT(S->ap_cfg_sets == 1, "tries %d", S->ap_cfg_sets);
+    QUIET("after");
+}
+
+// D1: a changed admin password takes effect for both logins at the same moment — the restart. Until then the web login and the first
+// line of port 5350 both accept the password the module started with and refuse the new one, whichever way it was changed.
+static void t8_logins(int line, const char *where, const char *pw, int want)
+{
+    char l[90];
+    snprintf(l, sizeof(l), "DPOSAUTH %s", pw);
+    const int web = http_as(HTTP_GET, "/api/status", NULL, 1, "admin", pw, NULL, NULL) == 200;
+    const int tcp = sl_auth_line_ok(l, strlen(l));
+    if (web != want || tcp != want) sim_fail(line, "%s: web login %d, port 5350 %d (expected %d for both)", where, web, tcp, want);
+}
+#define T8_LOGINS(w, pw, want) t8_logins(__LINE__, w, pw, want)
+static void sc_t8_pw_in_force(void)
+{
+    dev(1);
+    wait_boot();
+    WMS(22000);
+    uint8_t rep[256];
+    T8_LOGINS("at start, old", SIM_ADMIN_PASS, 1);
+    EXPECT(t8_post("/api/passwords", "{\"admin_pass\":\"" T8_AD "\"}", NULL) == 200 && !strcmp(t8_nvs_val("espcfg", "admin_pass"), T8_AD), "change over HTTP");
+    T8_LOGINS("after the HTTP change, old", SIM_ADMIN_PASS, 1);
+    T8_LOGINS("after the HTTP change, new", T8_AD, 0);
+    EXPECT(t8_f11(4, NULL, "Frame-admin-1", rep) == 0 && !strcmp(t8_nvs_val("espcfg", "admin_pass"), "Frame-admin-1"), "change by frame 11 op 4: %u", rd32(rep, 3));
+    T8_LOGINS("after op 4, old", SIM_ADMIN_PASS, 1);
+    T8_LOGINS("after op 4, HTTP one", T8_AD, 0);
+    T8_LOGINS("after op 4, new", "Frame-admin-1", 0);
+    EXPECT(POST("/api/reboot") == 200, "reboot");
+    WMS(3000);
+    wait_boot();
+    WMS(22000);
+    T8_LOGINS("after the restart, old", SIM_ADMIN_PASS, 0);
+    T8_LOGINS("after the restart, HTTP one", T8_AD, 0);
+    T8_LOGINS("after the restart, new", "Frame-admin-1", 1);
+    // reset by op 5: the admin password is gone from the storage, yet the module stays SET UP with it until the restart
+    EXPECT(t8_f11(5, NULL, NULL, rep) == 0 && !nvs_has("espcfg", "admin_pass"), "op 5: %u", rd32(rep, 3));
+    T8_LOGINS("after op 5, before the restart", "Frame-admin-1", 1);
+    T8_LOGINS("after op 5, published", AUTH_SETUP_PASS, 0);
+    EXPECT(auth_state_now() == AUTH_SET_UP && S->nuris == T8_NOLD + 3 && !strncmp((char *)s_wcfg[WIFI_IF_AP].ap.ssid, "DPOS-ESP-", 9),
+           "after op 5 the state changed before the restart");
+    const int r0 = S->restarts_sw, tcp0 = S->tcp_tasks;
+    EXPECT(op5(8960, rep) == 0, "frame 10 op 5: %u", rd32(rep, 3));
+    WMS(3000);
+    EXPECT(S->restarts_sw == r0 + 1, "no restart");
+    wait_boot();
+    WMS(22000);
+    EXPECT(auth_state_now() == AUTH_NEVER_SET_UP && S->tcp_tasks == tcp0, "after op 5 and a restart: state %s, port 5350 opened again (%d)", auth_state_name(auth_state_now()), S->tcp_tasks - tcp0);
+    T8_LOGINS("after op 5 and the restart", "Frame-admin-1", 0);
+    QUIET("after");
+}
+
+// ---- return 2 of A2 (independent review: access) ----
+// C-1: the processor set both passwords by frame 11 (op 2, op 4) and the module waits for its restart, still NEVER SET UP by the
+// start. The first setup has no login: it must not replace the admin password now. The same when the storage cannot say.
+static void sc_t8_setup_taken(void)
+{
+    t8_never();
+    dev(1);
+    wait_boot();
+    WMS(22000);
+    uint8_t rep[96];
+    char *r = NULL;
+    EXPECT(t8_f11(2, NULL, T8_AP, rep) == 0 && t8_f11(4, NULL, T8_AD, rep) == 0, "op 2, op 4: %u", rd32(rep, 3));
+    const int w0 = S->nvs_writes;
+    int st = http_as(HTTP_POST, "/api/setup", "{\"admin_pass\":\"Other-admin-1\",\"ap_pass\":\"other ap 11\"}", 0, NULL, NULL, NULL, &r);
+    EXPECT(st == 409 && r && strstr(r, "already set"), "POST /api/setup after op 2, op 4: %d %s", st, r ? r : "-");
+    free(r);
+    EXPECT(S->nvs_writes == w0 && !strcmp(t8_nvs_val("espcfg", "admin_pass"), T8_AD) && !strcmp(t8_nvs_val("espcfg", "ap_pass"), T8_AP) && S->rst_tasks == 0,
+           "the passwords set by the processor were replaced (writes %d)", S->nvs_writes - w0);
+    t8_lock_free(__LINE__, "after the refused setup");
+    hw_reset(ESP_RST_POWERON);
+    wait_boot();
+    EXPECT(auth_state_now() == AUTH_SET_UP && http_as(HTTP_GET, "/api/status", NULL, 1, "admin", T8_AD, NULL, NULL) == 200, "after the restart: the processor's password");
+    // the admin key cannot be read: not "absent"
+    t8_never();
+    hw_reset(ESP_RST_POWERON);
+    wait_boot();
+    WMS(2000);
+    EXPECT(auth_state_now() == AUTH_NEVER_SET_UP, "state %s", auth_state_name(auth_state_now()));
+    snprintf(S->nvs_rd_err, 16, "admin_pass");
+    const int w1 = S->nvs_writes;
+    st = t8_post("/api/setup", T8_GOOD, NULL);
+    EXPECT(st == 409 && S->nvs_writes == w1 && S->rst_tasks == 0, "POST /api/setup with an unreadable admin key: %d, writes %d", st, S->nvs_writes - w1);
+    S->nvs_rd_err[0] = 0;
+    EXPECT(t8_post("/api/setup", T8_GOOD, NULL) == 200, "setup once the key reads again");
+    QUIET("after");
+}
+
+// C-2: a client without a login that sends its body slowly, or not at all, holds nothing: the flash-request flag (it refuses FPGA
+// loads from the device) is taken only after the whole body has come, and the body has one time limit, not one per piece.
+static int s_t8_flag_seen;
+static void t8_hook_flag(void) { if (s_flash_req) s_t8_flag_seen = 1; }
+static int t8_slow(const char *uri, const char *body, int stall, size_t at, int trickle_ms, const char *pass, int64_t *took)
+{
+    struct sim_http_req *q = calloc(1, sizeof(*q));
+    snprintf(q->uri, sizeof(q->uri), "%s", uri);
+    q->r.method = HTTP_POST; q->r.uri = q->uri; q->r.content_len = strlen(body); q->r.handle = (httpd_handle_t)1;
+    q->body = body; q->body_len = strlen(body); q->auth = 1; q->auth_user = "admin"; q->auth_pass = pass;
+    q->stall = stall; q->stall_at = at; q->trickle_ms = trickle_ms;
+    s_t8_flag_seen = 0;
+    S->adv_hook = t8_hook_flag;
+    const int64_t t0 = S->now;
+    S->http_q[S->http_nq++] = q;
+    sim_wake_waiters(&S->http_q, 1);
+    const int64_t end = S->now + 3600 * SEC;
+    while (!q->done && S->now < end) sim_block(q, end - S->now);
+    S->adv_hook = NULL;
+    *took = S->now - t0;
+    const int st = q->done && !q->lost ? q->status : 0;
+    free(q->resp);
+    return st;
+}
+static void t8_slow_expect(int line, const char *where, int st, int64_t took)
+{
+    if (st != 400) sim_fail(line, "%s: status %d (expected 400)", where, st);
+    if (took > 7 * SEC) sim_fail(line, "%s: the request held the HTTP task for %.1f s (limit 5 s for the whole body)", where, took / 1e9);
+    if (s_t8_flag_seen) sim_fail(line, "%s: the flash-request flag was held while the body was coming", where);
+    if (s_flash_req || s_flash_wr) sim_fail(line, "%s: flag %d, flash lock %d left", where, (int)s_flash_req, (int)s_flash_wr);
+    if (S->http_rcv_s != 30) sim_fail(line, "%s: the socket timeout was left at %d s (the server's is 30)", where, S->http_rcv_s);
+}
+static void sc_t8_setup_slow(void)
+{
+    t8_never();
+    dev(1);
+    wait_boot();
+    WMS(22000);
+    int64_t took;
+    const int w0 = S->nvs_writes;
+    int st = t8_slow("/api/setup", T8_GOOD, 1, 10, 0, NULL, &took);
+    t8_slow_expect(__LINE__, "POST /api/setup, body stops after 10 bytes", st, took);
+    st = t8_slow("/api/setup", T8_GOOD, 1, 0, 0, NULL, &took);
+    t8_slow_expect(__LINE__, "POST /api/setup, no body at all", st, took);
+    st = t8_slow("/api/setup", T8_GOOD, 2, 0, 900, NULL, &took);
+    t8_slow_expect(__LINE__, "POST /api/setup, one byte per 0.9 s", st, took);
+    EXPECT(S->nvs_writes == w0 && S->rst_tasks == 0, "a slow request wrote the storage or asked for a restart");
+    // a body in pieces that comes in time is accepted
+    st = t8_slow("/api/setup", T8_GOOD, 2, 0, 20, NULL, &took);
+    EXPECT(st == 200 && took < 5 * SEC, "body in pieces of one byte per 20 ms: %d, %.1f s", st, took / 1e9);
+    WMS(3000);
+    wait_boot();
+    WMS(2000);
+    // the same path in POST /api/passwords (with the login)
+    st = t8_slow("/api/passwords", "{\"ap_pass\":\"other ap 11\"}", 2, 0, 900, T8_AD, &took);
+    t8_slow_expect(__LINE__, "POST /api/passwords, one byte per 0.9 s", st, took);
+    EXPECT(!strcmp(t8_nvs_val("espcfg", "ap_pass"), T8_AP), "a slow password change wrote the storage");
+    QUIET("after");
+}
+
+// Bodies whose passwords hold quotes, backslashes and brackets: the "one flat object" check reads JSON strings with their escapes.
+static void sc_t8_setup_escape(void)
+{
+    t8_never();
+    dev(1);
+    wait_boot();
+    WMS(22000);
+    // admin: Ad"[{m1n-pass\   access point: ap \ p"ass {9]
+    static const char body[] = "{\"admin_pass\":\"Ad\\\"[{m1n-pass\\\\\",\"ap_pass\":\"ap \\\\ p\\\"ass {9]\"}";
+    static const char ad[] = "Ad\"[{m1n-pass\\", ap[] = "ap \\ p\"ass {9]";
+    EXPECT(t8_post("/api/setup", "{\"admin_pass\":\"Adm1n-pass\\\\\",\"ap_pass\":\"" T8_AP "\",\"x\":[1]}", NULL) == 400 && S->nvs_writes == 0,
+           "a nested value after a string that ends with an escaped backslash was accepted");
+    const int st = t8_post("/api/setup", body, NULL);
+    EXPECT(st == 200 && t8_nvs_val("espcfg", "admin_pass") && !strcmp(t8_nvs_val("espcfg", "admin_pass"), ad) && !strcmp(t8_nvs_val("espcfg", "ap_pass"), ap),
+           "passwords with quotes, backslashes and brackets: %d", st);
+    WMS(3000);
+    wait_boot();
+    WMS(2000);
+    EXPECT(http_as(HTTP_GET, "/api/status", NULL, 1, "admin", ad, NULL, NULL) == 200, "login with that admin password");
+    QUIET("after");
+}
+
+// C-3 (§4 step 6): a trial firmware that came up LOCKED is not confirmed by frame 10 either; it returns by itself after 300 s.
+static void sc_t8_locked_confirm(void)
+{
+    t8_locked();
+    S->ota_pending = 1;
+    dev(1);
+    wait_boot();
+    WMS(22000);
+    const int boots = S->boots;
+    uint8_t rep[256];
+    f10_op(8970, 3, rep);
+    EXPECT(rd32(rep, 0) == 0x31555344u && rd32(rep, 1) == 8970 && rd32(rep, 2) == 3 && rd32(rep, 3) == UPD_E_STATE, "confirm in LOCKED: op %u result %u (expected %d STATE)", rd32(rep, 2), rd32(rep, 3), UPD_E_STATE);
+    EXPECT(S->ota_pending == 1 && s_ota_pending, "a LOCKED trial firmware was confirmed");
+    EXPECT(t8_log_has("confirm refused"), "log does not say why");
+    f10_op(8971, 0, rep);
+    EXPECT(rd32(rep, 3) == 0, "frame 10 op 0 (state) in LOCKED: %u", rd32(rep, 3));
+    WMS(300000);
+    EXPECT(S->boots == boots + 1, "LOCKED on trial after a refused confirm: no return after 300 s (boots +%d)", S->boots - boots);
+    EXPECT(S->oe_at_reboot == 0, "Lin-3: lines driven at the restart 0x%x", S->oe_at_reboot);
+    wait_boot();
+    QUIET("after");
+}
+// the same frame in NEVER SET UP confirms: nothing is locked there
+static void sc_t8_never_confirm(void)
+{
+    t8_never();
+    S->ota_pending = 1;
+    dev(1);
+    wait_boot();
+    WMS(22000);
+    uint8_t rep[256];
+    f10_op(8972, 3, rep);
+    EXPECT(rd32(rep, 3) == 0 && S->ota_pending == 0, "confirm in NEVER SET UP: result %u, pending %d", rd32(rep, 3), S->ota_pending);
+    QUIET("after");
+}
+
+// N-1: after a reset by frame 11 op 5 the module is SET UP until its restart, but its storage is that of NEVER SET UP. A home network
+// or a password stored now would bring it up LOCKED, or SET UP with no way in. Refused over HTTP and over the wire.
+static void sc_t8_reset_pending(void)
+{
+    nvs_put("wifi", "ssid", "home"); nvs_put("wifi", "pass", "homepass1");
+    air(0, "home", "homepass1", 1);
+    dev(1);
+    wait_boot();
+    WMS(22000);
+    uint8_t rep[256];
+    EXPECT(t8_f11(5, NULL, NULL, rep) == 0, "op 5: %u", rd32(rep, 3));
+    const int w0 = S->nvs_writes;
+    EXPECT(post_json("/api/wifi", HOME_BODY) == 409, "POST /api/wifi after op 5");
+    EXPECT(t8_f11(1, "home", "homepass1", rep) == UPD_E_STATE, "op 1 after op 5: %u", rd32(rep, 3));
+    EXPECT(t8_post("/api/passwords", "{\"admin_pass\":\"" T8_AD "\"}", NULL) == 409, "POST /api/passwords (admin) after op 5");
+    EXPECT(t8_post("/api/passwords", "{\"ap_pass\":\"" T8_AP "\"}", NULL) == 409, "POST /api/passwords (access point) after op 5");
+    EXPECT(t8_f11(4, NULL, T8_AD, rep) == UPD_E_STATE, "op 4 without an access-point password after op 5: %u", rd32(rep, 3));
+    EXPECT(S->nvs_writes == w0 && !nvs_has("wifi", "ssid") && !nvs_has("wifi", "pass") && !nvs_has("espcfg", "admin_pass") && !nvs_has("espcfg", "ap_pass"),
+           "something was stored after the reset (writes %d)", S->nvs_writes - w0);
+    t8_lock_free(__LINE__, "after the refusals");
+    const int r0 = S->restarts_sw;
+    EXPECT(op5(8980, rep) == 0, "frame 10 op 5: %u", rd32(rep, 3));
+    WMS(3000);
+    EXPECT(S->restarts_sw == r0 + 1, "no restart");
+    wait_boot();
+    WMS(2000);
+    EXPECT(auth_state_now() == AUTH_NEVER_SET_UP && ap_on(), "after the reset and a restart: state %s", auth_state_name(auth_state_now()));
+    QUIET("after");
+}
+
+// N-2: a deciding key that cannot be read is not an absent key — LOCKED, not NEVER SET UP with the public access point.
+static void t8_locked_expect(int line, const char *where)
+{
+    if (auth_state_now() != AUTH_LOCKED) sim_fail(line, "%s: state %s (expected locked)", where, auth_state_name(auth_state_now()));
+    if (S->nuris || S->tcp_tasks || S->ap_up_n || ap_on()) sim_fail(line, "%s: routes %d, port 5350 %d, access point %d", where, S->nuris, S->tcp_tasks, S->ap_up_n);
+    if (!t8_log_has("cannot be read")) sim_fail(line, "%s: log does not say that a key cannot be read", where);
+}
+static void sc_t8_locked_readerr(void)
+{
+    snprintf(S->nvs_rd_err, 16, "admin_pass");     // a set-up module whose admin key does not read
+    dev(1);
+    wait_boot();
+    WMS(60000);
+    t8_locked_expect(__LINE__, "admin key unreadable, set-up module");
+    t8_never();                                    // nothing stored, the admin key does not read
+    hw_reset(ESP_RST_POWERON);
+    wait_boot();
+    WMS(60000);
+    t8_locked_expect(__LINE__, "admin key unreadable, empty storage");
+    snprintf(S->nvs_rd_err, 16, "ssid");           // no admin password, the name of the home network does not read
+    hw_reset(ESP_RST_POWERON);
+    wait_boot();
+    WMS(60000);
+    t8_locked_expect(__LINE__, "network name unreadable");
+    EXPECT(S->nvs_writes == 0 && S->nvs_erased_n == 0 && S->boots == 3, "storage written or erased, or a restart loop (boots %d)", S->boots);
+    S->nvs_rd_err[0] = 0;                          // readable again: the empty storage is NEVER SET UP
+    hw_reset(ESP_RST_POWERON);
+    wait_boot();
+    WMS(2000);
+    EXPECT(auth_state_now() == AUTH_NEVER_SET_UP && ap_on(), "readable again: state %s", auth_state_name(auth_state_now()));
+    QUIET("after");
+}
+
+// N-2, the other half of the port: a namespace that cannot be opened is not an absent key either.
+static void sc_t8_locked_openerr(void)
+{
+    snprintf(S->nvs_open_err, 16, "espcfg");       // a set-up module whose password namespace does not open
+    dev(1);
+    wait_boot();
+    WMS(60000);
+    t8_locked_expect(__LINE__, "namespace espcfg does not open, set-up module");
+    t8_never();
+    snprintf(S->nvs_open_err, 16, "wifi");         // nothing stored, the network namespace does not open
+    hw_reset(ESP_RST_POWERON);
+    wait_boot();
+    WMS(60000);
+    t8_locked_expect(__LINE__, "namespace wifi does not open");
+    EXPECT(S->nvs_writes == 0 && S->nvs_erased_n == 0 && S->boots == 2, "storage written or erased, or a restart loop (boots %d)", S->boots);
+    QUIET("after");
+}
+
+// Every request that writes the module flash gives the flash-request flag back: after such requests — accepted, refused, failed — an
+// FPGA load from the device is allowed again (the flag left set would refuse every load until the module restarts).
+static void sc_t8_flag_back(void)
+{
+    dev(1);
+    wait_boot();
+    WMS(22000);
+    EXPECT(S->spi_init, "SPI link not started");
+    EXPECT(POST("/api/fan?pct=55&hz=25000") == 200, "fan");
+    EXPECT(POST("/api/ota/confirm") == 200, "confirm with nothing to confirm");
+    EXPECT(POST("/api/coredump/erase") != 0, "coredump erase");
+    EXPECT(t8_post("/api/passwords", "{\"ap_pass\":\"" T8_AP "\"}", NULL) == 200, "passwords");
+    EXPECT(t8_post("/api/passwords", "{\"ap_pass\":\"short\"}", NULL) == 400, "passwords, refused");
+    S->nvs_fail = 1;
+    EXPECT(POST("/api/fan?pct=60&hz=25000") == 500, "fan with the storage failing");
+    S->nvs_fail = 0;
+    EXPECT(post_json("/api/wifi", HOME_BODY) == 200, "wifi");
+    WMS(2000);
+    EXPECT(POST("/api/forget") == 200, "forget");
+    WMS(2000);
+    EXPECT(s_flash_req == 0 && s_flash_wr == 0, "after requests that write the flash: flag %d, flash lock %d", (int)s_flash_req, (int)s_flash_wr);
+    // the load from the device (frames 7, 8) is accepted and runs to the end
+    uint32_t crc;
+    uint8_t rep[64];
+    c4_send_image(&crc);
+    c4_cmd(1, crc, 0, 0, rep);
+    EXPECT(rd32(rep, 0) == 0x31465344u && rd32(rep, 2) == 3, "ARM after the requests: state %u", rd32(rep, 2));
+    c4_cmd(2, crc, 0xC2DA, 3000, rep);
+    EXPECT(rd32(rep, 2) == 4, "LOAD after the requests: state %u, code %u (the flash-request flag refuses a load with BUSY)", rd32(rep, 2), rd32(rep, 6));
+    c4_wait_end(rep);
+    EXPECT(rd32(rep, 2) == FS_DONE_ST && rd32(rep, 6) == 0, "load result: state %u code %u", rd32(rep, 2), rd32(rep, 6));
+    QUIET("after");
+}
+
+// SET UP: the driver refuses the access point settings — one try, no second one (the WPA2 retry belongs to NEVER SET UP only).
+static void sc_t8_setup_ap_refused(void)
+{
+    S->ap_cfg_refuse = 2;
+    dev(1);
+    wait_boot();
+    WMS(60000);
+    EXPECT(auth_state_now() == AUTH_SET_UP && !s_ap_ok && S->ap_up_n == 0 && S->ap_cfg_sets == 1, "SET UP, settings refused: tries %d, access point %d", S->ap_cfg_sets, S->ap_up_n);
+    QUIET("after");
+}
+// The driver keeps the mode and loses the password: never on air.
+static void sc_t8_never_ap_nopass(void)
+{
+    S->ap_mode_down = 3;
+    t8_ap_boot();
+    t8_ap_expect(__LINE__, "driver drops the password", 0, WIFI_AUTH_OPEN, "none");
+    EXPECT(S->ap_up_n == 0 && S->ap_open_n == 0, "an access point without a password came up (%d)", S->ap_up_n);
+    QUIET("after");
+}
+
+// M4: frames 7, 8, 10 in NEVER SET UP and in LOCKED behave as in SET UP — the same scenarios with the same expectations (key rule 5.3,
+// restart by op 5), only the storage differs.
+static void sc_t8_never_c4(void) { t8_never(); sc_c4_load(); EXPECT(auth_state_now() == AUTH_NEVER_SET_UP, "state"); }
+static void sc_t8_never_key_nohold(void) { t8_never(); sc_key_rule_nohold(); EXPECT(auth_state_now() == AUTH_NEVER_SET_UP, "state"); }
+static void sc_t8_never_op5(void) { t8_never(); sc_op5_restart(); EXPECT(auth_state_now() == AUTH_NEVER_SET_UP, "state"); }
+static void sc_t8_locked_c4(void) { t8_locked(); sc_c4_load(); EXPECT(auth_state_now() == AUTH_LOCKED, "state"); }
+static void sc_t8_locked_key_nohold(void) { t8_locked(); sc_key_rule_nohold(); EXPECT(auth_state_now() == AUTH_LOCKED, "state"); }
+static void sc_t8_locked_op5(void) { t8_locked(); sc_op5_restart(); EXPECT(auth_state_now() == AUTH_LOCKED, "state"); }
+
+// §4 step 6: a trial firmware that comes up LOCKED cannot be confirmed by anybody and returns by itself after 300 s.
+static void sc_t8_locked_rollback(void)
+{
+    t8_locked();
+    S->ota_pending = 1;
+    dev(1);
+    wait_boot();
+    const int boots = S->boots;
+    EXPECT(auth_state_now() == AUTH_LOCKED && t8_post("/api/ota/confirm", NULL, NULL) == 404, "LOCKED on trial: confirm reachable");
+    WMS(310000);
+    EXPECT(S->boots == boots + 1 && S->ap_up_n == 0, "LOCKED on trial: return after 300 s — boots +%d, access point %d", S->boots - boots, S->ap_up_n);
+    EXPECT(S->oe_at_reboot == 0, "Lin-3: lines driven at the restart 0x%x", S->oe_at_reboot);
+    wait_boot();
+    QUIET("after");
+}
+
+// The wire in NEVER SET UP: frame 11 op 2 then op 4 make the module SET UP after a restart; op 1 is refused; the frame buffer is wiped.
+static void sc_t8_frame_setup(void)
+{
+    t8_never();
+    dev(1);
+    wait_boot();
+    WMS(22000);
+    uint8_t rep[256];
+    EXPECT(t8_f11(1, "home", "homepass1", rep) == 11 && !nvs_has("wifi", "ssid"), "op 1 in NEVER SET UP: result %u", rd32(rep, 3));
+    EXPECT(t8_f11(4, NULL, T8_AD, rep) == 11 && !nvs_has("espcfg", "admin_pass"), "op 4 before op 2: result %u", rd32(rep, 3));
+    EXPECT(t8_f11(2, NULL, T8_AP, rep) == 0 && t8_f11(4, NULL, T8_AD, rep) == 0, "op 2, op 4: result %u", rd32(rep, 3));
+    EXPECT(s_flash_wr == 0 && sim_nvs_open_n() == 0, "flash lock %d, handles %d", (int)s_flash_wr, sim_nvs_open_n());
+    EXPECT(!t8_log_has(T8_AD) && !t8_log_has(T8_AP), "a password in the log");
+    EXPECT(S->tcp_tasks == 0 && S->nuris == 4 && !strncmp((char *)s_wcfg[WIFI_IF_AP].ap.ssid, "DPOS-SETUP-", 11), "the state changed before the restart");
+    const int r0 = S->restarts_sw;
+    EXPECT(op5(8950, rep) == 0, "frame 10 op 5: result %u", rd32(rep, 3));
+    WMS(3000);
+    EXPECT(S->restarts_sw == r0 + 1, "no restart");
+    wait_boot();
+    WMS(22000);
+    EXPECT(auth_state_now() == AUTH_SET_UP && S->tcp_tasks == 1 && http_as(HTTP_GET, "/api/status", NULL, 1, "admin", T8_AD, NULL, NULL) == 200,
+           "after op 2, op 4 and a restart: state %s", auth_state_name(auth_state_now()));
+    QUIET("after");
+}
+
 struct sc { const char *name; void (*fn)(void); };
+// ================= First setup in one pass (change note Ч-049 §6): the user chooses the protection =================
+#define T8_HOME "HomeNet"
+#define T8_HPW  "homepass-77"
+static int t8_get(const char *uri, char **resp) { return http_as(HTTP_GET, uri, NULL, 0, NULL, NULL, NULL, resp); }
+static void t8_reboot_wait(void) { WMS(3000); wait_boot(); WMS(22000); }
+static int t8_stack_has(const char *needle)      // the whole stack of the HTTP task, used or not
+{
+    return S->httpd_task >= 0 && memmem(S->t[S->httpd_task].stack, SIM_STACK, needle, strlen(needle)) != NULL;
+}
+// The model clock does not start again at a module restart (esp_timer_get_time is the model time): the moments below are counted
+// from the first power-up of the scenario.
+static void t8_until(int s) { if (S->now < (int64_t)s * SEC) W((int64_t)s * SEC - S->now); }
+static int t8_status_has(const char *k)          // the status with the login of T8_AD
+{
+    char *r = NULL;
+    const int ok = http_as(HTTP_GET, "/api/status", NULL, 1, "admin", T8_AD, NULL, &r) == 200 && json_has(r, k);
+    free(r);
+    return ok;
+}
+static const char *t8_val(const char *ns, const char *key) { const char *v = t8_nvs_val(ns, key); return v ? v : "(absent)"; }
+
+// No password at all: the choice is stored as two keys, the access point comes up open at once, nothing asks for a login, port 5350
+// takes a DPOSAUTH line with any password - and a page of another web site in the user's browser gets nothing (Origin, Host).
+// Then the passwords are set on the module's page and removed again.
+static void sc_t8_open(void)
+{
+    t8_never();
+    dev(1);
+    wait_boot();
+    WMS(22000);
+    char *r = NULL;
+    int st = t8_post("/api/setup", "{\"admin_pass\":\"\",\"ap_pass\":\"\"}", &r);
+    EXPECT(st == 200 && json_has(r, "\"ap_open\":true") && json_has(r, "\"login\":false") && json_has(r, "\"home\":\"none\"") && json_has(r, "\"ap\":\"DPOS-ESP-1111\""),
+           "setup without passwords: %d %s", st, r ? r : "-");
+    free(r);
+    EXPECT(S->nvs_writes == 2 && !strcmp(t8_val("espcfg", "admin_none"), "yes") && !strcmp(t8_val("espcfg", "ap_none"), "yes") &&
+           !nvs_has("espcfg", "admin_pass") && !nvs_has("espcfg", "ap_pass") && !nvs_has("wifi", "ssid") && !nvs_has("wifi", "pass"),
+           "the choice is stored as two keys and nothing else: writes %d", S->nvs_writes);
+    EXPECT(S->nvs_erases == 0, "the first setup of a clean module erased a key (%d)", S->nvs_erases);
+    EXPECT(auth_state_now() == AUTH_NEVER_SET_UP && !auth_open() && !strncmp((char *)s_wcfg[WIFI_IF_AP].ap.ssid, "DPOS-SETUP-", 11) && S->ap_open_n == 0,
+           "nothing changes before the restart");
+    WMS(3000);
+    wait_boot();
+    WMS(500);                                       // item 5: no pause before the access point of a set-up module without a home network
+    const wifi_ap_config_t *c = &s_wcfg[WIFI_IF_AP].ap;
+    EXPECT(ap_on() && !strcmp((char *)c->ssid, "DPOS-ESP-1111") && c->authmode == WIFI_AUTH_OPEN && !c->password[0] && S->ap_open_n == 1,
+           "0.5 s after the start: access point on %d, name %s, mode %d", ap_on(), (char *)c->ssid, c->authmode);
+    WMS(22000);
+    EXPECT(auth_state_now() == AUTH_SET_UP && auth_open() && S->tcp_tasks == 1, "state %s, open %d, port 5350 %d", auth_state_name(auth_state_now()), auth_open(), S->tcp_tasks);
+    EXPECT(!strcmp(S->mdns_own, "dpos-esp-1111") && S->mdns_own_ip == 0x0104A8C0, "own mDNS name '%s' with the address of the access point (%08x)", S->mdns_own, (unsigned)S->mdns_own_ip);
+    st = t8_get("/", &r);                           // a module without a password shows its page at once, never the login page
+    EXPECT(st == 200 && r && !strstr(r, "login"), "module without a password: GET / is %d %s", st, r ? r : "-");
+    free(r);
+    st = t8_post("/api/login", "{\"pass\":\"anything\"}", &r);
+    EXPECT(st == 200 && json_has(r, "open") && !S->http_set_cookie[0], "login on a module without a password: %d", st);
+    free(r);
+    st = t8_get("/api/status", &r);
+    EXPECT(st == 200 && json_has(r, "\"setup_state\":\"set_up\"") && json_has(r, "\"admin_set\":false") && json_has(r, "\"admin_none\":true") &&
+           json_has(r, "\"ap_none\":true") && json_has(r, "\"open\":true") && json_has(r, "\"pass_from\":\"none\""), "status without a login: %d %s", st, r ? r : "-");
+    free(r);
+    EXPECT(http_as(HTTP_GET, "/api/log", NULL, 1, "root", "whatever-it-is", NULL, NULL) == 200 && http_as(HTTP_GET, "/api/ota/state", NULL, 0, NULL, NULL, "Basic !!", NULL) == 200,
+           "a tool that still sends a login is served");
+    EXPECT(t8_get("/api/setup", NULL) == 404 && t8_get("/api/setup/scan", NULL) == 404, "the setup routes exist in SET UP");
+    EXPECT(sl_auth_line_ok("DPOSAUTH", 8) && sl_auth_line_ok("DPOSAUTH ", 9) && sl_auth_line_ok("DPOSAUTH old-password", 21), "port 5350 without a login: DPOSAUTH lines");
+    EXPECT(!sl_auth_line_ok("GET / HTTP/1.1", 14) && !sl_auth_line_ok("DPOSAUTH / HTTP/1.1", 19) && !sl_auth_line_ok("", 0) && !sl_auth_line_ok("DPOSAUTH a b", 12),
+           "port 5350 without a login: a request line of a browser is accepted");
+    // a page of another web site, open in the browser of somebody on this network
+    episodes_reset();
+    const struct t8_cnt c0 = t8_cnt_now();
+    const int w0 = S->nvs_writes;
+    static const char *const ORG[] = {"http://evil.example", "null", "https://192.168.4.1", "http://192.168.4.1.evil.example"};
+    static const char *const HST[] = {"evil.example", "dpos-esp.evil.example", "192.168.4.2", "192.168.1.10"};   // the last: not an address of the module now
+    for (int i = 0; i <= T8_NOLD; i++) {
+        const int m = i < T8_NOLD ? T8_OLD[i].method : HTTP_POST;
+        const char *u = i < T8_NOLD ? T8_OLD[i].uri : "/api/passwords";
+        const char *body = m == HTTP_POST ? (i < T8_NOLD ? HOME_PW_BODY : "{\"admin_pass\":\"Taken-by-a-page\"}") : NULL;
+        t8_hdr_host = "192.168.4.1"; t8_hdr_origin = ORG[i % 4];
+        EXPECT(http_as(m, u, body, 0, NULL, NULL, NULL, NULL) == 403, "%s from the origin %s", u, t8_hdr_origin);
+        t8_hdr_host = HST[i % 4]; t8_hdr_origin = NULL;
+        EXPECT(http_as(m, u, body, 0, NULL, NULL, NULL, NULL) == 403, "%s with the host %s", u, t8_hdr_host);
+    }
+    WMS(1000);
+    EXPECT(S->nvs_writes == w0, "a foreign page wrote the storage");
+    T8_LINES_ZERO("module without a login, requests of a foreign page", c0);
+    t8_hdr_host = "192.168.4.1"; t8_hdr_origin = "http://192.168.4.1";
+    EXPECT(t8_get("/api/status", NULL) == 200, "the module's own page by its address");
+    t8_hdr_host = "dpos-esp.local"; t8_hdr_origin = "http://dpos-esp.local";
+    EXPECT(t8_get("/api/status", NULL) == 200, "the module's own page by its name");
+    t8_hdr_host = "192.168.4.1:80"; t8_hdr_origin = NULL;
+    EXPECT(t8_get("/api/status", NULL) == 200, "a PC program: Host, no Origin");
+    static const char LONGH[] = "192.168.4.1.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example";
+    static const char LONGO[] = "http://evil.example.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    t8_hdr_host = LONGH;
+    EXPECT(t8_get("/api/status", NULL) == 403, "a Host longer than any name of the module");
+    t8_hdr_host = "192.168.4.1"; t8_hdr_origin = LONGO;
+    EXPECT(t8_get("/api/status", NULL) == 403, "an Origin longer than any name of the module");
+    t8_hdr_host = t8_hdr_origin = NULL;
+    // the passwords are set later on the module's page; until the restart nothing is asked
+    static const char both[] = "{\"admin_pass\":\"" T8_AD "\",\"ap_pass\":\"" T8_AP "\"}";
+    st = http_as(HTTP_POST, "/api/passwords", both, 0, NULL, NULL, NULL, &r);
+    EXPECT(st == 200 && r && !strstr(r, T8_AD) && !strstr(r, T8_AP), "passwords set on a module without a login: %d", st);
+    free(r);
+    EXPECT(S->nvs_writes == w0 + 2 && S->nvs_erases == 2 && !strcmp(t8_val("espcfg", "admin_pass"), T8_AD) && !strcmp(t8_val("espcfg", "ap_pass"), T8_AP) &&
+           !nvs_has("espcfg", "admin_none") && !nvs_has("espcfg", "ap_none"), "password written, then the choice erased, for each: writes %d, erases %d", S->nvs_writes - w0, S->nvs_erases);
+    EXPECT(t8_get("/api/status", NULL) == 200 && S->rst_tasks == c0.rst, "the login is asked before the restart");
+    EXPECT(http_as(HTTP_POST, "/api/reboot", NULL, 0, NULL, NULL, NULL, NULL) == 200, "reboot");
+    t8_reboot_wait();
+    c = &s_wcfg[WIFI_IF_AP].ap;
+    EXPECT(auth_state_now() == AUTH_SET_UP && !auth_open() && t8_get("/api/status", NULL) == 401 &&
+           http_as(HTTP_GET, "/api/status", NULL, 1, "admin", T8_AD, NULL, NULL) == 200, "after the restart the login is asked");
+    EXPECT(ap_on() && c->authmode == WIFI_AUTH_WPA2_PSK && !strcmp((char *)c->password, T8_AP), "access point with the password after the restart: mode %d", c->authmode);
+    EXPECT(!sl_auth_line_ok("DPOSAUTH", 8) && !sl_auth_line_ok("DPOSAUTH old-password", 21) && sl_auth_line_ok("DPOSAUTH " T8_AD, 9 + strlen(T8_AD)), "port 5350 with the password");
+    // a logged-in browser and a page of another site: the stored login does not help it
+    t8_hdr_host = "192.168.4.1"; t8_hdr_origin = "http://evil.example";
+    const int rst1 = S->rst_tasks;
+    EXPECT(http_as(HTTP_POST, "/api/reboot", NULL, 1, "admin", T8_AD, NULL, NULL) == 403 && S->rst_tasks == rst1, "a foreign page with the browser's stored login");
+    t8_hdr_host = t8_hdr_origin = NULL;
+    // … and removed again
+    EXPECT(http_as(HTTP_POST, "/api/passwords", "{\"admin_pass\":\"\",\"ap_pass\":\"\"}", 0, NULL, NULL, NULL, NULL) == 401, "removing the passwords without the login");
+    const int w1 = S->nvs_writes, e1 = S->nvs_erases;
+    st = http_as(HTTP_POST, "/api/passwords", "{\"admin_pass\":\"\",\"ap_pass\":\"\"}", 1, "admin", T8_AD, NULL, NULL);
+    EXPECT(st == 200 && S->nvs_writes == w1 + 2 && S->nvs_erases == e1 + 2 && !nvs_has("espcfg", "admin_pass") && !nvs_has("espcfg", "ap_pass") &&
+           !strcmp(t8_val("espcfg", "admin_none"), "yes") && !strcmp(t8_val("espcfg", "ap_none"), "yes"), "passwords removed: %d, writes %d", st, S->nvs_writes - w1);
+    EXPECT(t8_get("/api/status", NULL) == 401, "no login before the restart");
+    EXPECT(http_as(HTTP_POST, "/api/reboot", NULL, 1, "admin", T8_AD, NULL, NULL) == 200, "reboot");
+    t8_reboot_wait();
+    c = &s_wcfg[WIFI_IF_AP].ap;
+    EXPECT(auth_open() && t8_get("/api/status", NULL) == 200 && ap_on() && c->authmode == WIFI_AUTH_OPEN && !c->password[0], "open again after the restart");
+    // the home network is set on the module's page, with no login
+    air(0, T8_HOME, T8_HPW, 1);
+    EXPECT(http_as(HTTP_POST, "/api/wifi", "{\"ssid\":\"" T8_HOME "\",\"pass\":\"" T8_HPW "\"}", 0, NULL, NULL, NULL, NULL) == 200, "home network on a module without a login");
+    WMS(9000);
+    EXPECT(!strcmp(S->sta_now, T8_HOME) && !strcmp(t8_val("wifi", "ssid"), T8_HOME), "joined: '%s'", S->sta_now);
+    EXPECT(S->mdns_own_ip == 0x0A01A8C0, "the own mDNS name did not follow the module into the home network (%08x)", (unsigned)S->mdns_own_ip);
+    EXPECT(!t8_log_has(T8_AD) && !t8_log_has(T8_AP), "a password in the log");
+    QUIET("after");
+}
+
+// One password for both, and the published first-setup password as the user's own: allowed (project decision 2026-12-25).
+static void sc_t8_setup_same(void)
+{
+    t8_never();
+    dev(1);
+    wait_boot();
+    WMS(22000);
+    EXPECT(t8_post("/api/setup", "{\"admin_pass\":\"" AUTH_SETUP_PASS "\",\"ap_pass\":\"" AUTH_SETUP_PASS "\"}", NULL) == 200 && S->nvs_writes == 2, "setup with one password");
+    t8_reboot_wait();
+    const wifi_ap_config_t *c = &s_wcfg[WIFI_IF_AP].ap;
+    EXPECT(auth_state_now() == AUTH_SET_UP && !auth_open() && http_as(HTTP_GET, "/api/status", NULL, 1, "admin", AUTH_SETUP_PASS, NULL, NULL) == 200 &&
+           t8_get("/api/status", NULL) == 401, "login with it");
+    EXPECT(ap_on() && !strncmp((char *)c->ssid, "DPOS-ESP-", 9) && c->authmode == WIFI_AUTH_WPA2_PSK && !strcmp((char *)c->password, AUTH_SETUP_PASS), "access point with it");
+    // a login password shorter than 8 with an open access point
+    EXPECT(http_as(HTTP_POST, "/api/passwords", "{\"admin_pass\":\"abc\",\"ap_pass\":\"\"}", 1, "admin", AUTH_SETUP_PASS, NULL, NULL) == 200, "short login password");
+    EXPECT(http_as(HTTP_POST, "/api/reboot", NULL, 1, "admin", AUTH_SETUP_PASS, NULL, NULL) == 200, "reboot");
+    t8_reboot_wait();
+    c = &s_wcfg[WIFI_IF_AP].ap;
+    EXPECT(!auth_open() && http_as(HTTP_GET, "/api/status", NULL, 1, "admin", "abc", NULL, NULL) == 200 && t8_get("/api/status", NULL) == 401 &&
+           http_as(HTTP_GET, "/api/status", NULL, 1, "admin", "ab", NULL, NULL) == 401 && http_as(HTTP_GET, "/api/status", NULL, 1, "admin", "abcd", NULL, NULL) == 401,
+           "login of 3 characters");
+    EXPECT(ap_on() && c->authmode == WIFI_AUTH_OPEN && sl_auth_line_ok("DPOSAUTH abc", 12) && !sl_auth_line_ok("DPOSAUTH", 8) && !sl_auth_line_ok("DPOSAUTH abd", 12),
+           "open access point, login still asked on port 5350");
+    QUIET("after");
+}
+
+// Setup with a home network in the same request: four writes, the reply names the way back, the module joins the network after the
+// restart and raises no access point; as a fitted module it sleeps as before (2 min after the start, instrument off).
+static void sc_t8_setup_home(void)
+{
+    t8_never();
+    air(0, T8_HOME, T8_HPW, 1);
+    dev(1);
+    wait_boot();
+    WMS(22000);
+    char *r = NULL;
+    int st = t8_post("/api/setup", "{\"admin_pass\":\"" T8_AD "\",\"ap_pass\":\"" T8_AP "\",\"ssid\":\"" T8_HOME "\",\"pass\":\"" T8_HPW "\"}", &r);
+    EXPECT(st == 200 && json_has(r, "\"home\":\"saved\"") && json_has(r, "\"host\":\"dpos-esp-1111.local\"") && json_has(r, "\"login\":true") && json_has(r, "\"ap_open\":false"),
+           "setup with a home network: %d %s", st, r ? r : "-");
+    EXPECT(r && !strstr(r, T8_AD) && !strstr(r, T8_AP) && !strstr(r, T8_HPW), "a password in the reply");
+    free(r);
+    EXPECT(S->nvs_writes == 4 && !strcmp(t8_val("wifi", "ssid"), T8_HOME) && !strcmp(t8_val("wifi", "pass"), T8_HPW) &&
+           !strcmp(t8_val("espcfg", "admin_pass"), T8_AD) && !strcmp(t8_val("espcfg", "ap_pass"), T8_AP), "four keys: writes %d", S->nvs_writes);
+    EXPECT(!t8_log_has(T8_AD) && !t8_log_has(T8_AP) && !t8_log_has(T8_HPW) && S->rst_tasks == 1, "log or restart");
+    EXPECT(s_flash_wr == 0 && s_flash_req == 0 && sim_nvs_open_n() == 0, "flash lock %d, request %d, handles %d", (int)s_flash_wr, (int)s_flash_req, sim_nvs_open_n());
+    // the request buffer with the passwords - the home one too - is wiped: nothing of them is left on the stack of the HTTP task
+    EXPECT(!t8_stack_has(T8_HPW) && !t8_stack_has(T8_AD) && !t8_stack_has(T8_AP), "a password of the request is left on the stack of the HTTP task: home %d, login %d, access point %d",
+           t8_stack_has(T8_HPW), t8_stack_has(T8_AD), t8_stack_has(T8_AP));
+    const int aps = S->ap_up_n;
+    t8_reboot_wait();
+    EXPECT(auth_state_now() == AUTH_SET_UP && !strcmp(S->sta_now, T8_HOME) && !ap_on() && S->ap_up_n == aps, "after the restart: state %s, network '%s', access point %d",
+           auth_state_name(auth_state_now()), S->sta_now, ap_on());
+    EXPECT(S->mdns_inits == 2, "the name dpos-esp.local is announced after the restart (mDNS started %d times)", S->mdns_inits);
+    t8_hdr_host = "192.168.1.10";                  // the address the home network gave the module
+    EXPECT(http_as(HTTP_GET, "/api/status", NULL, 1, "admin", T8_AD, NULL, NULL) == 200, "the module by its address in the home network");
+    t8_hdr_host = "192.168.4.1";                    // no access point now: not an address of the module
+    EXPECT(http_as(HTTP_GET, "/api/status", NULL, 1, "admin", T8_AD, NULL, NULL) == 403, "an address the module does not have");
+    t8_hdr_host = NULL;
+    st = http_as(HTTP_GET, "/api/status", NULL, 1, "admin", T8_AD, NULL, &r);
+    EXPECT(st == 200 && json_has(r, "\"home_fail\":\"\"") && json_has(r, "\"home_configured\":true"), "status: %d", st);
+    free(r);
+    EXPECT(!strcmp(S->mdns_own, "dpos-esp-1111") && S->mdns_own_ip == 0x0A01A8C0, "own mDNS name '%s' with the address in the home network (%08x)", S->mdns_own, (unsigned)S->mdns_own_ip);
+    t8_hdr_host = "dpos-esp-1111.local";
+    EXPECT(http_as(HTTP_GET, "/api/status", NULL, 1, "admin", T8_AD, NULL, NULL) == 200, "the module by its own name");
+    t8_hdr_host = NULL;
+    dev(0);                                         // a bare board (RESET reads 0): the start after the setup gives 10 min, not 2
+    t8_until(590);
+    EXPECT(S->deep_sleeps == 0, "asleep before 10 min after the first setup, instrument off");
+    t8_until(612);
+    EXPECT(S->deep_sleeps == 1, "no sleep 10 min after the first setup (the battery of the instrument)");
+    dev(1);                                         // woken by the instrument: no margin, as before
+    wait_boot();
+    WMS(3000);
+    dev(0);
+    WMS(10000);
+    EXPECT(S->deep_sleeps == 2, "a set-up module woken by the instrument sleeps 5 s after it is off (%d)", S->deep_sleeps);
+}
+
+// The same with a wrong password of the home network: the access point comes by the rule in force (30 s), the page of the module says
+// why; a client on that access point keeps the module awake although the instrument is off; the name fixed on the page - joined.
+static void sc_t8_setup_home_bad(void)
+{
+    t8_never();
+    air(0, T8_HOME, T8_HPW, 1);
+    dev(1);
+    wait_boot();
+    WMS(22000);
+    EXPECT(t8_post("/api/setup", "{\"admin_pass\":\"" T8_AD "\",\"ap_pass\":\"" T8_AP "\",\"ssid\":\"" T8_HOME "\",\"pass\":\"wrong-pass-1\"}", NULL) == 200, "setup");
+    WMS(3000);
+    wait_boot();
+    WMS(26000);
+    EXPECT(!ap_on() && !S->sta_now[0], "access point before 30 s of trying the home network");
+    WMS(8000);
+    const wifi_ap_config_t *c = &s_wcfg[WIFI_IF_AP].ap;
+    EXPECT(ap_on() && !strncmp((char *)c->ssid, "DPOS-ESP-", 9) && !strcmp((char *)c->password, T8_AP), "access point after 30 s: %d", ap_on());
+    char *r = NULL;
+    int st = http_as(HTTP_GET, "/api/status", NULL, 1, "admin", T8_AD, NULL, &r);
+    EXPECT(st == 200 && json_has(r, "\"home_fail\":\"password\"") && json_has(r, "\"home_fail_reason\":204"), "the status says why: %d %s", st, r ? strstr(r, "\"net\"") : "-");
+    EXPECT(r && !strstr(r, "wrong-pass-1"), "the home password in the status");
+    free(r);
+    // a plain restart (not the one after the setup): 2 min after the start, as before - but a client on the access point keeps awake
+    // a module that has not reached its home network since the start
+    EXPECT(http_as(HTTP_POST, "/api/reboot", NULL, 1, "admin", T8_AD, NULL, NULL) == 200, "reboot");
+    WMS(3000);
+    wait_boot();
+    WMS(40000);
+    EXPECT(ap_on(), "access point after the restart");
+    S->ap_clients = 1;                              // the person joined the access point; the instrument is off (a bare board)
+    dev(0);
+    WMS(100000);
+    EXPECT(S->deep_sleeps == 0, "asleep with a client on the access point, home network never reached");
+    dev(1);
+    WMS(1000);
+    st = http_as(HTTP_POST, "/api/wifi", "{\"ssid\":\"Nowhere\",\"pass\":\"whatever-1\"}", 1, "admin", T8_AD, NULL, NULL);
+    WMS(9000);
+    EXPECT(st == 200 && t8_status_has("\"home_fail\":\"not_found\""), "a network that is not there: %d", st);
+    st = http_as(HTTP_POST, "/api/wifi", "{\"ssid\":\"" T8_HOME "\",\"pass\":\"" T8_HPW "\"}", 1, "admin", T8_AD, NULL, NULL);
+    EXPECT(st == 200 && t8_status_has("\"home_fail\":\"\""), "a new network: the old reason is dropped at once");
+    WMS(9000);
+    EXPECT(!strcmp(S->sta_now, T8_HOME) && t8_status_has("\"home_fail\":\"\"") && t8_status_has("\"home_fail_reason\":0"), "joined after the fix: '%s'", S->sta_now);
+    // another network while connected: the module leaves the old one itself - that is not a failure to report
+    st = http_as(HTTP_POST, "/api/wifi", "{\"ssid\":\"Nowhere\",\"pass\":\"whatever-1\"}", 1, "admin", T8_AD, NULL, NULL);
+    WMS(1000);
+    EXPECT(st == 200 && !S->sta_now[0] && t8_status_has("\"home_fail\":\"\""), "leaving a network by command is reported as a failure");
+    WMS(8000);
+    EXPECT(t8_status_has("\"home_fail\":\"not_found\""), "the new network is not there");
+    st = http_as(HTTP_POST, "/api/wifi", "{\"ssid\":\"" T8_HOME "\",\"pass\":\"" T8_HPW "\"}", 1, "admin", T8_AD, NULL, NULL);
+    WMS(9000);
+    EXPECT(st == 200 && !strcmp(S->sta_now, T8_HOME), "joined again: '%s'", S->sta_now);
+    dev(0);                                         // reached its home network: the client still on the access point no longer keeps it awake
+    WMS(50000);
+    EXPECT(S->deep_sleeps == 0 && S->ap_clients == 1, "asleep less than 60 s after the client was last counted");
+    WMS(25000);
+    EXPECT(S->deep_sleeps == 1, "a module that reached its home network sleeps as before (%d)", S->deep_sleeps);
+}
+
+// Item 6, a bare board (RESET reads 0): a module that is not set up stays awake 10 min after power-up, not 2; a client on the setup
+// network keeps it awake - up to 30 min from the start; a module woken by the instrument has no such window.
+static void sc_t8_setup_awake(void)
+{
+    t8_never();
+    wait_boot();
+    WMS(500);
+    EXPECT(ap_on() && !strncmp((char *)s_wcfg[WIFI_IF_AP].ap.ssid, "DPOS-SETUP-", 11), "setup network 0.5 s after power-up");
+    WMS(131000);
+    EXPECT(S->deep_sleeps == 0, "asleep 2 min after power-up, not set up");
+    WMS(460000);
+    EXPECT(S->deep_sleeps == 0, "asleep before 10 min");
+    WMS(18000);
+    EXPECT(S->deep_sleeps == 1, "no sleep after 10 min without a client (the battery of the instrument)");
+    dev(1);                                         // the instrument wakes the module: no first-setup window, a client changes nothing
+    wait_boot();
+    WMS(3000);
+    S->ap_clients = 1;
+    dev(0);
+    WMS(10000);
+    EXPECT(S->deep_sleeps == 2, "a module woken by the instrument sleeps 5 s after it is off, client or not (%d)", S->deep_sleeps);
+}
+static void sc_t8_setup_hold(void)
+{
+    t8_never();
+    wait_boot();
+    WMS(100000);
+    S->ap_clients = 1;                              // joined and never leaves
+    WMS(1690000);
+    EXPECT(S->deep_sleeps == 0, "asleep with a client on the setup network before 30 min");
+    WMS(22000);
+    EXPECT(S->deep_sleeps == 1, "a client keeps the module awake past 30 min from the start (the upper limit)");
+}
+static void sc_t8_setup_leave(void)
+{
+    t8_never();
+    wait_boot();
+    WMS(590000);
+    S->ap_clients = 1;                              // joined just before the 10 min ran out, left 2 min later
+    WMS(120000);
+    EXPECT(S->deep_sleeps == 0, "asleep with a client on the setup network");
+    S->ap_clients = 0;
+    WMS(50000);
+    EXPECT(S->deep_sleeps == 0, "asleep less than 60 s after the client left");
+    WMS(22000);
+    EXPECT(S->deep_sleeps == 1, "no sleep 60 s after the client left");
+}
+// After the setup without a home network: the restart gives the same window for the first login (10 min, not 2).
+static void sc_t8_setup_after(void)
+{
+    t8_never();
+    wait_boot();
+    WMS(3000);
+    EXPECT(t8_post("/api/setup", T8_GOOD, NULL) == 200, "setup");
+    WMS(3000);
+    wait_boot();
+    WMS(500);
+    EXPECT(S->boots == 2 && ap_on() && !strncmp((char *)s_wcfg[WIFI_IF_AP].ap.ssid, "DPOS-ESP-", 9), "own access point 0.5 s after the restart");
+    WMS(131000);
+    EXPECT(S->deep_sleeps == 0, "asleep 2 min after the restart, before the first login");
+    WMS(480000);
+    EXPECT(S->deep_sleeps == 1, "no sleep 10 min after the restart");
+}
+
+// Networks in reach for the first-setup page: one search at a time and never waited for, a pause between searches, a time limit,
+// none during a protected operation; bounded reply, foreign names escaped; the setup network stays on air.
+static void t8_scan_air(int i, const char *ssid, int rssi, int open)
+{
+    memset(S->scan_air[i].ssid, 0, 33);
+    memcpy(S->scan_air[i].ssid, ssid, strlen(ssid));
+    S->scan_air[i].rssi = rssi; S->scan_air[i].open = open;
+    if (S->scan_air_n <= i) S->scan_air_n = i + 1;
+}
+static void sc_t8_scan(void)
+{
+    t8_never();
+    t8_scan_air(0, "Cafe", -71, 1); t8_scan_air(1, "Home", -70, 0); t8_scan_air(2, "Home", -48, 0); t8_scan_air(3, "", -30, 0);
+    t8_scan_air(4, "bad\x80name", -31, 0); t8_scan_air(5, "q\"uo\\te", -60, 0); t8_scan_air(6, "<img src=x onerror=alert(1)>", -61, 1);
+    t8_scan_air(7, "caf\xC3\xA9", -62, 0);
+    for (int i = 8; i < 40; i++) { char n[16]; snprintf(n, sizeof(n), "net-%02d", i); t8_scan_air(i, n, -100 + i, 0); }
+    dev(1);
+    wait_boot();
+    WMS(22000);
+    char *r = NULL;
+    int64_t t0 = S->now;
+    int st = t8_get("/api/setup/scan", &r);
+    EXPECT(st == 200 && json_has(r, "\"state\":\"scanning\"") && json_has(r, "\"nets\":[]") && json_has(r, "\"age_s\":-1"), "first request: %d %s", st, r ? r : "-");
+    free(r);
+    EXPECT(S->now - t0 < 50 * MS && S->scan_starts == 1 && S->scan_blocking == 0, "the request waited %lld ms, searches %d, blocking %d", (long long)((S->now - t0) / MS), S->scan_starts, S->scan_blocking);
+    for (int i = 0; i < 5; i++) { st = t8_get("/api/setup/scan", &r); EXPECT(st == 200 && json_has(r, "\"state\":\"scanning\""), "while it runs: %d", st); free(r); WMS(300); }
+    EXPECT(S->scan_starts == 1 && S->scan_double == 0, "a second search was started while one ran (%d)", S->scan_starts);
+    uint8_t rep[96];                                // the processor is answered while the search runs
+    spi_frame(7601, 5, NULL, 0, 0);
+    EXPECT(spi_reply(rep, 96) && rd32(rep, 1) == 7601, "SPI link during the search");
+    WMS(6000);
+    EXPECT(S->scan_done_n == 1 && S->scan_held == 0, "the result list was left in the driver (%d)", S->scan_held);
+    st = t8_get("/api/setup/scan", &r);
+    EXPECT(st == 200 && json_has(r, "\"state\":\"done\"") && json_has(r, "\"hidden\":1") && json_has(r, "\"odd\":1"), "result: %d %s", st, r ? r : "-");
+    cJSON *j = cJSON_Parse(r ? r : "");
+    const cJSON *nets = cJSON_GetObjectItem(j, "nets");
+    EXPECT(j && cJSON_IsArray(nets) && cJSON_GetArraySize(nets) == SETUP_SCAN_MAX, "the reply is JSON with %d networks: %s", nets ? cJSON_GetArraySize(nets) : -1, r ? r : "-");
+    int seen = 0, last = 1;
+    for (const cJSON *n = nets ? nets->child : NULL; n; n = n->next) {
+        const char *s = cJSON_GetStringValue(cJSON_GetObjectItem(n, "ssid"));
+        const int rssi = (int)cJSON_GetNumberValue(cJSON_GetObjectItem(n, "rssi"));
+        EXPECT(s && s[0] && rssi <= last - (last == 1), "order or name: %s %d", s ? s : "-", rssi);
+        last = rssi;
+        if (s && !strcmp(s, "Home")) { seen |= 1; EXPECT(rssi == -48 && cJSON_IsTrue(cJSON_GetObjectItem(n, "lock")), "Home: the stronger entry, protected"); }
+        if (s && !strcmp(s, "q\"uo\\te")) seen |= 2;
+        if (s && !strcmp(s, "<img src=x onerror=alert(1)>")) { seen |= 4; EXPECT(cJSON_IsFalse(cJSON_GetObjectItem(n, "lock")), "open network"); }
+        if (s && !strcmp(s, "caf\xC3\xA9")) seen |= 8;
+        if (s && (strstr(s, "bad") || !strcmp(s, "net-08"))) seen |= 16;      // not text; the weakest ones give way
+    }
+    EXPECT(seen == 15, "names as they are, one Home, no odd and no weakest ones: %d", seen);
+    cJSON_Delete(j);
+    EXPECT(r && strlen(r) < SETUP_SCAN_JSON, "reply of %zu bytes", r ? strlen(r) : 0);
+    free(r);
+    st = t8_get("/api/setup/scan", &r);              // at once again: the same list, no new search
+    EXPECT(st == 200 && json_has(r, "\"state\":\"done\"") && S->scan_starts == 1, "a new search less than 5 s after the last one (%d)", S->scan_starts);
+    free(r);
+    WMS(5000);
+    st = t8_get("/api/setup/scan", &r);
+    EXPECT(st == 200 && json_has(r, "\"state\":\"scanning\"") && json_has(r, "\"ssid\":\"Home\"") && S->scan_starts == 2, "5 s later: a new search, the old list meanwhile");
+    free(r);
+    // a protected operation starts during the search: stopped by the supervisor, the list freed
+    s_fl_busy = true;
+    WMS(2500);
+    EXPECT(S->scan_stops == 1 && S->scan_held == 0 && !sim_scan_running(), "search during an FPGA load: stops %d, list held %d", S->scan_stops, S->scan_held);
+    WMS(6000);
+    st = t8_get("/api/setup/scan", &r);
+    EXPECT(st == 200 && json_has(r, "\"state\":\"busy\"") && json_has(r, "\"ssid\":\"Home\"") && S->scan_starts == 2, "request during an FPGA load: %d, searches %d", st, S->scan_starts);
+    free(r);
+    s_fl_busy = false;
+    s_ota_busy = true;
+    st = t8_get("/api/setup/scan", &r);
+    EXPECT(st == 200 && json_has(r, "\"state\":\"busy\"") && S->scan_starts == 2, "request while firmware is received: %d", st);
+    free(r);
+    s_ota_busy = false;
+    // a search that does not end: stopped after the limit
+    S->scan_ms = 120000;
+    S->scan_stop_event = 1;                         // this time the driver reports the stop
+    EXPECT(t8_get("/api/setup/scan", NULL) == 200 && S->scan_starts == 3, "search");
+    WMS(14000);
+    EXPECT(S->scan_stops == 1 && sim_scan_running(), "stopped before the limit of 15 s");
+    WMS(4000);
+    EXPECT(S->scan_stops == 2 && !sim_scan_running() && S->scan_held == 0, "not stopped after 15 s: stops %d", S->scan_stops);
+    st = t8_get("/api/setup/scan", &r);
+    EXPECT(st == 200 && json_has(r, "\"state\":\"done\"") && json_has(r, "\"ssid\":\"Home\"") && S->scan_starts == 3, "after the stop: the last good list, a pause before the next search");
+    free(r);
+    S->scan_ms = 0;
+    S->scan_refuse = 1;                             // the driver refuses
+    WMS(6000);
+    st = t8_get("/api/setup/scan", &r);
+    EXPECT(st == 200 && json_has(r, "\"state\":\"busy\"") && S->scan_starts == 4, "refused by the driver: %d", st);
+    free(r);
+    EXPECT(t8_get("/api/setup/scan", NULL) == 200 && S->scan_starts == 4, "a refusal is followed by the pause too");
+    S->scan_refuse = 0;
+    EXPECT(ap_on() && S->ap_up_n == 1 && s_wmode == WIFI_MODE_APSTA && S->nvs_writes == 0, "the setup network went down or the storage was written");
+    // a page of another site cannot do the first setup or read the list
+    t8_hdr_host = "192.168.4.1"; t8_hdr_origin = "http://evil.example";
+    EXPECT(t8_post("/api/setup", T8_GOOD, NULL) == 403 && t8_get("/api/setup/scan", NULL) == 403 && t8_get("/api/setup", NULL) == 403, "first setup from a foreign page");
+    t8_hdr_host = "evil.example"; t8_hdr_origin = NULL;
+    EXPECT(t8_post("/api/setup", T8_GOOD, NULL) == 403 && t8_get("/", NULL) == 403 && t8_get("/api/setup/scan", NULL) == 403, "first setup under a foreign name");
+    t8_hdr_host = "192.168.4.1"; t8_hdr_origin = "http://192.168.4.1";
+    EXPECT(t8_get("/", NULL) == 200 && t8_get("/api/setup", NULL) == 200, "the setup page by the module's address");
+    t8_hdr_host = t8_hdr_origin = NULL;
+    EXPECT(S->nvs_writes == 0 && S->rst_tasks == 0, "a refused request wrote the storage");
+    QUIET("after");
+}
+// POST /api/stay moves the sleep moment of a fitted module; the supervisor, which reads and writes the same moment every 2 s, keeps it.
+static void sc_t8_stay(void)
+{
+    fitted();
+    wait_boot();
+    WMS(60000);
+    EXPECT(POST("/api/stay?min=5") == 200, "stay");
+    t8_until(300);
+    EXPECT(S->deep_sleeps == 0, "asleep although /api/stay asked for 5 min");
+    t8_until(372);
+    EXPECT(S->deep_sleeps == 1, "no sleep after the 5 min of /api/stay");
+}
+
+// Login without a user name (return 2): GET / without a session is the module's own login page with one field; a right password
+// opens a session in a cookie; at most 4 sessions, the oldest gives way; "Log out"; a wrong password is followed by a pause of 1 s
+// in which nothing is judged; PC programs log in with "Basic" and any user name; no reply carries WWW-Authenticate.
+static int t8_login(const char *pass, char *cookie, size_t n)   // returns the status; cookie - "dpos_s=<token>" on success
+{
+    char body[160];
+    snprintf(body, sizeof(body), "{\"pass\":\"%s\"}", pass);
+    S->http_set_cookie[0] = 0;
+    const int st = http_as(HTTP_POST, "/api/login", body, 0, NULL, NULL, NULL, NULL);
+    if (cookie) snprintf(cookie, n, "%.*s", (int)strcspn(S->http_set_cookie, ";"), S->http_set_cookie);
+    return st;
+}
+static int t8_with(const char *cookie, int method, const char *uri, char **resp)
+{
+    t8_hdr_cookie = cookie;
+    const int st = http_as(method, uri, NULL, 0, NULL, NULL, NULL, resp);
+    t8_hdr_cookie = NULL;
+    return st;
+}
+static void sc_t8_login(void)
+{
+    dev(1);
+    wait_boot();
+    WMS(22000);
+    char *r = NULL, ck[6][64], bad[80];
+    S->http_xfo[0] = 0;
+    int st = t8_get("/", &r);
+    EXPECT(st == 200 && json_has(r, "login") && !strcmp(S->http_xfo, "DENY"), "GET / without a session: %d %s", st, r ? r : "-");
+    free(r);
+    EXPECT(t8_get("/api/status", NULL) == 401 && S->http_challenges == 0, "a reply asked the browser for its own login window (%d)", S->http_challenges);
+    // a wrong password, then the pause: even the right one is not judged
+    EXPECT(t8_login("wrong-password", ck[0], 64) == 401 && !ck[0][0], "wrong password");
+    EXPECT(!t8_stack_has("wrong-password"), "the body of the login request is left on the stack of the HTTP task");
+    EXPECT(t8_login(SIM_ADMIN_PASS, ck[0], 64) == 429 && !ck[0][0], "the right password inside the pause after a wrong one");
+    WMS(900);
+    EXPECT(t8_login(SIM_ADMIN_PASS, ck[0], 64) == 429, "0.9 s after the wrong password");
+    WMS(200);
+    EXPECT(t8_login(SIM_ADMIN_PASS, ck[0], 64) == 200, "1.1 s after the wrong password");
+    for (int w = 0; w < 4; w++)                      // every word of the token is random: none is zero, no two are equal
+        for (int u = 0; u < w; u++)
+            EXPECT(strncmp(ck[0] + 7 + 8 * w, "00000000", 8) && strncmp(ck[0] + 7 + 8 * w, ck[0] + 7 + 8 * u, 8), "token words %d and %d: %s", u, w, ck[0]);
+    EXPECT(strncmp(ck[0] + 7, "00000000", 8), "the first word of the token is zero");
+    EXPECT(!strncmp(ck[0], "dpos_s=", 7) && strlen(ck[0]) == 7 + 32 && strstr(S->http_set_cookie, "HttpOnly") && strstr(S->http_set_cookie, "SameSite=Strict") &&
+           strstr(S->http_set_cookie, "Path=/"), "the session cookie: %s", S->http_set_cookie);
+    EXPECT(!strstr(S->http_set_cookie, SIM_ADMIN_PASS) && !t8_log_has(SIM_ADMIN_PASS) && !t8_log_has("wrong-password"), "a password in the cookie or the log");
+    st = t8_with(ck[0], HTTP_GET, "/", &r);
+    EXPECT(st == 200 && r && !strstr(r, "login"), "GET / with the session: %d %s", st, r ? r : "-");
+    free(r);
+    EXPECT(t8_with(ck[0], HTTP_GET, "/api/status", NULL) == 200, "a route with the session");
+    snprintf(bad, sizeof(bad), "other=1; %s; more=2", ck[0]);
+    EXPECT(t8_with(bad, HTTP_GET, "/api/status", NULL) == 200, "the cookie among others");
+    {   // stale cookies of the same name before the right one, 400 bytes of other cookies: the session is found
+        static char big[560];
+        int o = snprintf(big, sizeof(big), "dpos_s=0123456789abcdef0123456789abcdef; junk=");
+        memset(big + o, 'j', 400); o += 400;
+        snprintf(big + o, sizeof(big) - o, "; dpos_s=; %s", ck[0]);
+        EXPECT(strlen(big) > 440 && t8_with(big, HTTP_GET, "/api/status", NULL) == 200, "the session behind stale cookies and a long header (%zu bytes)", strlen(big));
+        static char huge[900];
+        memset(huge, 'j', 700); huge[0] = 'a'; huge[1] = '=';
+        snprintf(huge + 700, sizeof(huge) - 700, "; %s", ck[0]);
+        EXPECT(t8_with(huge, HTTP_GET, "/api/status", NULL) == 401, "a Cookie header longer than the buffer carries no session");
+    }
+    {   // a header stuffed with empty cookies of our name: only the first few are looked at, the session behind them is not found
+        static char many[640];
+        int o = 0;
+        for (int i = 0; i < 68; i++) o += snprintf(many + o, sizeof(many) - o, "dpos_s=;");
+        snprintf(many + o, sizeof(many) - o, " %s", ck[0]);
+        EXPECT(strlen(many) < SETUP_COOKIE_HDR && t8_with(many, HTTP_GET, "/api/status", NULL) == 401, "a session behind 68 empty cookies of our name");
+    }
+    // nothing of the header copies stays behind: the cookie buffer, the token, the Basic header and its password
+    EXPECT(t8_with("dpos_s=wipecheckwipecheckwipecheck000000", HTTP_GET, "/api/status", NULL) == 401 && t8_with(ck[0], HTTP_GET, "/api/status", NULL) == 200, "requests with cookies");
+    { int z = 1; for (size_t i = 0; i < sizeof(s_cookie_hdr); i++) z &= !s_cookie_hdr[i]; EXPECT(z, "the copy of the Cookie header is not wiped"); }
+    EXPECT(!t8_stack_has(ck[0] + 7), "the token of the session is left on the stack of the HTTP task");
+    EXPECT(http_as(HTTP_GET, "/api/status", NULL, 1, "admin", "Basic-wipe-check-1", NULL, NULL) == 401, "a wrong password in a header");
+    EXPECT(!t8_stack_has("Basic-wipe-check-1") && !t8_stack_has("YWRtaW46QmFzaWMtd2lwZS1jaGVjay0x"), "the Basic header or its password is left on the stack: password %d, header %d",
+           t8_stack_has("Basic-wipe-check-1"), t8_stack_has("YWRtaW46QmFzaWMtd2lwZS1jaGVjay0x"));
+    snprintf(bad, sizeof(bad), "%.38s", ck[0]);
+    EXPECT(t8_with(bad, HTTP_GET, "/api/status", NULL) == 401, "a token cut by one character");
+    snprintf(bad, sizeof(bad), "%s0", ck[0]);
+    EXPECT(t8_with(bad, HTTP_GET, "/api/status", NULL) == 401, "a token longer by one character");
+    snprintf(bad, sizeof(bad), "%s", ck[0]); bad[20] = bad[20] == 'a' ? 'b' : 'a';
+    EXPECT(t8_with(bad, HTTP_GET, "/api/status", NULL) == 401, "a token with one other character");
+    EXPECT(t8_with("dpos_s=", HTTP_GET, "/api/status", NULL) == 401 && t8_with("dpos_s=00000000000000000000000000000000", HTTP_GET, "/api/status", NULL) == 401 &&
+           t8_with("xdpos_s=1", HTTP_GET, "/api/status", NULL) == 401, "an empty, a zero and a foreign cookie");
+    // PC programs: Basic, the user name is not looked at
+    EXPECT(http_as(HTTP_GET, "/api/status", NULL, 1, "admin", SIM_ADMIN_PASS, NULL, NULL) == 200 && http_as(HTTP_GET, "/api/status", NULL, 1, "root", SIM_ADMIN_PASS, NULL, NULL) == 200 &&
+           http_as(HTTP_GET, "/api/status", NULL, 1, "", SIM_ADMIN_PASS, NULL, NULL) == 200, "Basic with the user name admin, another one, none");
+    EXPECT(http_as(HTTP_GET, "/api/status", NULL, 1, SIM_ADMIN_PASS, "x", NULL, NULL) == 401 && http_as(HTTP_GET, "/api/status", NULL, 1, "admin", "", NULL, NULL) == 401 &&
+           http_as(HTTP_GET, "/api/status", NULL, 0, NULL, NULL, "Basic", NULL) == 401 && http_as(HTTP_GET, "/api/status", NULL, 0, NULL, NULL, "Bearer " SIM_ADMIN_PASS, NULL) == 401,
+           "Basic: the password as the user name, an empty password, no value, another scheme");
+    EXPECT(http_as(HTTP_GET, "/api/status", NULL, 1, "admin", SIM_ADMIN_PASS "x", NULL, NULL) == 401 && http_as(HTTP_GET, "/api/status", NULL, 1, "admin", "test-admin-pas", NULL, NULL) == 401,
+           "Basic: the password with one more character, with one less");
+    // a page of another site cannot log in, even with the right password
+    t8_hdr_host = "192.168.4.1"; t8_hdr_origin = "http://evil.example";
+    EXPECT(t8_login(SIM_ADMIN_PASS, NULL, 0) == 403 && !S->http_set_cookie[0], "login from a foreign page");
+    t8_hdr_host = t8_hdr_origin = NULL;
+    // 4 sessions at most: the fifth pushes the first out
+    for (int i = 1; i <= 4; i++) EXPECT(t8_login(SIM_ADMIN_PASS, ck[i], 64) == 200 && strcmp(ck[i], ck[i - 1]), "session %d", i + 1);
+    EXPECT(t8_with(ck[0], HTTP_GET, "/api/status", NULL) == 401, "the oldest session lives on after four newer ones");
+    for (int i = 1; i <= 4; i++) EXPECT(t8_with(ck[i], HTTP_GET, "/api/status", NULL) == 200, "session %d was pushed out", i + 1);
+    // a page of another site cannot log anybody out
+    t8_hdr_host = "192.168.4.1"; t8_hdr_origin = "http://evil.example";
+    EXPECT(t8_with(ck[2], HTTP_POST, "/api/logout", NULL) == 403, "log out from a foreign page");
+    t8_hdr_host = "evil.example"; t8_hdr_origin = NULL;
+    EXPECT(t8_with(ck[2], HTTP_POST, "/api/logout", NULL) == 403, "log out under a foreign name");
+    t8_hdr_host = t8_hdr_origin = NULL;
+    EXPECT(t8_with(ck[2], HTTP_GET, "/api/status", NULL) == 200, "a foreign page closed the session");
+    // log out closes this session only
+    S->http_set_cookie[0] = 0;
+    EXPECT(t8_with(ck[2], HTTP_POST, "/api/logout", NULL) == 200 && strstr(S->http_set_cookie, "Max-Age=0"), "log out");
+    EXPECT(t8_with(ck[2], HTTP_GET, "/api/status", NULL) == 401 && t8_with(ck[3], HTTP_GET, "/api/status", NULL) == 200, "after the log out");
+    st = t8_with(ck[2], HTTP_GET, "/", &r);
+    EXPECT(st == 200 && json_has(r, "login"), "GET / after the log out is the login page again");
+    free(r);
+    // a change of the password from the page: the session it was made with stays open until the restart (the old password is still
+    // the one in force - without a session nobody could press "Restart"); every other session is closed at once
+    t8_hdr_cookie = ck[3];
+    EXPECT(http_as(HTTP_POST, "/api/passwords", "{\"ap_pass\":\"" T8_AP "\"}", 0, NULL, NULL, NULL, NULL) == 200, "another setting with the session");
+    t8_hdr_cookie = NULL;
+    EXPECT(t8_with(ck[4], HTTP_GET, "/api/status", NULL) == 200, "a change of the access-point password closed a session");
+    t8_hdr_cookie = ck[3];
+    EXPECT(http_as(HTTP_POST, "/api/passwords", "{\"admin_pass\":\"" T8_AD "\"}", 0, NULL, NULL, NULL, NULL) == 200, "password change with the session");
+    t8_hdr_cookie = NULL;
+    EXPECT(t8_with(ck[3], HTTP_GET, "/api/status", NULL) == 200 && t8_with(ck[3], HTTP_GET, "/", NULL) == 200, "the session that changed the password was closed: the person is locked out");
+    EXPECT(t8_with(ck[4], HTTP_GET, "/api/status", NULL) == 401 && t8_with(ck[1], HTTP_GET, "/api/status", NULL) == 401, "another session lives on after the password change");
+    EXPECT(t8_login(T8_AD, NULL, 0) == 401, "the new password before the restart");
+    EXPECT(t8_with(ck[3], HTTP_POST, "/api/reboot", NULL) == 200, "\"Restart\" from the session that changed the password");
+    t8_reboot_wait();
+    EXPECT(t8_with(ck[3], HTTP_GET, "/api/status", NULL) == 401, "a session lives on after the restart");
+    EXPECT(t8_login(SIM_ADMIN_PASS, NULL, 0) == 401, "the old password after the restart");
+    WMS(1100);
+    EXPECT(t8_login(T8_AD, ck[0], 64) == 200 && t8_with(ck[0], HTTP_GET, "/api/status", NULL) == 200 && S->http_challenges == 0, "the new password after the restart");
+    // a change by a PC program (the password in a header, no session) closes every session; then the password is removed from the
+    // page: that session stays until the restart, after it nothing is asked
+    char c2[2][64];
+    EXPECT(t8_login(T8_AD, c2[0], 64) == 200, "second session");
+    EXPECT(http_as(HTTP_POST, "/api/passwords", "{\"admin_pass\":\"Other-pass-9\"}", 1, "admin", T8_AD, NULL, NULL) == 200, "password change by a PC program");
+    EXPECT(t8_with(ck[0], HTTP_GET, "/api/status", NULL) == 401 && t8_with(c2[0], HTTP_GET, "/api/status", NULL) == 401, "sessions live on after a change by a PC program");
+    EXPECT(t8_login(T8_AD, c2[1], 64) == 200, "the password in force until the restart");
+    t8_hdr_cookie = c2[1];
+    EXPECT(http_as(HTTP_POST, "/api/passwords", "{\"admin_pass\":\"\"}", 0, NULL, NULL, NULL, NULL) == 200, "password removed from the page");
+    t8_hdr_cookie = NULL;
+    EXPECT(t8_with(c2[1], HTTP_GET, "/api/status", NULL) == 200 && t8_with(c2[1], HTTP_POST, "/api/reboot", NULL) == 200, "the session after the removal; \"Restart\"");
+    t8_reboot_wait();
+    char *r2 = NULL;
+    st = t8_get("/", &r2);
+    EXPECT(auth_open() && st == 200 && r2 && !strstr(r2, "login") && t8_get("/api/status", NULL) == 200, "after the restart nothing is asked: %d", st);
+    free(r2);
+    // … and a password is given to the module without one: no login until the restart, the login page after it
+    EXPECT(http_as(HTTP_POST, "/api/passwords", "{\"admin_pass\":\"" T8_AD "\"}", 0, NULL, NULL, NULL, NULL) == 200 && t8_get("/api/status", NULL) == 200 &&
+           http_as(HTTP_POST, "/api/reboot", NULL, 0, NULL, NULL, NULL, NULL) == 200, "password set on a module without one; \"Restart\"");
+    t8_reboot_wait();
+    st = t8_get("/", &r2);
+    EXPECT(!auth_open() && st == 200 && json_has(r2, "login") && t8_get("/api/status", NULL) == 401 && t8_login(T8_AD, NULL, 0) == 200, "after the restart the login page, the new password: %d", st);
+    free(r2);
+    QUIET("after");
+}
+// Power applied to a fitted-looking module on the bench (set up, home network, RESET reads 0): awake 10 min, not 2.
+static void sc_t8_bench_power(void)
+{
+    nvs_put("wifi", "ssid", "home-not-on-air"); nvs_put("wifi", "pass", "homepass1");
+    wait_boot();
+    t8_until(590);
+    EXPECT(S->deep_sleeps == 0, "asleep before 10 min after power-up");
+    t8_until(612);
+    EXPECT(S->deep_sleeps == 1, "no sleep 10 min after power-up");
+}
+// A module that is not set up, or is set up without a home network, gets the 10 min after every start that is not a wake-up - also
+// after a crash; not after a restart by the supply dropping (2 min: on a nearly empty battery it could repeat).
+static void sc_t8_never_crash(void)
+{
+    t8_never();
+    S->reboot_pending = ESP_RST_PANIC;
+    wait_boot();
+    t8_until(131);
+    EXPECT(S->deep_sleeps == 0, "not set up, start after a crash: asleep after 2 min");
+    t8_until(612);
+    EXPECT(S->deep_sleeps == 1, "not set up, start after a crash: no sleep after 10 min");
+}
+static void sc_t8_nohome_crash(void)
+{
+    S->reboot_pending = ESP_RST_PANIC;
+    wait_boot();
+    t8_until(131);
+    EXPECT(S->deep_sleeps == 0, "set up without a home network, start after a crash: asleep after 2 min");
+    t8_until(612);
+    EXPECT(S->deep_sleeps == 1, "set up without a home network, start after a crash: no sleep after 10 min");
+}
+// A set-up module with a home network after a crash: 2 min, as before.
+static void sc_t8_fitted_crash(void)
+{
+    nvs_put("wifi", "ssid", "home-not-on-air"); nvs_put("wifi", "pass", "homepass1");
+    S->reboot_pending = ESP_RST_PANIC;
+    wait_boot();
+    t8_until(112);
+    EXPECT(S->deep_sleeps == 0, "asleep before 2 min");
+    t8_until(132);
+    EXPECT(S->deep_sleeps == 1, "set up with a home network, start after a crash: no sleep after 2 min");
+}
+static void sc_t8_never_brownout(void)
+{
+    t8_never();
+    S->reboot_pending = ESP_RST_BROWNOUT;
+    wait_boot();
+    t8_until(112);
+    EXPECT(S->deep_sleeps == 0, "asleep before 2 min");
+    t8_until(132);
+    EXPECT(S->deep_sleeps == 1, "not set up, restart by the supply dropping: no sleep after 2 min");
+}
+// The mark "the first setup was just done" counts only as the exact value and only on a restart by software: another number left in
+// that memory, or the right one with another kind of start, gives the 2 min.
+static void sc_t8_mark_other(void)
+{
+    nvs_put("wifi", "ssid", "home-not-on-air"); nvs_put("wifi", "pass", "homepass1");
+    dev(1);
+    wait_boot();
+    WMS(3000);
+    s_after_setup = 0x12345678u;
+    EXPECT(POST("/api/reboot") == 200, "reboot");
+    WMS(3000);
+    wait_boot();
+    EXPECT(S->boots == 2 && esp_reset_reason() == ESP_RST_SW && s_after_setup == 0, "restart by software, the memory cleared");
+    dev(0);
+    t8_until(112);
+    EXPECT(S->deep_sleeps == 0, "asleep before 2 min");
+    t8_until(132);
+    EXPECT(S->deep_sleeps == 1, "another number in the mark memory gave the long margin");
+}
+static void sc_t8_mark_crash(void)
+{
+    nvs_put("wifi", "ssid", "home-not-on-air"); nvs_put("wifi", "pass", "homepass1");
+    dev(1);
+    wait_boot();
+    WMS(3000);
+    s_after_setup = AFTER_SETUP_MAGIC;
+    hw_reset(ESP_RST_WDT);
+    wait_boot();
+    EXPECT(S->boots == 2 && esp_reset_reason() == ESP_RST_WDT && s_after_setup == 0, "restart by the watchdog, the memory cleared");
+    dev(0);
+    t8_until(112);
+    EXPECT(S->deep_sleeps == 0, "asleep before 2 min");
+    t8_until(132);
+    EXPECT(S->deep_sleeps == 1, "the mark gave the long margin on a start that is not a restart by software");
+}
+// The module's own name with letters in it (the model's usual one is all digits): announced, accepted as Host and Origin; the same
+// name with another tail is refused.
+static void sc_t8_own_name(void)
+{
+    S->mac_tail = 1;
+    dev(1);
+    wait_boot();
+    WMS(22000);
+    EXPECT(!strcmp((char *)s_wcfg[WIFI_IF_AP].ap.ssid, "DPOS-ESP-3F9A") && !strcmp(S->mdns_own, "dpos-esp-3f9a") && S->mdns_own_ip == 0x0104A8C0,
+           "access point %s, own name %s (%08x)", (char *)s_wcfg[WIFI_IF_AP].ap.ssid, S->mdns_own, (unsigned)S->mdns_own_ip);
+    t8_hdr_host = "dpos-esp-3f9a.local"; t8_hdr_origin = "http://dpos-esp-3f9a.local";
+    EXPECT(http_as(HTTP_GET, "/api/status", NULL, 1, NULL, NULL, NULL, NULL) == 200, "own name as Host and Origin");
+    t8_hdr_host = "dpos-esp-3f9b.local"; t8_hdr_origin = NULL;
+    EXPECT(http_as(HTTP_GET, "/api/status", NULL, 1, NULL, NULL, NULL, NULL) == 403, "the name of another module as Host");
+    t8_hdr_host = "dpos-esp-3f9a.local"; t8_hdr_origin = "http://dpos-esp-3f9b.local";
+    EXPECT(http_as(HTTP_GET, "/api/status", NULL, 1, NULL, NULL, NULL, NULL) == 403, "the name of another module as Origin");
+    t8_hdr_host = t8_hdr_origin = NULL;
+}
+// Both pages forbid being shown inside a page of another site.
+static void sc_t8_xframe(void)
+{
+    t8_never();
+    dev(1);
+    wait_boot();
+    WMS(22000);
+    S->http_xfo[0] = 0;
+    EXPECT(t8_get("/", NULL) == 200 && !strcmp(S->http_xfo, "DENY"), "setup page: X-Frame-Options '%s'", S->http_xfo);
+    EXPECT(t8_post("/api/setup", T8_GOOD, NULL) == 200, "setup");
+    t8_reboot_wait();
+    S->http_xfo[0] = 0;
+    EXPECT(http_as(HTTP_GET, "/", NULL, 1, "admin", T8_AD, NULL, NULL) == 200 && !strcmp(S->http_xfo, "DENY"), "module page: X-Frame-Options '%s'", S->http_xfo);
+}
+// The check of the access point takes an open network only with the stored choice: an open mode in the settings in memory without it
+// (a fault) raises no access point.
+static void sc_t8_ap_open_guard(void)
+{
+    fitted();
+    dev(1);
+    wait_boot();
+    WMS(5000);
+    s_ap_cfg.ap.authmode = WIFI_AUTH_OPEN;
+    memset(s_ap_cfg.ap.password, 0, sizeof(s_ap_cfg.ap.password));
+    WMS(40000);                                     // 30 s without the home network: the access point is due
+    EXPECT(!ap_on() && !s_ap_ok && S->ap_open_n == 0 && s_ap_refused >= 1, "open access point without the stored choice: on %d, refused %u", ap_on(), (unsigned)s_ap_refused);
+}
+// The route of the search exists only in NEVER SET UP.
+static void sc_t8_scan_states(void)
+{
+    dev(1);
+    wait_boot();
+    WMS(22000);
+    EXPECT(http(HTTP_GET, "/api/setup/scan", NULL, 0, NULL) == 404 && S->scan_starts == 0, "SET UP: the search without a login");
+    t8_locked();
+    EXPECT(POST("/api/reboot") == 200, "reboot");
+    t8_reboot_wait();
+    EXPECT(auth_state_now() == AUTH_LOCKED && t8_get("/api/setup/scan", NULL) == 404 && S->scan_starts == 0, "LOCKED: the search");
+}
+
 static const struct sc SC[] = {
     {"boot_off", sc_boot_off}, {"boot_on", sc_boot_on}, {"sleep_wake", sc_sleep_wake}, {"boot_race", sc_boot_race},
     {"boot_sw_on", sc_boot_sw_on}, {"boot_sw_off", sc_boot_sw_off}, {"boot_panic_on", sc_boot_panic_on},
@@ -2790,6 +4696,23 @@ static const struct sc SC[] = {
     {"key_sleep_glitch", sc_key_sleep_glitch},
     {"jtag_flag", sc_jtag_flag}, {"key_ms_load", sc_key_ms_load}, {"key_ms_load_fail", sc_key_ms_load_fail},
     {"key_rule_torn", sc_key_rule_torn},
+    // T8: start-up states, first setup, passwords (M4)
+    {"t8_never_routes", sc_t8_never_routes}, {"t8_locked_routes", sc_t8_locked_routes}, {"t8_locked_nostorage", sc_t8_locked_nostorage},
+    {"t8_setup", sc_t8_setup}, {"t8_setup_fail", sc_t8_setup_fail}, {"t8_passwords", sc_t8_passwords}, {"t8_auth_all", sc_t8_auth_all},
+    {"t8_setup_noap", sc_t8_setup_noap}, {"t8_never_apmode", sc_t8_never_apmode}, {"t8_never_ap_refuse", sc_t8_never_ap_refuse}, {"t8_never_ap_none", sc_t8_never_ap_none},
+    {"t8_never_ap_open", sc_t8_never_ap_open}, {"t8_never_ap_mixed", sc_t8_never_ap_mixed}, {"t8_pw_in_force", sc_t8_pw_in_force},
+    {"t8_setup_taken", sc_t8_setup_taken}, {"t8_setup_slow", sc_t8_setup_slow}, {"t8_setup_escape", sc_t8_setup_escape},
+    {"t8_locked_confirm", sc_t8_locked_confirm}, {"t8_never_confirm", sc_t8_never_confirm}, {"t8_reset_pending", sc_t8_reset_pending},
+    {"t8_locked_readerr", sc_t8_locked_readerr}, {"t8_locked_openerr", sc_t8_locked_openerr}, {"t8_flag_back", sc_t8_flag_back}, {"t8_setup_ap_refused", sc_t8_setup_ap_refused}, {"t8_never_ap_nopass", sc_t8_never_ap_nopass},
+    {"t8_never_c4", sc_t8_never_c4}, {"t8_never_key_nohold", sc_t8_never_key_nohold}, {"t8_never_op5", sc_t8_never_op5},
+    {"t8_locked_c4", sc_t8_locked_c4}, {"t8_locked_key_nohold", sc_t8_locked_key_nohold}, {"t8_locked_op5", sc_t8_locked_op5},
+    {"t8_locked_rollback", sc_t8_locked_rollback}, {"t8_frame_setup", sc_t8_frame_setup},
+    {"t8_lock_setup", sc_t8_lock_setup}, {"t8_lock_passwords", sc_t8_lock_passwords},
+    // first setup in one pass: no password by choice, home network, networks in reach, staying awake
+    {"t8_open", sc_t8_open}, {"t8_setup_same", sc_t8_setup_same}, {"t8_setup_home", sc_t8_setup_home}, {"t8_setup_home_bad", sc_t8_setup_home_bad},
+    {"t8_setup_awake", sc_t8_setup_awake}, {"t8_setup_hold", sc_t8_setup_hold}, {"t8_setup_leave", sc_t8_setup_leave}, {"t8_setup_after", sc_t8_setup_after},
+    {"t8_scan", sc_t8_scan}, {"t8_scan_states", sc_t8_scan_states}, {"t8_xframe", sc_t8_xframe}, {"t8_login", sc_t8_login}, {"t8_never_crash", sc_t8_never_crash}, {"t8_nohome_crash", sc_t8_nohome_crash}, {"t8_never_brownout", sc_t8_never_brownout}, {"t8_fitted_crash", sc_t8_fitted_crash},
+    {"t8_mark_other", sc_t8_mark_other}, {"t8_mark_crash", sc_t8_mark_crash}, {"t8_own_name", sc_t8_own_name}, {"t8_bench_power", sc_t8_bench_power}, {"t8_stay", sc_t8_stay}, {"t8_ap_open_guard", sc_t8_ap_open_guard},
 };
 #define NSC ((int)(sizeof(SC) / sizeof(SC[0])))
 
@@ -2814,6 +4737,9 @@ static int run_one(int i, int verbose)
     S->spi_cs_sig = GPIO_MATRIX_CONST_ONE_INPUT;
     for (int k = 0; k < L_N; k++) { S->ln[k].drive_since = S->ln[k].pu_since = S->ln[k].pd_since = S->ln[k].pu_off_since = -1; S->ln[k].viol_off_at = -2; }
     S->off_at = -1;
+    // T8: a set-up module — the test passwords are in the model NVS (the last slots: some scenarios write slot 0 directly)
+    { struct sim_nvs *e = &S->nvs[SIM_NVS - 1]; e->used = 1; strcpy(e->ns, "espcfg"); strcpy(e->key, "admin_pass"); strcpy(e->s, SIM_ADMIN_PASS); }
+    { struct sim_nvs *e = &S->nvs[SIM_NVS - 2]; e->used = 1; strcpy(e->ns, "espcfg"); strcpy(e->key, "ap_pass"); strcpy(e->s, SIM_AP_PASS); }
     pins_power_on();
     memset(__start_simrtcnoinit, 0xA5, __stop_simrtcnoinit - __start_simrtcnoinit);
     S->reset_reason = ESP_RST_POWERON;
