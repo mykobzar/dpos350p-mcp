@@ -37,6 +37,7 @@ class WifiRelay:
         self.seen = []                 # (cmd, connection number)
         self.evictions = 0
         self.auth_failures = 0
+        self.open_lines = []           # first lines received while the module has no login (password b'')
         self.connections = 0
         self.auth_timeout = auth_timeout
         self._cur = None
@@ -56,12 +57,18 @@ class WifiRelay:
             self._th.start()
         return self
 
-    def stop(self):
+    def _close_listener(self):
+        """No new connection from here on. `shutdown` first: `close` alone does not wake an `accept()` blocked in another thread, and
+        the socket keeps listening for as long as that call lasts."""
         self._stop = True
-        try:
-            self.srv.close()
-        except OSError:
-            pass
+        for f in (lambda: self.srv.shutdown(socket.SHUT_RDWR), self.srv.close):
+            try:
+                f()
+            except OSError:
+                pass
+
+    def stop(self):
+        self._close_listener()
         with self._glock:
             c, self._cur = self._cur, None
         if c is not None:
@@ -96,6 +103,9 @@ class WifiRelay:
                 c, _ = self.srv.accept()
             except OSError:
                 return
+            if self._stop:                 # accepted while the module was going away: closed, never left open without an answer
+                self._kill(c)
+                return
             t = threading.Thread(target=self._serve, args=(c,), daemon=True)
             self._threads.append(t)
             t.start()
@@ -112,6 +122,10 @@ class WifiRelay:
         except OSError:
             return None
         line, _, rest = buf.partition(b'\n')
+        if not self.password:              # a module set up without a login (0.16.0+, esp/main/setup_logic.c setup_open_line_ok): nothing is
+            self.open_lines.append(line)   # compared, yet the line must be "DPOSAUTH" or "DPOSAUTH " + up to 63 bytes 0x21…0x7E
+            ok = line == b'DPOSAUTH' or (line.startswith(b'DPOSAUTH ') and len(line) <= 9 + 63 and all(0x21 <= c <= 0x7E for c in line[9:]))
+            return rest if ok else None
         return rest if line == b'DPOSAUTH ' + self.password else None
 
     def _serve(self, c):
@@ -153,17 +167,14 @@ class WifiRelay:
         except OSError:
             return
         finally:
-            self._kill(c) if self._cur is not c else None
+            # A module that is gone (`_stop`) keeps no connection: one accepted in the moment of the stop would otherwise stay open and
+            # silent — the PC side then waits for a reply that never comes (with the virtual clock of the tests: for ever).
+            self._kill(c) if self._cur is not c or self._stop else None
 
     def _dropped(self, c):
+        if self.die_on_drop:               # the listener first: the PC reconnects the moment it sees its connection closed
+            self._close_listener()
         self._kill(c)
-        if self.die_on_drop:
-            self._stop = True
-            for f in (lambda: self.srv.shutdown(socket.SHUT_RDWR), self.srv.close):    # shutdown wakes accept() in another thread
-                try:
-                    f()
-                except OSError:
-                    pass
 
     def _send(self, c, f, status, payload):
         c.sendall(P.encode(f.cmd, f.seq, payload, flags=P.F_RESPONSE, status=status, ver=f.ver))

@@ -101,7 +101,7 @@ class Rig:
         self.loader = loader or W1Loader()
         self.http = (http or FakeHttp()).start()
         self.clock = [0.0]
-        self.relay_password = (relay_password or password).encode()
+        self.relay_password = (password if relay_password is None else relay_password).encode()
         self.relay_kw = relay_kw or {}
         self.relay = None
         self.password = password

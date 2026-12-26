@@ -55,7 +55,7 @@ def _status(ctx, c):
         return c.status()
     except H.ModuleRefused as e:
         if e.status == 401:
-            raise C.ModuleAuth('the module did not accept the password (HTTP 401): check DPOS_WIFI_PASS') from None
+            raise C.ModuleAuth('the module did not accept the password (HTTP 401): %s' % H.auth_hint(bool(ctx.cfg.password))) from None
         raise Refusal(K.REFUSED, 'the module refused /api/status: HTTP %s' % e.status) from None
     except H.ModuleLost as e:
         raise Refusal(K.NOTREADY, 'the module does not answer over HTTP (%s): with the device off and no stay it sleeps — remote power-on is impossible; '
@@ -84,7 +84,7 @@ def set_stay(ctx, c, minutes):
     minutes = max(0, min(int(minutes), STAY_MAX_MIN))
     st, body = _post(c, '/api/stay?min=%d' % minutes, 'stay')
     if st == 401:
-        raise C.ModuleAuth('the module did not accept the password (HTTP 401): check DPOS_WIFI_PASS')
+        raise C.ModuleAuth('the module did not accept the password (HTTP 401): %s' % H.auth_hint(bool(ctx.cfg.password)))
     if st != 200 or body.strip() != b'ok':                      # the answer is the text "ok", not JSON (main.c:1839)
         raise Refusal(K.REFUSED, 'stay: the module answered HTTP %d "%s"' % (st, body.decode('utf-8', 'replace')[:80]))
     return minutes
@@ -94,7 +94,7 @@ def _press(ctx, c, ms):
     """One press, no repeats. 409 — the module did not press (busy/hold); this is a refusal without changes."""
     st, body = _post(c, '/api/button?ms=%d' % ms, 'press', K.FAILED)
     if st == 401:
-        raise C.ModuleAuth('the module did not accept the password (HTTP 401): check DPOS_WIFI_PASS')
+        raise C.ModuleAuth('the module did not accept the password (HTTP 401): %s' % H.auth_hint(bool(ctx.cfg.password)))
     if st == 409:
         raise Refusal(K.REFUSED, 'the module did not press the button (409: %s); device untouched' % body.decode('utf-8', 'replace')[:100])
     if st != 200:

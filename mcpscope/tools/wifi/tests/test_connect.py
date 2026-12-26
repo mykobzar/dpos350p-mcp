@@ -70,6 +70,28 @@ def test_password_only_from_env(rig):
     assert 'DPOS_WIFI_PASS' in r.text() and r.relay.connections == 0 and r.http.seen == []
 
 
+# ---- a module set up without a password (0.16.0+, change note Ч-049 §7): said by an EMPTY DPOS_WIFI_PASS, never guessed
+def test_unset_password_is_not_a_try_without_one_and_the_hint_names_the_empty_value(rig):
+    r = rig(http=FakeHttp(password=''), password='')                # the module would let anybody in
+    assert r.run(['info'], env={'DPOS_WIFI_PASS': None}) == K.ARGS
+    assert 'empty value' in r.text() and 'without a password' in r.text() and r.relay.connections == 0 and r.http.seen == []
+
+
+def test_empty_password_works_with_a_module_without_one(rig):
+    r = rig(http=FakeHttp(password=''), password='')
+    assert r.run(['info']) == K.OK, r.text()
+    assert r.http.auth_seen and not any(r.http.auth_seen) and set(r.relay.open_lines) == {b'DPOSAUTH'}
+
+
+def test_empty_password_refused_by_a_module_that_has_one(rig):
+    r = rig(http=FakeHttp(password=PW), password='', relay_password=PW)
+    assert r.run(['info']) == K.AUTH
+    assert 'asks for one' in r.text() and PW not in r.text() and r.relay.connections == 0
+    r = rig(http=FakeHttp(password=''), password='', relay_password=PW)     # the port 5350 side of the same refusal
+    assert r.run(['info']) == K.AUTH
+    assert 'asks for one' in r.text() and PW not in r.text() and r.relay.seen == [] and r.relay.auth_failures == 2
+
+
 @pytest.mark.parametrize('flag', ['--password', '--pass', '--pw', '--password=hunter2-secret'])
 def test_password_on_command_line_refused_without_echo(rig, flag):
     r = rig()

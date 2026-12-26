@@ -7,7 +7,8 @@
 | `cli.py` | `python3 -m mcpscope.tools.l4.cli {l1|l3|esp} … --port wifi[:HOST[:PORT]]` — the installers of earlier stages over Wi-Fi without changing them |
 | `fake_module.py` | `WifiRelay` — fake relay module for tests (TCP + DPOSAUTH → channel of the fake loader l1/l2/l3) |
 
-Module password — only `DPOS_WIFI_PASS` or keyboard input; never on the command line, never in logs.
+Module password — only `DPOS_WIFI_PASS` or keyboard input; never on the command line, never in logs. A module set up without a
+password (0.16.0+): `DPOS_WIFI_PASS` set to an empty value, or Enter alone at the question — the line on port 5350 is then `DPOSAUTH` alone.
 Tests: `.venv/bin/pytest mcpscope/tools/l4 --basetemp ~/dpos-data/scratch/mcpscope/L4/c-pytest`.
 
 **Full Wi-Fi work (2026-11-29)** (module address without a name, waiting for the module channel, password only from the environment, all debug and

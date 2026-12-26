@@ -8,6 +8,14 @@ Base — `tools/l3/fake_loader.py` (disk with directories, path admission rules,
     stay silent), 60 s, "the question is not repeated" (detail 26), pause after a refusal (detail 3);
   • APP_DELETE/APP_DELETE_STAT (targets 1–3); FILE_DELETE/FILE_RENAME/FILE_WRITE of guarded targets — `E_STATE`, detail 22.
 Time — ONE for the loader, the ESP module and the installer: `advance(dt)` (virtual seconds, step 0.25 s); the installer gets `sleep=fake.advance, now=lambda: fake.t`.
+T8 (loader 3.1.0, `esp_setup=True`): GET_INFO bit 22; ESP_NET_SET op 4; ESP_FACTORY_RESET / _STAT with the question on the screen; every
+frame 11 write is followed by a direct read of its reply — the model has no bus timing, so the rule of the loader is stated as: a
+refusal that writes nothing is read directly, a write (or a write error) is judged by the "state". `module_t8` — the ESP module
+answers frame 11 as 0.16.0 does (flags 7…9, op 4 and 5); False — as an older one (op 4, 5 — BAD_ARG, no such flags).
+`settings_busy` — how many next frame 11 writes get BUSY_OTHER (the settings lock of the module is held by an HTTP request).
+`value_refused` — how many next frame 11 writes of a password (op 2, 4) the module answers BAD_ARG, storing nothing: a module that refuses
+a value the loader let through. 0.16.0 as it is has no such rule left (FRAMES 1.7 §4: "equal to the other password" is no longer refused);
+the loader still tells this reply from "older than 0.16.0", and the knob is the only way to get it.
 What is missing: polling the ESP module in the menu (the Wi-Fi path), real buffers and their wiping (the password in a request is recorded in `seen_passwords` only to check
 that it reached the ESP module and did not get into PC journals), corruption of bus replies. All this — L2-A/L2-B and the merge."""
 import struct
@@ -63,9 +71,54 @@ def protected_target(path, flag_whole):
     return 0
 
 
+def module_setup(fm, state='set_up', home=None, ap=b'model access point', admin=b'model-admin-0160', open_ap=False):
+    """T8: the model module (M0 `FakeModule` with the real logic) as 0.16.0 that started in `state` ('set_up', 'never_set_up',
+    'locked'). The logic model is new after every module restart: call again from `hook_on_boot` when a test goes through one.
+    'set_up' with `admin=None` — the stored choice "no login"; with `ap=None` as well — "open access point" (Ч-049 §7).
+    `open_ap` with `ap=None` — the choice "open access point" beside an admin password."""
+    import ctypes
+    lib = fm.upd.L
+    lib.cfg_port_set.argtypes = [ctypes.c_char_p] * 3
+    lib.cfg_port_erase.argtypes = [ctypes.c_char_p] * 2
+    lib.auth_start.argtypes = [ctypes.c_bool]
+    for ns, k in ((b'wifi', b'ssid'), (b'wifi', b'pass'), (b'espcfg', b'ap_pass'), (b'espcfg', b'admin_pass'), (b'espcfg', b'admin_none'),
+                  (b'espcfg', b'ap_none')):
+        lib.cfg_port_erase(ns, k)
+    if home or state == 'locked':
+        lib.cfg_port_set(b'wifi', b'ssid', home or b'HOME')
+    if ap:
+        lib.cfg_port_set(b'espcfg', b'ap_pass', ap)
+    if state == 'set_up' and admin:
+        lib.cfg_port_set(b'espcfg', b'admin_pass', admin)
+    elif state == 'set_up':
+        lib.cfg_port_set(b'espcfg', b'admin_none', b'yes')
+        open_ap = not ap
+    if open_ap and not ap:
+        lib.cfg_port_set(b'espcfg', b'ap_none', b'yes')
+    lib.auth_start(True)
+    lib.auth_state_now.restype = ctypes.c_int
+    assert lib.auth_state_now() == {'locked': 0, 'never_set_up': 1, 'set_up': 2}[state]
+
+
+def module_nv(fm, ns, key):
+    import ctypes
+    lib = fm.upd.L
+    lib.cfg_port_get.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_size_t]
+    lib.cfg_port_get.restype = ctypes.c_bool
+    b = ctypes.create_string_buffer(80)
+    return b.value if lib.cfg_port_get(ns, key, b, 80) else None
+
+
+STORED = 0xC83                                  # DSC1 flags 0, 1, 7, 10, 11: what the reset erases (the stored choices "no password" as well)
+
+
 class FakeLoaderL2(FK.FakeLoader):
-    def __init__(self, disk=None, module=None, operator=None, battery=8, esp=True, app_delete=True, factory=False, build=BUILD2, **kw):
+    def __init__(self, disk=None, module=None, operator=None, battery=8, esp=True, app_delete=True, factory=False, build=BUILD2,
+                 esp_setup=False, module_t8=False, **kw):
         super().__init__(disk, battery=battery, build=build, **kw)
+        self.esp_setup, self.module_t8, self.settings_busy, self.value_refused = esp_setup, module_t8, 0, 0
+        self.rs = dict(state=0, secs=0, flags=0, reason=0, phase=0, dsc=None)      # state of the reset request (RST block)
+        self.last_rst_refuse_t = -1e9
         self.mod = module or make_module()
         self.op = operator or Operator()
         self.esp, self.app_delete, self.factory, self.busy_other = esp, app_delete, factory, False
@@ -127,7 +180,7 @@ class FakeLoaderL2(FK.FakeLoader):
             self._finish(3)
 
     def _rec(self):
-        return self.fw if self.q['kind'] == 'fw' else self.dl
+        return {'fw': self.fw, 'del': self.dl, 'rst': self.rs}[self.q['kind']]
 
     def _phase(self, v):
         self._rec()['phase'] = v
@@ -145,6 +198,8 @@ class FakeLoaderL2(FK.FakeLoader):
                 r['flags'] = (r['flags'] & ~4) | (4 if ok else 0)
                 self.refused_img = (q['len'], q['crc'], q['ver'])
                 self.last_refuse_t = self.t
+            elif q['kind'] == 'rst':
+                self.last_rst_refuse_t = self.t             # nothing was sent to the ESP module and nothing is sent now
             else:
                 self.last_del_refuse_t = self.t
         self.q = None
@@ -153,6 +208,8 @@ class FakeLoaderL2(FK.FakeLoader):
         q = self.q
         if q['kind'] == 'del':
             return self._confirm_delete()
+        if q['kind'] == 'rst':
+            return self._confirm_reset()
         if self.batt < 4:
             return self._finish(7, 4)
         r = self.fw
@@ -211,8 +268,37 @@ class FakeLoaderL2(FK.FakeLoader):
         raw = body.ljust((len(body) + 31) // 32 * 32, b'\0')
         if typ in (5, 8):
             return self._synth(typ, n)
-        rep = self.mod.upd.on_frame(raw)
+        if typ == 11:
+            rep = self._frame11(n, data)
+        else:
+            rep = self.mod.upd.on_frame(raw)
         return None if n in self.reply_drops else rep
+
+    def _frame11(self, n, data):
+        """Frame 11 by the version of the module: 0.16.0 (`module_t8`) or an older one; BUSY_OTHER while the settings lock is held."""
+        def frame(d):
+            body = struct.pack('<IIII', FRAME_MAGIC, n, 11, len(d)) + d + struct.pack('<I', crc32(d))
+            return body.ljust((len(body) + 31) // 32 * 32, b'\0')
+
+        def patch(rep, op=None, result=None, mask=0xffffffff):
+            o = bytearray(rep)
+            w = list(struct.unpack_from('<5I', o))
+            struct.pack_into('<5I', o, 0, w[0], w[1], w[2] if op is None else op, w[3] if result is None else result, w[4] & mask)
+            struct.pack_into('<I', o, 68, crc32(bytes(o[4:68])))
+            return bytes(o)
+        op = struct.unpack_from('<I', data)[0] if len(data) >= 4 else 0
+        state = struct.pack('<III', 0, 0, 0) + b'\0' * 96
+        old = not self.module_t8
+        if 1 <= op <= 5 and self.settings_busy and not (old and op > 3):
+            self.settings_busy -= 1
+            return patch(self.mod.upd.on_frame(frame(state)), op, 2, 0xffffffff if self.module_t8 else ~0x380 & 0xffffffff)
+        if op in (2, 4) and self.value_refused and not (old and op == 4):
+            self.value_refused -= 1
+            return patch(self.mod.upd.on_frame(frame(state)), op, 15, 0xffffffff if self.module_t8 else ~0x380 & 0xffffffff)
+        if old and op in (4, 5):                    # older than 0.16.0: an unknown op
+            return patch(self.mod.upd.on_frame(frame(state)), op, 15, ~0x380 & 0xffffffff)
+        rep = self.mod.upd.on_frame(frame(data))
+        return patch(rep, mask=~0x380 & 0xffffffff) if old else rep
 
     def _synth(self, typ, seq):
         o = bytearray(256)
@@ -291,13 +377,14 @@ class FakeLoaderL2(FK.FakeLoader):
     def _exec(self, cmd, p):
         if cmd == L.GET_INFO:
             o = bytearray(super()._exec(cmd, p))
-            caps = struct.unpack_from('<I', o, 8)[0] | (P.CAP_ESP if self.esp else 0) | (P.CAP_APP_DELETE if self.app_delete else 0)
+            caps = struct.unpack_from('<I', o, 8)[0] | (P.CAP_ESP if self.esp else 0) | (P.CAP_APP_DELETE if self.app_delete else 0) | \
+                (P.CAP_ESP_SETUP if self.esp and self.esp_setup else 0)
             struct.pack_into('<II', o, 8, caps, VERSION2)
             return bytes(o)
         if cmd == L.BATTERY and self.batt is None:           # the reading is not fresh: "not read"
             return struct.pack('<BBHI', 0, 0, 0, self.n)
-        if P.ESP_STATE <= cmd <= P.ESP_FW_CANCEL or cmd in (P.APP_DELETE, P.APP_DELETE_STAT):
-            known = self.esp if cmd in P.ESP_CMDS else self.app_delete
+        if P.ESP_STATE <= cmd <= P.ESP_FW_CANCEL or cmd in (P.APP_DELETE, P.APP_DELETE_STAT, P.ESP_FACTORY_RESET, P.ESP_FACTORY_RESET_STAT):
+            known = self.esp if cmd in P.ESP_CMDS else self.esp and self.esp_setup if cmd >= P.ESP_FACTORY_RESET else self.app_delete
             if not known:
                 raise L.DeviceError(cmd, E_UNKNOWN_CMD, 'unknown command')
             try:
@@ -375,7 +462,99 @@ class FakeLoaderL2(FK.FakeLoader):
         if cmd == P.ESP_RESTART:
             self._admit(cmd, True, False)
             return self._restart()
+        if cmd in (P.ESP_FACTORY_RESET, P.ESP_FACTORY_RESET_STAT):
+            if p:
+                self._deny(cmd, E_BAD_LEN, 17, 'length')
+            self._admit(cmd, cmd == P.ESP_FACTORY_RESET, False)
+            return self._factory_reset() if cmd == P.ESP_FACTORY_RESET else self._pack_rst()
         raise L.DeviceError(cmd, E_UNKNOWN_CMD, 'unknown')
+
+    # ---- T8: reset of the ESP module (frame 11 op 5) — only after the question
+    def _pack_rst(self):
+        r = self.rs
+        o = bytearray(80)
+        o[0], o[1], o[2], o[3], o[4], o[5] = r['state'], r['secs'], 0, r['flags'], r['reason'], r['phase']
+        if r['flags'] & 1:
+            o[8:80] = r['dsc']
+        return bytes(o)
+
+    def _module_busy(self, cmd):
+        u = self._q10(UM.OP_STATE)
+        if u is None:
+            return 16, None
+        if u['flags'] & 1 or u['state'] in (UM.RX, UM.READY, UM.APPLYING):
+            return 0x100 | 19, u
+        if u['flags'] & 16:
+            return 0x100 | 1, u
+        return 0, u
+
+    def _factory_reset(self):
+        cmd = P.ESP_FACTORY_RESET
+        if self.t - self.last_rst_refuse_t < 60:
+            self._deny(cmd, L.E_STATE, 3, 'refusal or silence less than 60 s ago')
+        why, _ = self._module_busy(cmd)
+        if why == 16:
+            self._deny(cmd, L.E_STATE, 16, 'ESP module did not answer')
+        if why:
+            self._deny(cmd, L.E_BUSY, why, UM.ERR_NAMES[why & 255])
+        c0 = self._q11()
+        if c0 is None:
+            self._deny(cmd, L.E_STATE, 16, 'ESP module did not answer')
+        self.rs = dict(state=1, secs=60, flags=1, reason=0, phase=0, dsc=c0)
+        self.q = dict(kind='rst', t0=self.t, shown=None)
+        self.events.append('reset:req')
+        return self._pack_rst()
+
+    def _confirm_reset(self):
+        r = self.rs
+        if self.factory:
+            return self._finish(7, 1)
+        if self.busy_other:
+            return self._finish(7, 2)
+        why, _ = self._module_busy(P.ESP_FACTORY_RESET)
+        if why == 16:
+            return self._finish(7, 16)
+        if why:
+            return self._finish(6, why & 255)
+        c0 = self._q11()
+        if c0 is None:
+            r['flags'] = 0
+            return self._finish(7, 16)
+        r['state'], r['secs'], r['dsc'], r['flags'] = 4, 0, c0, 1
+        f0 = struct.unpack_from('<I', c0, 16)[0]
+        self.events.append('reset:sent')
+        res, rep = self._direct(self._send(11, struct.pack('<IIII', 5, 0, 0, 0)), 5, fast_ok=not f0 & STORED)   # an erase is not answered at once
+        if res is not None:
+            r['dsc'], r['flags'] = rep, 3
+            return self._finish(6 if res else 5, res)
+        self.advance(0.1)
+        c1 = self._q11_wait()
+        if c1 is None:
+            return self._finish(8)
+        r['dsc'], r['flags'] = c1, 3
+        f1 = struct.unpack_from('<I', c1, 16)[0]
+        if f1 & STORED:
+            return self._finish(6, 255)
+        return self._finish(5 if f0 & STORED else 8)
+
+    @staticmethod
+    def _direct(rep, op, fast_ok=False):
+        """The direct read of a frame 11 reply: (result, DSC1) when the loader would have read it — a refusal that wrote nothing, or
+        (fast_ok) an OK that had nothing to write; otherwise (None, None): the outcome is taken from the "state"."""
+        if rep is None or struct.unpack_from('<I', rep)[0] != UM.MAGIC_C or struct.unpack_from('<I', rep, 68)[0] != crc32(rep[4:68]):
+            return None, None
+        rop, res = struct.unpack_from('<II', rep, 8)
+        if rop != op or res == UM.WRITE or (res == 0 and not fast_ok):
+            return None, None
+        return res, bytes(rep[:72])
+
+    def _q11_wait(self):
+        end = self.t + 3.0
+        while True:
+            c = self._q11()
+            if c is not None or self.t >= end:
+                return c
+            self.advance(0.01)
 
     # ---- FW block
     def _pack_fw(self):
@@ -444,8 +623,14 @@ class FakeLoaderL2(FK.FakeLoader):
         if not d['flags'] & 1:
             self._deny(P.ESP_FW_CONFIRM, L.E_STATE, 0x100 | UM.NOTHING, 'NOTHING')
         before = (d['run_len'], d['run_crc'])
+        locked = False
+        if self.module_t8:                          # 0.16.0, upd_esp.c: a trial that started LOCKED answers STATE to "confirm"
+            c = self._q11()
+            locked = c is not None and bool(struct.unpack_from('<I', c, 16)[0] & 0x200)
+            if locked and self.esp_setup:           # loader 3.1.0 sees flag 9 and sends nothing
+                self._deny(P.ESP_FW_CONFIRM, L.E_STATE, 29, 'module is LOCKED: not confirmed, old firmware returns in 300 s')
         self.events.append('confirm')
-        rep = self._dsu(self._send(10, struct.pack('<IIII', UM.OP_CONFIRM, 0, 0, 0) + b'\0' * 32))
+        rep = None if locked else self._dsu(self._send(10, struct.pack('<IIII', UM.OP_CONFIRM, 0, 0, 0) + b'\0' * 32))
         if rep is not None and rep['result'] == 0:
             self.mod.pending = False                       # upd_port_mark_valid: the ESP module wrote the confirmation (otadata)
             self.mod.confirms += 1
@@ -510,13 +695,14 @@ class FakeLoaderL2(FK.FakeLoader):
         op, sl, pl = struct.unpack_from('<III', p)
         pw = bytes(p[44:44 + pl])
         try:
-            if op not in (1, 2):
+            if op not in ((1, 2, 4) if self.esp_setup else (1, 2)):
                 self._deny(P.ESP_NET_SET, L.E_BAD_ARG, 17, 'op')
-            ok = (op == 1 and 1 <= sl <= 32 and b'\0' not in p[12:12 + sl] and pl <= 64 and (pl == 0 or pl >= 8)) or (op == 2 and sl == 0 and 8 <= pl <= 63)
+            ok = (op == 1 and 1 <= sl <= 32 and b'\0' not in p[12:12 + sl] and pl <= 64 and (pl == 0 or pl >= 8)) or (op == 2 and sl == 0 and 8 <= pl <= 63) or \
+                (op == 4 and sl <= 32 and 8 <= pl <= 63 and all(0x21 <= c <= 0x7E for c in pw))
             if not ok or b'\0' in pw or any(c < 32 or c == 127 for c in pw):
                 self._deny(P.ESP_NET_SET, L.E_BAD_ARG, 17, 'field out of range')
             self.seen_passwords.append(pw)
-            return self._cfg_change(P.ESP_NET_SET, bytes(p), 'set1' if op == 1 else 'set2', bytes(p[12:12 + sl]))
+            return self._cfg_change(P.ESP_NET_SET, bytes(p), {1: 'set1', 2: 'set2', 4: 'set4'}[op], bytes(p[12:12 + sl]))
         finally:
             pw = b''
 
@@ -537,7 +723,19 @@ class FakeLoaderL2(FK.FakeLoader):
             self._deny(cmd, L.E_STATE, 16, 'ESP module did not answer')
         f0 = struct.unpack_from('<I', c0, 16)[0]
         name0 = c0[32:68].split(b'\0')[0]
-        self._send(11, data)
+        rep = self._send(11, data)
+        if self.esp_setup:                          # loader 3.1.0: one direct read of the reply
+            op = struct.unpack_from('<I', data)[0]
+            res, _ = self._direct(rep, op)
+            v = P.version_tuple(self.mod.run['version'])         # as the loader: flags 7…9, then the running version (return 1, N-2)
+            if res == 15 and op == 4 and not f0 & 0xF80 and v is None:
+                raise L.DeviceError(cmd, P.E_UNSUPPORTED, 'refused: module older than 0.16.0, or it refused the value', 28)
+            if res == 15 and (op == 5 or (op == 4 and not f0 & 0xF80 and v < P.NO_PASSWORDS)):
+                raise L.DeviceError(cmd, P.E_UNSUPPORTED, 'not supported by this module firmware (needs 0.16.0 or newer)', 28)
+            if res == 2:
+                raise L.DeviceError(cmd, L.E_BUSY, 'BUSY_OTHER: module busy with another request - try again', 0x100 | 2)
+            if res:
+                self._module_result(cmd, dict(result=res))
         self.advance(0.1)
         end = self.t + 3.0
         c1 = None
@@ -559,6 +757,11 @@ class FakeLoaderL2(FK.FakeLoader):
                 return c1
             if f0 & 2 and f1 & 2:
                 self._deny(cmd, L.E_STATE, 24, 'access point password was already set')
+        elif kind == 'set4':
+            if f1 & 0x80 and f1 & 32 and not (f0 & 0x80 and f0 & 32):
+                return c1
+            if f0 & 0x80 and f0 & 32 and f1 & 0x80:
+                self._deny(cmd, L.E_STATE, 24, 'admin password was already set: result not visible')
         else:
             if not f1 & 1:
                 return c1

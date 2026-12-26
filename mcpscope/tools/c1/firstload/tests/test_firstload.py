@@ -120,7 +120,14 @@ def test_no_password_refused_before_module(rig):
     r = rig()
     assert r.run(env={}) == SC.E_GATE
     untouched(r)
-    assert 'DPOS_WIFI_PASS' in r.text()
+    assert 'DPOS_WIFI_PASS' in r.text() and 'empty value' in r.text()
+
+
+def test_empty_password_is_not_a_missing_one(rig):
+    """DPOS_WIFI_PASS set and empty — the explicit "module without a password": the gate before the module does not refuse it."""
+    r = rig()
+    assert r.run(env={'DPOS_WIFI_PASS': ''}) == 0, r.text()
+    assert r.mods and r.loaders
 
 
 # ---------------------------------------------------------------- success

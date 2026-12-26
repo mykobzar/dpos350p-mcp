@@ -55,6 +55,8 @@ anyone writing PC tools. The reference is the handler table in
 - The first line the PC sends is `DPOSAUTH <module password>` (with no module password set: `DPOSAUTH`, alone or
   followed by any word). After it, bytes pass unchanged between the PC and the
   CPU (the loader or the running app).
+- The PC tools take the password from the environment variable `DPOS_WIFI_PASS`. For a module set up without a password,
+  set it to an empty value (`export DPOS_WIFI_PASS=`); a variable that is not set at all is an error.
 - One client at a time; a new client replaces the old one.
 - Traffic is not encrypted beyond Wi-Fi's own encryption. Use it only on a network you trust.
 

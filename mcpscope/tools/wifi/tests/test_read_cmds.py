@@ -150,6 +150,18 @@ def test_journal_and_module_log(rig):
     assert 'The loader has no journal' in t and 'GET_STATUS' in t and 'SPI channel started' in t
 
 
+class LogAsksLogin(FakeHttp):
+    def handle(self, method, path, q, body):
+        return (401, 'auth required') if path == '/api/log' else super().handle(method, path, q, body)
+
+
+@pytest.mark.parametrize('pw,word', [('', 'asks for one'), (PW, 'check DPOS_WIFI_PASS')])
+def test_module_journal_401_gives_the_password_hint(rig, pw, word):
+    r = rig(http=LogAsksLogin(password=pw), password=pw)
+    assert r.run(['journal', '--module']) == K.AUTH
+    assert word in r.text() and (not pw or pw not in r.text())
+
+
 def test_mem_denied_over_wifi_explained(rig):
     r = rig()
     assert r.run(['mem', '0x43700000', '16']) == K.REFUSED

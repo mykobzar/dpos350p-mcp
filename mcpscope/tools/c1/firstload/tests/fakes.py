@@ -93,6 +93,7 @@ class FakeModuleHTTP:
     def __init__(self, dev, password=PASSWORD):
         self.dev, self.password = dev, password
         self.seen = []
+        self.auth_seen = []                 # per request: did it carry an Authorization header
         self.buf = None
         self.armed = False
         auth = 'Basic ' + base64.b64encode(('admin:%s' % password).encode()).decode()
@@ -115,7 +116,8 @@ class FakeModuleHTTP:
                 n = int(self.headers.get('Content-Length') or 0)
                 body = self.rfile.read(n) if n else b''
                 fake.seen.append((method, u.path, q))
-                if self.headers.get('Authorization') != auth:
+                fake.auth_seen.append(self.headers.get('Authorization') is not None)
+                if password and self.headers.get('Authorization') != auth:      # password '' — a module set up without a login
                     return self._send(401, 'auth required')
                 with fake.dev.lock:
                     code, obj = fake.handle(method, u.path, q, body)

@@ -63,6 +63,8 @@ def build(wifi):
     """-> path to the .so (cached by the UPD_WIFI_APPLY flag and the source contents)."""
     src = esp_main_dir()
     files = [os.path.join(src, 'upd_logic.c'), os.path.join(src, 'cfg_logic.c'), os.path.join(HERE, 'cmodel', 'cport.c')]
+    if os.path.exists(os.path.join(src, 'auth_logic.c')):   # T8: sources before 0.16.0 have no such file
+        files.insert(2, os.path.join(src, 'auth_logic.c'))
     key = (wifi, tuple(open(f, 'rb').read().__hash__() for f in files))
     if key in _built:
         return _built[key]

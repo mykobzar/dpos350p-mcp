@@ -16,6 +16,12 @@ refusal), image parsing (project, chip, size); sending `POST /update`; waiting f
   (b') in the M0…L2 window instead of (b): the device is on and the loader replies to GET_INFO over USB; reset line = 1; `pins_driven 0`;
        for --target m0 - in the state "applying over Wi-Fi allowed" (for --target return - without this field).
 Not met - does NOT confirm, waits for self-rollback (up to 5 min + margin) and reports what came back.
+T8 (module firmware without compiled-in passwords, 0.16.0 and newer; the T8 specification §4): such an image is
+sent only if the running firmware reports that the module is set up. A firmware older than 0.16.0 (the bridge 0.15.1): `cfg.admin_set:
+true` and `cfg.seed` "ok" or "ap_kept" (both passwords stored). 0.16.0 and newer: `cfg.setup_state` "set_up" with the choice still
+stored - a password (`cfg.admin_set`) or "no login" (`cfg.admin_none`; the user may choose no password, change note Ч-049 §7). On
+trial the new firmware is confirmed only if it reports `cfg.setup_state` "set_up".
+A module set up without a login: `--no-password` (nothing is asked and no login is sent).
 Exit codes: 0 done and confirmed; 1 refusal - nothing changed on the module; 2 after the start: not confirmed / failure / unknown
 (the message says what is known); 4 not started (arguments, no DPOS_ROLLOUT_OK) - did not contact the module or the device."""
 import argparse
@@ -52,6 +58,64 @@ class Fail(Exception):
     def __init__(self, code, text):
         self.code = code
         super().__init__(text)
+
+
+# ---------------------------------------------------------------- T8: firmware without compiled-in passwords
+NO_PASSWORDS = (0, 16, 0)    # first version that takes both passwords only from the module settings (NVS)
+SEED_OK = ('ok', 'ap_kept')  # bridge 0.15.1, main.c auth_seed_state_pair: both passwords are stored and are the ones in force
+
+
+def version_tuple(text):
+    """'0.16.0' -> (0, 16, 0); None when the text does not start with three numbers."""
+    import re
+    m = re.match(r'^(\d+)\.(\d+)\.(\d+)', text or '')
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+def setup_guard(new_version, run_version, cfg):
+    """May an image `new_version` be sent to a module that runs `run_version` and reports `cfg` (the object "cfg" of /api/status, or
+    the same fields taken from DSC1)? -> None, or the reason of the refusal. An image older than 0.16.0 is never refused here.
+    Without this guard 0.16.0 on a module that has a home network and no stored admin password starts LOCKED: nobody can log in,
+    it cannot be confirmed and returns by itself after 300 s."""
+    new = version_tuple(new_version)
+    if new is None:
+        return 'image version %r is not three numbers: cannot tell whether it needs the passwords stored in the module' % new_version
+    if new < NO_PASSWORDS:
+        return None
+    cfg = cfg if isinstance(cfg, dict) else {}
+    run = version_tuple(run_version)
+    if run is not None and run >= NO_PASSWORDS:
+        # 0.16.0 and newer: "set up" is the sign, with a password or with the stored choice "no login" (Ч-049 §7). The state is decided
+        # at the start of the module; the choice must still be stored now (after a reset without a restart it is not).
+        if cfg.get('setup_state') != 'set_up':
+            return 'the running firmware %s is not set up (cfg.setup_state is %r): do the first setup before an update' % (run_version, cfg.get('setup_state'))
+        if cfg.get('admin_set') is not True and cfg.get('admin_none') is not True:
+            return ('the running firmware %s started set up, but reports neither a stored admin password nor the stored choice "no login" (cfg.admin_set '
+                    'is %r, cfg.admin_none is %r): its settings were erased - restart the module and do the first setup before an update'
+                    % (run_version, cfg.get('admin_set'), cfg.get('admin_none')))
+        return None
+    if cfg.get('admin_set') is not True:
+        return ('image %s has no compiled-in passwords, and the running firmware %s does not report a stored admin password '
+                '(cfg.admin_set is %r): install the bridge 0.15.1 first, confirm it, restart the module' % (new_version, run_version, cfg.get('admin_set')))
+    if cfg.get('seed') not in SEED_OK:
+        return ('image %s has no compiled-in passwords, and the running firmware %s has not stored both passwords (cfg.seed is %r, '
+                '"ok" or "ap_kept" required): after confirming 0.15.1 restart the module and read the state again' % (new_version, run_version, cfg.get('seed')))
+    return None
+
+
+def trial_guard(new_version, cfg):
+    """A firmware 0.16.0+ on trial is confirmed only when it started SET UP - with a password or with the stored choice "no login".
+    -> None, or the reason not to confirm."""
+    new = version_tuple(new_version)
+    if new is not None and new < NO_PASSWORDS:
+        return None
+    state = cfg.get('setup_state') if isinstance(cfg, dict) else None
+    if state == 'locked':
+        return ('the new firmware is LOCKED (cfg.setup_state "locked": a home network and no valid stored admin password): it is NOT confirmed and '
+                'returns to the previous firmware by itself within 300 s; do not confirm again')
+    if state != 'set_up':
+        return 'the new firmware is not set up (cfg.setup_state is %r, "set_up" required): the stored settings were not taken over' % (state,)
+    return None
 
 
 def usb_port_ok(spec, ports_fn=None):
@@ -121,7 +185,16 @@ def pc_checks(a):
     return img, entry
 
 
+NO_PASSWORD_HINT = 'for a module that is set up without a login give --no-password'
+
+
 def read_password(a, getpass_fn):
+    """The control password; '' only by the explicit `--no-password` (a module 0.16.0+ set up without a login, Ч-049 §7). An empty
+    file or an empty line from the keyboard is never taken for that choice."""
+    if getattr(a, 'no_password', False):      # tools/l2/esp_installer.py has no such option: its --host is the bridge 0.15.1
+        if a.pass_file:
+            raise Fail(1, '--no-password and --pass-file exclude each other')
+        return ''
     if a.pass_file:
         try:
             if os.stat(a.pass_file).st_mode & 0o077:
@@ -133,7 +206,7 @@ def read_password(a, getpass_fn):
     else:
         pw = getpass_fn('Module control password: ')
     if not pw:
-        raise Fail(1, 'password is empty')
+        raise Fail(1, 'password is empty' + ('; ' + NO_PASSWORD_HINT if hasattr(a, 'no_password') else ''))   # the hint only where the option exists
     return pw
 
 
@@ -144,6 +217,9 @@ def get_status(mod):
     except MH.ModuleLost as e:
         raise Fail(1, 'module does not respond: %s (nothing changed)' % e) from None
     except MH.ModuleRefused as e:
+        if e.status == 401:
+            raise Fail(1, 'module did not accept the login (HTTP 401): %s (nothing changed)' % (
+                'wrong password' if getattr(mod, 'has_login', True) else '--no-password was given, but this module asks for a password')) from None
         raise Fail(1, 'module refused the state request: %s (nothing changed)' % e) from None
 
 
@@ -169,6 +245,9 @@ def step1(ctx, usb, mod, img, a):
         raise Fail(1, '; '.join(errs))
     if img.elf_sha256 == st.get('elf_sha256'):
         raise Fail(1, 'image already installed (ELF hash matches the running firmware)')
+    why = setup_guard(img.version, st.get('version'), st.get('cfg'))     # T8: no 0.16.0+ without the passwords stored in the module
+    if why:
+        raise Fail(1, why)
     if not (st.get('sta') or {}).get('connected'):
         raise Fail(1, 'module is not in the home network (sta.connected is false)')
     if st.get('pins_driven') != 0 or (st.get('pins') or {}).get('reset') != 1:
@@ -227,13 +306,20 @@ def pre_confirm_checks(ctx, usb, mod, img, a, ssid_before):
     try:
         st = mod.status()
     except (MH.ModuleLost, MH.ModuleRefused) as e:
-        return ['module did not answer the state request before confirmation (%s)' % e], None
+        new = version_tuple(img.version)
+        hint = '' if new is not None and new < NO_PASSWORDS else (
+            '; a firmware without compiled-in passwords that started LOCKED or not set up answers no status request: it is not confirmed and returns to the '
+            'previous firmware by itself within 300 s')
+        return ['module did not answer the state request before confirmation (%s)%s' % (e, hint)], None
     # (a)
     if st.get('version') != img.version or st.get('elf_sha256') != img.elf_sha256:
         bad.append('(a) the wrong firmware is running: version %r, elf %s… (installed %s, %s…)' % (
             st.get('version'), str(st.get('elf_sha256'))[:12], img.version, img.elf_sha256[:12]))
     if (st.get('ota') or {}).get('state') != 'pending':
         bad.append('(a) firmware is not "on trial": state %r' % ((st.get('ota') or {}).get('state'),))
+    why = trial_guard(img.version, st.get('cfg'))                         # T8
+    if why:
+        bad.append('(a) ' + why)
     # (c)
     sta = st.get('sta') or {}
     if not sta.get('connected') or sta.get('ssid') != ssid_before:
@@ -373,6 +459,7 @@ def build_parser():
     ap.add_argument('--rollback-dir', required=True, help='log folder on the PC (absolute path)')
     ap.add_argument('--target', choices=('m0', 'return'), default='m0', help='m0 - the M0 build and its replacements; return - return to 0.13.11 r8c')
     ap.add_argument('--pass-file', help='file with the control password (otherwise - from the keyboard); no password on the command line')
+    ap.add_argument('--no-password', action='store_true', help='the module is set up without a login (0.16.0+): nothing is asked, no login is sent')
     g = ap.add_mutually_exclusive_group()
     g.add_argument('--dry-run', action='store_true', help='(default) only checks on the PC')
     g.add_argument('--go', action='store_true', help='execute; requires DPOS_ROLLOUT_OK=1')

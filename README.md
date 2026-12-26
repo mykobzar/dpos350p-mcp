@@ -106,7 +106,7 @@ Full table with conditions: [docs/01-overview/status.md](docs/01-overview/status
 | Stage 0 + loader 3.0.0 | works | 2.6.0 → 3.0.0 and back over Wi-Fi with on-screen confirmation; "Standard" starts the stock firmware |
 | Patched factory firmware from the menu | works | variants built on your PC, started from RAM, flash unchanged; [docs/03-loader](docs/03-loader/patched-firmware.md) |
 | Service app 1.0 | works | flash backup equal in two reads; calibration restored, the whole 2 MB flash equal to the backup afterwards; recovery mode entered and left twice |
-| ESP module firmware 0.16.0 | works | FPGA design load 2.8–3.8 s; Wi-Fi data 8.36–8.47 MB/s |
+| ESP module firmware | works | FPGA design load 2.8–3.8 s; Wi-Fi data 8.36–8.47 MB/s (measured with firmware 0.15.0). Released version: 0.16.0, with no password built in, written from a browser page |
 | Scope app `C1TEST` 0.2.0 + FAST `0xF2FA` | works, CH1 only | 800–1000 MS/s, 8 bit; 2 151 full frames/s; up to 1 024 frames per series; USB upload 45.20 MB/s; trigger position right on 1 000 of 1 000 frames |
 | ADC quality vs stock firmware | works | at 950 MS/s not worse on 8 of 8 lanes, 0 missing codes; full-scale sine within limits on 8/8 lanes at 800 and 850 MS/s, 7/8 at 950, 4/8 at 1000 |
 | PC library + MCP server | works | settings and series of 500 frames over Wi-Fi and over USB, 0 doubtful frames; USB series upload through MCP 44.72–44.74 MB/s |

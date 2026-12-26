@@ -31,8 +31,10 @@ class TcpTransport:
         self.s = socket.create_connection((host, port), timeout=timeout)
         self.s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self.name = '%s:%d' % (host, port)
-        if password:                                    # ESP module: password first, then the protocol stream
-            self.s.sendall(('DPOSAUTH %s\n' % password).encode())
+        # ESP module: the DPOSAUTH line first, then the protocol stream. None — a plain TCP peer, no line. '' — a module set up
+        # without a password (0.16.0+): the word alone, which such a module asks for (it compares nothing).
+        if password is not None:
+            self.s.sendall(('DPOSAUTH %s\n' % password if password else 'DPOSAUTH\n').encode())
 
     def write(self, b):
         self.s.sendall(b)
@@ -117,10 +119,11 @@ def find_ports():
 
 
 def wifi_password():
-    """ESP module password: only from DPOS_WIFI_PASS."""
-    if os.environ.get('DPOS_WIFI_PASS'):
+    """ESP module password: only from DPOS_WIFI_PASS. DPOS_WIFI_PASS set and empty — the module is set up without a password
+    (0.16.0+): '' is returned."""
+    if os.environ.get('DPOS_WIFI_PASS') is not None:
         return os.environ['DPOS_WIFI_PASS']
-    raise RuntimeError('DPOS_WIFI_PASS is not set (admin password of the ESP module, SECRET_ADMIN_PASS of its secrets.h)')
+    raise RuntimeError('DPOS_WIFI_PASS is not set (the module password chosen at the first setup; empty for a module without one)')
 
 
 def open_transport(spec):

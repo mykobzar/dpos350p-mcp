@@ -26,7 +26,7 @@ mode. If the module is misbehaving, you can still repair it over the cable.
 
 | Variable or option | Meaning |
 |---|---|
-| `DPOS_WIFI_PASS` | the module password (Wi-Fi only). Read from the environment only; the tool refuses it on the command line |
+| `DPOS_WIFI_PASS` | the module password (Wi-Fi only). Read from the environment only; the tool refuses it on the command line. For a module set up without a password, set it to an empty value: `export DPOS_WIFI_PASS=` |
 | `DPOS_ESP_HOST` | the module address; otherwise the names `dpos-esp` and `dpos-esp.local` are tried |
 | `DPOS_ROLLOUT_OK=1` | required by every command that writes; see below |
 | `DPOS_ROLLBACK_DIR` | default for `--rollback-dir` (an absolute path on the PC) |

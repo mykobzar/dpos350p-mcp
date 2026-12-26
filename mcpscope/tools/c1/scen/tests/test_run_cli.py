@@ -20,8 +20,14 @@ def test_writes_refused_on_device():
 
 
 def test_wifi_needs_env_password():
-    with pytest.raises(SystemExit, match='DPOS_WIFI_PASS'):
+    with pytest.raises(SystemExit, match='DPOS_WIFI_PASS.*empty value'):
         R.main(['--port', 'wifi', '--scenarios', 'ident'], env={})
+
+
+def test_wifi_empty_env_password_is_a_module_without_one():
+    """Set and empty — the explicit "module without a password": not refused for the password; it goes on to the module (none here)."""
+    with pytest.raises(SystemExit, match='ESP MODULE NOT READY'):
+        R.main(['--port', 'wifi', '--scenarios', 'ident', '--wait', '1'], env={'DPOS_WIFI_PASS': '', 'DPOS_ESP_HOST': '127.0.0.1:1', 'DPOS_ESP_HTTP_PORT': '1'})
 
 
 def test_unknown_scenario():

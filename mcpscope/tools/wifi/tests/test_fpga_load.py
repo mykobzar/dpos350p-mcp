@@ -19,10 +19,10 @@ def stand(tmp_path, monkeypatch):
     monkeypatch.setenv('DPOS_ROLLOUT_OK', '1')
     made = []
 
-    def mk(ready_after=0, gate=None, dev=None, loader_kw=None):
+    def mk(ready_after=0, gate=None, dev=None, loader_kw=None, pw=PW0):
         dev = dev or F0.Device()
         ld = AppAfterStart(dev, design=DESIGN, **(loader_kw or {}))
-        r = Rig(loader=ld, http=FakeHttp(password=PW0, dev=dev, ready_after=ready_after), password=PW0)
+        r = Rig(loader=ld, http=FakeHttp(password=pw, dev=dev, ready_after=ready_after), password=pw)
         made.append(r)
         d = tmp_path / 's.bin'
         d.write_bytes(DESIGN)
@@ -41,6 +41,16 @@ def test_fpga_load_over_wifi_ok(stand):
     assert r.run(r.args) == 0, r.text()
     assert r.dev.crystal == 'new' and 'load' in r.dev.events
     assert PW0 not in r.text()
+
+
+def test_fpga_load_on_a_module_without_a_password(stand):
+    """Module 0.16.0+ set up without a password, said by an empty DPOS_WIFI_PASS: the whole path — module state, FPGA load over HTTP,
+    loader channel on port 5350 — sends no login: no Authorization header, the DPOSAUTH word alone."""
+    r = stand(pw='')
+    assert r.run(r.args) == 0, r.text()
+    assert r.dev.crystal == 'new' and 'load' in r.dev.events
+    assert r.http.auth_seen and not any(r.http.auth_seen)
+    assert r.relay.open_lines and set(r.relay.open_lines) == {b'DPOSAUTH'}
 
 
 def test_fpga_load_waits_for_channel_then_loads(stand):

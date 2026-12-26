@@ -114,8 +114,18 @@ int cfg_port_set(const char *ns, const char *key, const char *val)
     NV[i].used = 1; strncpy(NV[i].ns, ns, 15); strncpy(NV[i].key, key, 15); strncpy(NV[i].val, val, 79);
     return 0;
 }
-int cfg_port_erase(const char *ns, const char *key) { int i = nv_find(ns, key); if (i >= 0) NV[i].used = 0; return 0; }
+int cfg_port_erase(const char *ns, const char *key)   // T8: the storage that refuses writes refuses erases too
+{
+    if (P.flash_ok_nvs) return 1;
+    int i = nv_find(ns, key);
+    if (i >= 0) NV[i].used = 0;
+    return 0;
+}
+int cfg_port_nvs_format(void) { memset(NV, 0, sizeof(NV)); return 0; }   // T8: frame 11 op 5 without storage
 bool cfg_port_fpga_busy(void) { return P.fpga_busy; }
+int cfg_port_read(const char *ns, const char *key, char *buf, size_t len) { return cfg_port_get(ns, key, buf, len) ? CFG_RD_FOUND : CFG_RD_ABSENT; }   // T8
+bool cfg_port_lock(void) { return true; }   // T8: settings lock — one thread in the model
+void cfg_port_unlock(void) {}
 bool cfg_port_flash_take(void) { return upd_port_flash_take(); }
 void cfg_port_flash_give(void) { upd_port_flash_give(); }
 bool cfg_port_update_busy(void)    // as upd_esp.c: s_ota_pending || s_ota_busy(0) || RX / READY / APPLYING

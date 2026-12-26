@@ -50,6 +50,7 @@ FW_READ = (L.GET_INFO, L.BATTERY, P.ESP_STATE, P.ESP_FW_STAT)
 INSTALL_CMDS = FW_READ + (P.ESP_FW_BEGIN, P.ESP_FW_DATA, P.ESP_FW_APPLY, P.ESP_FW_CONFIRM, P.ESP_FW_CANCEL)
 PROBE_CMDS = FW_READ + (P.ESP_FW_BEGIN, P.ESP_FW_DATA, P.ESP_FW_CANCEL)     # L2-G: without APPLY and CONFIRM
 CTL_CMDS = FW_READ + (P.ESP_NET_SET, P.ESP_NET_FORGET, P.ESP_RESTART, P.ESP_FW_CANCEL)
+RESET_CMDS = FW_READ + (P.ESP_FACTORY_RESET, P.ESP_FACTORY_RESET_STAT)   # T8: nothing else passes for `factory-reset`
 
 
 class Esp:
@@ -94,6 +95,28 @@ class Esp:
     def net_forget(self):
         self.need_cap(P.CAP_ESP)
         return P.parse_dsc1(self._act(P.ESP_NET_FORGET))
+
+    def admin_pass(self, password):
+        """ESP_NET_SET op 4: the admin password of the module (loader 3.1.0, module 0.16.0). → DSC1 after the frame. On an older
+        module — DeviceError (E_UNSUPPORTED, detail 28); settings lock of the module taken — E_BUSY, detail 0x0102 (repeat)."""
+        self.need_cap(P.CAP_ESP)
+        self.need_cap(P.CAP_ESP_SETUP)
+        buf = P.pack_net_set(4, b'', password)
+        try:
+            return P.parse_dsc1(self._act(P.ESP_NET_SET, buf))
+        finally:
+            P.wipe(buf)
+
+    def factory_reset(self):
+        """ESP_FACTORY_RESET: only the request — the loader puts the question on the screen. → RST block."""
+        self.need_cap(P.CAP_ESP)
+        self.need_cap(P.CAP_ESP_SETUP)
+        return P.parse_rst_block(self._act(P.ESP_FACTORY_RESET))
+
+    def factory_reset_stat(self):
+        self.need_cap(P.CAP_ESP)
+        self.need_cap(P.CAP_ESP_SETUP)
+        return P.parse_rst_block(self._read(P.ESP_FACTORY_RESET_STAT))
 
     def restart(self):
         """→ None on success. On 0.14.2 — DeviceError (E_UNSUPPORTED, detail 21)."""

@@ -3,7 +3,9 @@
 Module address (in order): `--host` → environment `DPOS_ESP_HOST` → names `dpos-esp`, `dpos-esp.local` (if the network resolves them; 3 attempts with a 0.7 s pause; the last remembered IP is not used — the password would go to a foreign host after an address change, finding No. 270) → an error with
 a hint. Format — `HOST` or `HOST:TCP` (IPv4 or a name). Ports: TCP 5350 (loader channel, per the module spec), HTTP 80 (module state).
 Password — ONLY the environment `DPOS_WIFI_PASS` (per the module spec): not the command line, not keyboard input, not the log, not the output. Kept in a `bytearray`
-and erased (`wipe`) at the end of the work.
+and erased (`wipe`) at the end of the work. A module 0.16.0+ may be set up without a password (the user's choice, change note Ч-049 §7): say so
+with an EMPTY value (`export DPOS_WIFI_PASS=`) — then no login is sent over HTTP and the port 5350 line is `DPOSAUTH` alone. A variable that
+is not set is an error with a hint, never a try without a password.
 
 Module channel readiness (finding F1: "ESP does not answer"): module 0.15.0 brings up the channel to the processor (SPI) no earlier than 20 s
 after the device is switched on — `esp/main/main.c` monitor_task ("reset_high_us … > 20000000", `sl_start`), the monitor polls every 2 s, i.e. 20…22 s
@@ -82,9 +84,10 @@ def resolve_host(arg, env, resolver=socket.getaddrinfo, sleep=time.sleep):
 
 
 def get_password(env):
-    pw = env.get('DPOS_WIFI_PASS')
-    if not pw:
-        raise ConfigError('no module password: set the environment DPOS_WIFI_PASS (the password is not accepted on the command line or by input, per the module spec)')
+    """→ bytearray; empty — the explicit "module without a password" (the variable is set and empty). Not set — ConfigError."""
+    pw = H.env_password(env)
+    if pw is None:
+        raise ConfigError(H.NO_PASS_HINT)
     return bytearray(pw.encode('utf-8'))
 
 
@@ -128,7 +131,7 @@ def module_state(cfg, timeout=4.0):
         st = c.status()
     except H.ModuleRefused as e:
         if e.status == 401:
-            raise ModuleAuth('module %s:%d did not accept the password (HTTP 401): check DPOS_WIFI_PASS' % (cfg.host, cfg.http_port)) from None
+            raise ModuleAuth('module %s:%d did not accept the password (HTTP 401): %s' % (cfg.host, cfg.http_port, H.auth_hint(bool(cfg.password)))) from None
         raise
     except H.ModuleLost as e:
         return 'down', 'module %s:%d does not answer over HTTP (%s): is the device off? with the device off the module sleeps; after switching on — wait' % (

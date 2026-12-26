@@ -26,8 +26,8 @@ Blocks come over UDP from the ESP, one DPS2 block (≤ 1460 B) per datagram. The
     ../.venv/bin/python -m pytest -q tests/test_dpos2_stream.py
 
 Options: `--esp IP[:PORT]` (default: the host from `--port`, `none` — do not configure the ESP), `--pc-ip`, `--rate` (rate_kBps),
-`--id`, `--esp-sec`, `--no-cal`, `-q`. The ESP password is taken from `DPOS_WIFI_USER`/`DPOS_WIFI_PASS` or
-`dpos350p/esp/fw/main/secrets.h` and is never printed.
+`--id`, `--esp-sec`, `--no-cal`, `-q`. The ESP password is taken from `DPOS_WIFI_PASS` (name `DPOS_WIFI_USER`, `admin` when not set)
+and is never printed; `DPOS_WIFI_PASS` set to an empty value — the module is set up without a password.
 Sequence: `POST /api/wtest/spi`; `POST /api/wtest/start?proto=udp&src=spi&ip=PC&port=P&sec=N` (N = t + 30);
 STREAM_OPEN; receive; STREAM_CLOSE (reply — STAT); for up to 4 × 1 s wait for the end block and re-requests, then fetch the
 tail using `next_seq` from STAT; `POST /api/wtest/stop`.
@@ -92,7 +92,7 @@ Tools (replies with `caveats`; large arrays are not put into replies):
 Environment: `DPOS2_PORT` (`wifi` by default, `wifi:IP`, `tcp:HOST:PORT`), `DPOS2_ESP` (ESP HTTP `IP[:PORT]`; for `wifi` —
 the same host; `none` — do not configure), `DPOS2_UDP_PORT` (5003), `DPOS2_PC_IP`, `DPOS2_DATA_DIR` (`~/dpos-data/dpos350p/dpos2`, a subfolder
 per date: recordings, `screens/`, `uploads/`). Nothing about the device is stored on the PC: everything needed is in the recording's `.json`.
-The ESP password comes from `secrets.h` / `DPOS_WIFI_*` and never appears in replies.
+The ESP password comes from `DPOS_WIFI_*` and never appears in replies.
 
 Connecting to Claude Code — add to `.mcp.json` under `mcpServers`:
 ```json

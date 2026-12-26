@@ -17,10 +17,10 @@ import espmodel as EM
 
 ESP = EM.ESP
 SOURCES = LM.SOURCES[:-1] + [os.path.join(LM.HERE, 'esp_mod.c'), os.path.join(ESP, 'upd_logic.c'),
-                             os.path.join(ESP, 'cfg_logic.c')]
-DEPENDS = LM.DEPENDS + SOURCES + [os.path.join(ESP, f) for f in ('upd_logic.h', 'cfg_logic.h')]
+                             os.path.join(ESP, 'cfg_logic.c'), os.path.join(ESP, 'auth_logic.c')]   # T8: needed by cfg_logic.c of 0.16.0
+DEPENDS = LM.DEPENDS + SOURCES + [os.path.join(ESP, f) for f in ('upd_logic.h', 'cfg_logic.h', 'auth_logic.h')]
 (EP_C7, EP_C7_WHERE, EP_WIPES, EP_TX, EP_APPLY, EP_OPEN, EP_EQ_STATE, EP_EQ_FLAGS, EP_EQ_REASON, EP_DECL,
- EP_NOW, EP_LAST_FREE) = range(12)
+ EP_NOW, EP_LAST_FREE, EP_RST) = range(13)
 
 
 def build_int(build_dir=None):
@@ -67,6 +67,9 @@ def lib_int(build_dir=None):
         L.mod_run_crc.restype = u32
         L.mod_http_image.argtypes = [ctypes.c_char_p, u32, u32, ctypes.c_char_p]
         L.mod_nv_get.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int]
+        L.mod_nv_set.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p]
+        L.mod_nv_erase.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
+        L.mod_start.argtypes = [ctypes.c_int]
         _lib = L
     return _lib
 
@@ -118,3 +121,10 @@ class IntDisk(LM.LdrDisk):
 
     def run_ver(self):
         return self.L.mod_run_ver()
+
+    # ---- T8: the module as 0.16.0 (as espmodel.Esp)
+    def nv(self, ns, key):
+        b = ctypes.create_string_buffer(80)
+        return b.value if self.L.mod_nv_get(ns, key, b, 80) else None
+
+    module = EM.Esp.module

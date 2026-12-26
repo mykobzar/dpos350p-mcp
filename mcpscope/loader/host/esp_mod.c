@@ -17,7 +17,16 @@
  * (btn_cmd_release: the key is released unconditionally); enabled by mod_cfg(M_V0150, 1). Without it op 6 goes into the real
  * upd_frame10 — `default`: BAD_ARG, as with an ESP module older than 0.15.0. Key and device: M.key (pressed), M.pin6 (the FPGA design holds pin 6);
  * released with pin6 = 0 — the device goes off (count S_POWER_OFF). Kind 8 reply (DSF1): word 2 — M.fstate, 6 — M.fresult,
- * 10 — M.fstock, 11 — M.key (FRAMES §7); other words — as before. */
+ * 10 — M.fstock, 11 — M.key (FRAMES §7); other words — as before.
+ * T8 (loader 3.1.0): cfg_logic.c is the code of ESP module 0.16.0 and needs auth_logic.c (start-up state, password rules, frame 11
+ * op 4 and 5). By default the model answers frame 11 as an OLDER module does, so that the tests written for 0.14.2 … 0.15.0 keep
+ * their meaning: op 4 and 5 — BAD_ARG, the DSC1 flags 7…9 — 0, and the module starts SET UP (a model admin password is in NVS:
+ * with it op 1…3 behave as before). mod_cfg(M_V0160, 1) — frame 11 as 0.16.0 answers it. mod_start(nvs_ok) — the module starts
+ * again with the NVS as it is (auth_start: the state is decided once). M_PASS_REFUSE — the module answers BAD_ARG to a password
+ * write (op 2; op 4 of 0.16.0) and stores nothing: a value the loader let through and the module refuses. 0.16.0 as merged has no
+ * such rule left (FRAMES 1.7 §4: "equal to the other password" and "the published password" are no longer refused), the loader
+ * still tells this reply from "older than 0.16.0". M_CFG_LOCK — the settings lock is held by an HTTP request
+ * (frame 11 op 1…5 answer BUSY_OTHER). A frame 11 that the module refuses writes nothing and is answered in 50 us. */
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -25,6 +34,7 @@
 #include <string.h>
 #include "upd_logic.h"
 #include "cfg_logic.h"
+#include "auth_logic.h"
 
 #define PART 0x300000u
 #define QMAX 64
@@ -71,6 +81,10 @@ static struct {
 	int v0143;
 	int v0150;                      /* L4-B: frame 10 op 6 (ESP module 0.15.0) */
 	uint32_t key, pin6, fstate, fresult, fstock, power_off, key_cmd_rel;   /* L4-B: key, pin 6, DSF1, "device went off" */
+	int v0160, cfg_lock, nvs_ok, nvs_formats;   /* T8: frame 11 of 0.16.0; settings lock held by HTTP; storage at start; formats */
+	int pass_refuse;                           /* the module answers BAD_ARG to a password write (op 2, 4), storing nothing */
+	int erase_fail_ap_none;                    /* the erase of "espcfg"/"ap_none" fails (the last key a reset erases) */
+	uint32_t cnt_op11x[8];                      /* frame 11 by op 0…7 (cnt_op11 keeps its four) */
 	int q;                          /* driver buffers */
 	int64_t busy_until;
 	struct ev { int64_t t; int frame; uint32_t len; uint8_t *d; } qe[QMAX];
@@ -155,10 +169,24 @@ int cfg_port_set(const char *ns, const char *key, const char *val)
 int cfg_port_erase(const char *ns, const char *key)
 {
 	if (M.nvs_fail) return -1;
+	if (M.erase_fail_ap_none && !strcmp(ns, "espcfg") && !strcmp(key, "ap_none")) return -1;
 	struct nvkv *e = nv_find(ns, key);
 	if (e) memset(e, 0, sizeof *e);
 	return 0;
 }
+int cfg_port_read(const char *ns, const char *key, char *buf, size_t len)   /* T8 return 2: the model storage never fails to read */
+{
+	return cfg_port_get(ns, key, buf, len) ? CFG_RD_FOUND : CFG_RD_ABSENT;
+}
+int cfg_port_nvs_format(void)            /* T8: frame 11 op 5 without storage */
+{
+	if (M.nvs_fail) return -1;
+	memset(M.nv, 0, sizeof M.nv);
+	M.nvs_formats++;
+	return 0;
+}
+bool cfg_port_lock(void) { return !M.cfg_lock; }   /* T8: never waits; held — an HTTP settings request is in progress */
+void cfg_port_unlock(void) {}
 bool cfg_port_fpga_busy(void) { return M.fpga_busy; }
 bool cfg_port_flash_take(void) { return !M.fpga_busy; }
 void cfg_port_flash_give(void) {}
@@ -192,6 +220,7 @@ static void mod_boot(void)               /* the ESP module started (after a rest
 	tc_reply_on = 0;
 	upd_init(M.run_ver);
 	upd_refresh_run();                    /* upd_esp.c:192 (3 s after start; here — immediately) */
+	auth_start(M.nvs_ok);                 /* T8: the state is decided once, at start */
 }
 
 void mod_reset(const char *run_ver, uint32_t run_len, uint32_t run_crc)
@@ -215,8 +244,12 @@ void mod_reset(const char *run_ver, uint32_t run_len, uint32_t run_crc)
 	tcp_reset();
 	M.delay[10][2] = M.delay[10][3] = 30000;   /* otadata */
 	M.delay[11][1] = M.delay[11][2] = M.delay[11][3] = 30000;   /* NVS */
+	M.delay[11][4] = M.delay[11][5] = 30000;
+	M.nvs_ok = 1;
+	cfg_port_set("espcfg", "admin_pass", "model-admin-0160");   /* T8: SET UP, as a module that works today */
 	upd_init(M.run_ver);
 	upd_refresh_run();
+	auth_start(M.nvs_ok);
 }
 
 /* ESP module restart: after "apply" — into the new one on trial; rollback — into the previous one. The channel is silent for boot_us. */
@@ -313,7 +346,10 @@ static int64_t do_frame(int64_t s, uint8_t *b, uint32_t n)
 		}
 		if (type == 10) {
 			if (op < 8) M.cnt_op10[op]++;
-			if (op == 6 && M.v0150) {      /* L4-B: upd_esp.c:276-283 (before the lock), main.c:296-303 */
+			if (op == 3 && M.v0160 && auth_state_now() == AUTH_LOCKED) {   /* T8 return 2 (upd_esp.c upd_sl_frame): a LOCKED trial is not confirmed */
+				upd_reply(M.reply, seq, 3, UPD_E_STATE);
+				d = 50;
+			} else if (op == 6 && M.v0150) {      /* L4-B: upd_esp.c:276-283 (before the lock), main.c:296-303 */
 				uint32_t was = M.key;
 				M.key = 0;
 				if (was) M.key_cmd_rel++;
@@ -339,7 +375,16 @@ static int64_t do_frame(int64_t s, uint8_t *b, uint32_t n)
 			}
 		} else {
 			if (op < 4) M.cnt_op11[op]++;
+			if (op < 8) M.cnt_op11x[op]++;
+			int refuse = M.pass_refuse && (op == 2 || (op == 4 && M.v0160));
+			if ((!M.v0160 && (op == 4 || op == 5)) || refuse) wr32(p, 99);   /* older than 0.16.0: an unknown op — BAD_ARG, nothing wiped */
 			cfg_frame11(p, len, seq, M.reply);
+			if (!M.v0160 || refuse) {      /* … and its reply: the op as sent; older than 0.16.0 — no flags 7…9 */
+				wr32(M.reply + 8, op);
+				if (!M.v0160) wr32(M.reply + 16, rd32(M.reply + 16) & ~0x380u);
+				wr32(M.reply + 68, upd_port_crc32(0, M.reply + 4, 64));
+			}
+			if (rd32(M.reply + 12) && rd32(M.reply + 12) != UPD_E_WRITE) d = 50;   /* refused before any write */
 		}
 		win_open_after(s + d, idx);
 		return d;
@@ -439,7 +484,9 @@ int mod_window_risk(void)
 /* ---------------- configuration and reading from tests ---------------- */
 enum { M_SILENT = 1, M_V0143, M_Q, M_FPGA, M_NVS_FAIL, M_VERIFY_FAIL, M_SETBOOT_FAIL, M_DROP_FRAME, M_NOWIN_FRAME,
        M_CORRUPT_READ, M_SILENT_FROM_TX, M_ROLLBACK_IN_US, M_MARKVALID_FAIL, M_PENDING, M_STALE_READ,
-       M_V0150, M_KEY, M_PIN6, M_FSTATE, M_FRESULT, M_FSTOCK };   /* L4-B: 16…21 */
+       M_V0150, M_KEY, M_PIN6, M_FSTATE, M_FRESULT, M_FSTOCK,     /* L4-B: 16…21 */
+       M_V0160, M_CFG_LOCK,                                      /* T8: 22, 23 */
+       M_PASS_REFUSE, M_ERASE_FAIL_AP_NONE };                    /* 24, 25 */
 void mod_cfg(int what, int64_t v)
 {
 	switch (what) {
@@ -464,18 +511,26 @@ void mod_cfg(int what, int64_t v)
 	case M_FSTATE: M.fstate = (uint32_t)v; break;
 	case M_FRESULT: M.fresult = (uint32_t)v; break;
 	case M_FSTOCK: M.fstock = (uint32_t)v; break;
+	case M_V0160: M.v0160 = (int)v; break;
+	case M_CFG_LOCK: M.cfg_lock = (int)v; break;
+	case M_PASS_REFUSE: M.pass_refuse = (int)v; break;
+	case M_ERASE_FAIL_AP_NONE: M.erase_fail_ap_none = (int)v; break;
 	}
 }
 void mod_deaf_range(int64_t a, int64_t b) { M.deaf_a = a; M.deaf_b = b; }   /* deaf for transfers no. a … b−1 */
 void mod_delay(int kind, int op, int64_t us) { M.delay[kind & 15][op & 7] = us; }
 
 enum { S_TX = 0, S_FRAMES, S_READS, S_LOST, S_STATE, S_RXNEXT, S_PENDING, S_RESTARTS, S_K9, S_K11, S_OP10 /* +op */ = 16,
-       S_OP11 = 24, S_WIN = 28, S_QN, S_K5, S_K8, S_MISO, S_KEY, S_POWER_OFF, S_KEY_CMD_REL };   /* L4-B: 33…35 */
+       S_OP11 = 24, S_WIN = 28, S_QN, S_K5, S_K8, S_MISO, S_KEY, S_POWER_OFF, S_KEY_CMD_REL,     /* L4-B: 33…35 */
+       S_OP11X = 40 /* +op 0…7 */, S_NVS_FORMATS = 48, S_AUTH_STATE };                           /* T8 */
 int64_t mod_stat(int what)
 {
 	run_to(M.now);
 	if (what >= S_OP10 && what < S_OP10 + 8) return M.cnt_op10[what - S_OP10];
 	if (what >= S_OP11 && what < S_OP11 + 4) return M.cnt_op11[what - S_OP11];
+	if (what >= S_OP11X && what < S_OP11X + 8) return M.cnt_op11x[what - S_OP11X];
+	if (what == S_NVS_FORMATS) return M.nvs_formats;
+	if (what == S_AUTH_STATE) return auth_state_now();
 	switch (what) {
 	case S_TX: return M.n_tx;
 	case S_FRAMES: return M.n_frames;
@@ -513,6 +568,10 @@ uint32_t mod_run_len(void) { return M.run_len; }
 uint32_t mod_run_crc(void) { return M.run_crc; }
 int mod_nv_get(const char *ns, const char *key, char *buf, int n) { return cfg_port_get(ns, key, buf, (size_t)n) ? 1 : 0; }
 void mod_nv_set(const char *ns, const char *key, const char *val) { int f = M.nvs_fail; M.nvs_fail = 0; cfg_port_set(ns, key, val); M.nvs_fail = f; }
+void mod_nv_erase(const char *ns, const char *key) { int f = M.nvs_fail; M.nvs_fail = 0; cfg_port_erase(ns, key); M.nvs_fail = f; }
+/* T8: the module starts again with the NVS as it is now (nvs_ok = 0 — the storage could not be initialised). No silence, no update
+ * state change: only the start-up state and "changed since the start". */
+void mod_start(int nvs_ok) { run_to(M.now); M.nvs_ok = nvs_ok; auth_start(nvs_ok); }
 
 /* Image over HTTP (source 2) — by the same code as upd_esp.c upd_http_update: "begin", chunks. → result of the last call. */
 int mod_http_image(const uint8_t *img, uint32_t n, uint32_t crc, const char *ver)

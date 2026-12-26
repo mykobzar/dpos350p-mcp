@@ -28,6 +28,7 @@ class FakeModule:
         self.wifi_build = wifi_build
         self.upd = None
         self.prev = None
+        self.auth_seen = []        # per request: did it carry an Authorization header
         self.chip, self.password, self.rollback_s, self.boot_s, self.ssid = chip, password, rollback_s, boot_s, ssid
         self.faults = list(faults)
         self.t = 1000.0                            # the module has been running for a long time
@@ -43,6 +44,10 @@ class FakeModule:
         self.confirm_fail = False
         self.busy_update = False                   # busy state not visible in /api/spi/stat, but /update refuses because of it
         self.hook_on_boot = None                   # called when the new firmware starts (the test breaks USB, etc.)
+        # T8: what the firmware reports about the stored passwords - laid over the "cfg" object of /api/status (None removes a field);
+        # e.g. the bridge 0.15.1: {'admin_set': True, 'seed': 'ok', 'setup_state': None}; 0.16.0 set up: {'admin_set': True,
+        # 'setup_state': 'set_up'}. on_boot may carry the value the new firmware starts with.
+        self.cfg_report = {}
         self.connected = True
         self.n = 0
         self.log = []                              # (no., method, path, outcome)
@@ -87,7 +92,7 @@ class FakeModule:
 
     def _boot_new(self, img):
         self.prev = self.run
-        self.prev['saved'] = {k: getattr(self, k) for k in ('reset', 'pins_driven', 'wifi_build')}
+        self.prev['saved'] = {k: getattr(self, k) for k in ('reset', 'pins_driven', 'wifi_build', 'cfg_report')}
         self.run = {'version': img.version, 'elf': img.elf_sha256, 'sha': img.sha256, 'm0': img.version != '0.13.11',
                     'len': img.size, 'crc': UM.crc32(img.data)}
         self.pending, self.pending_since = True, self.t
@@ -110,6 +115,11 @@ class FakeModule:
             d['ota']['rollback_in_s'] = int(self.pending_since + self.rollback_s - self.t)
         if self.upd:
             d['upd'], d['cfg'] = self.upd.status_objects()
+            for k, v in self.cfg_report.items():
+                if v is None:
+                    d['cfg'].pop(k, None)
+                else:
+                    d['cfg'][k] = v
         return d
 
     # ---- requests
@@ -124,7 +134,9 @@ class FakeModule:
                 read_body(min(body_len, 1000))
             self.log.append((n, method, path, 'drop-down' if self._down() else 'drop-' + fault))
             return None
-        if auth != 'Basic ' + __import__('base64').b64encode(('admin:%s' % self.password).encode()).decode():
+        self.auth_seen.append(auth is not None)
+        # password '' - a module 0.16.0+ set up without a login: nothing is asked (esp/main/main.c login_ok)
+        if self.password and auth != 'Basic ' + __import__('base64').b64encode(('admin:%s' % self.password).encode()).decode():
             res = (401, b'auth required')
         else:
             res = self._route(method, path, body_len, read_body)

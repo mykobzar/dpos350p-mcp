@@ -51,14 +51,14 @@ class Rig:
     def stop(self):
         self.mod.stop()
 
-    def argv(self, *extra, target='m0', go=True):
+    def argv(self, *extra, target='m0', go=True, pass_file=True):
         a = ['--image', self.img_path, '--gate-record', self.gate_path, '--host', '127.0.0.1', '--rollback-dir', str(self.tmp / 'rb'),
-             '--pass-file', self.pwfile, '--target', target]
+             '--target', target] + (['--pass-file', self.pwfile] if pass_file else [])
         if go:
             a.append('--go')
         return a + list(extra)
 
-    def run(self, *extra, target='m0', go=True, env_ok=True, **kw):
+    def run(self, *extra, target='m0', go=True, env_ok=True, pass_file=True, **kw):
         def link_factory():
             self.factory_calls.append('usb')
             return self.loader
@@ -71,7 +71,7 @@ class Rig:
         else:
             os.environ.pop('DPOS_ROLLOUT_OK', None)
         try:
-            rc = I.main(self.argv(*extra, target=target, go=go), link_factory=link_factory, client_factory=client_factory,
+            rc = I.main(self.argv(*extra, target=target, go=go, pass_file=pass_file), link_factory=link_factory, client_factory=client_factory,
                         out=self.out.append, err=self.err.append, sleep=self.mod.advance, now=lambda: self.mod.t, **kw)
         finally:
             os.environ.pop('DPOS_ROLLOUT_OK', None)

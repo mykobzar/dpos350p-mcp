@@ -42,7 +42,8 @@ def log(*a):
 
 
 def esp_auth():
-    """ESP Basic header (like tools/wifi_bench.py). The value is never printed."""
+    """ESP Basic header (like tools/wifi_bench.py). The value is never printed. DPOS_WIFI_PASS set and empty — the module is set up
+    without a password (0.16.0+): no header. DPOS_WIFI_PASS without DPOS_WIFI_USER — the name "admin"."""
     u, p = os.environ.get('DPOS_WIFI_USER'), os.environ.get('DPOS_WIFI_PASS')
     u = u or 'admin'
     if not p:

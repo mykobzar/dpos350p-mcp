@@ -46,9 +46,10 @@ def open_port(port, design, env, wait_s=30.0):
     if port.startswith('wifi'):
         from mcpscope.tools.l4 import wifi_link as W
         from mcpscope.tools.wifi import connect as C
-        pw = env.get('DPOS_WIFI_PASS')
-        if not pw:
-            raise SystemExit('no ESP module password: set the DPOS_WIFI_PASS environment variable (the password is not accepted on the command line)')
+        from mcpscope.tools.m0 import modhttp as H
+        pw = H.env_password(env)                      # '' — set and empty: the module is set up without a password
+        if pw is None:
+            raise SystemExit(H.NO_PASS_HINT)
         try:
             cfg = C.make_cfg(env, ':'.join(port.split(':')[1:]) or None, wait_s=wait_s)
             C.wait_ready(cfg, print)

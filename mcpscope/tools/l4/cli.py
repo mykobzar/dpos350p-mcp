@@ -6,7 +6,8 @@
 
 A port not starting with `wifi` goes to the installer as is (USB is its business). The default host — `DPOS_ESP_HOST` or the network name `dpos-esp`,
 TCP port — 5350. The ESP module password — NEVER on the command line: the environment variable `DPOS_WIFI_PASS` or keyboard input (when
-the link is actually opened; `--dry-run` does not ask for the password); wiped after the work.
+the link is actually opened; `--dry-run` does not ask for the password); wiped after the work. A module set up without a password (0.16.0+):
+`DPOS_WIFI_PASS` set to an empty value, or Enter alone at the question.
 Not sent over Wi-Fi: ESP_NET_*, ESP_FW_*, ESP_RESTART, USB_MODE (`wifi_link.WifiPolicy`); therefore esp_ctl over Wi-Fi supports only `state`,
 and the l1 subcommands `zap6` and `first` (the first transition from the current r7j loader, which has no Wi-Fi channel; a person at the device is needed) — USB only.
 Writes (FILE_*, LOADER_UPDATE, APP_DELETE) also pass the battery ≥ 40 % check on the Wi-Fi line side."""
@@ -72,8 +73,9 @@ def main(argv=None, env=None, getpass_fn=None, out=print, err=None, sleep=None, 
     made = []
 
     def factory():
-        pw = bytearray(env['DPOS_WIFI_PASS'].encode('utf-8')) if env.get('DPOS_WIFI_PASS') else bytearray(
-            (getpass_fn or getpass.getpass)('ESP module password (DPOSAUTH): ').encode('utf-8'))
+        # set and empty — the explicit "module without a password" (0.16.0+); not set — asked from the keyboard, where Enter alone says the same
+        pw = bytearray(env['DPOS_WIFI_PASS'].encode('utf-8')) if env.get('DPOS_WIFI_PASS') is not None else bytearray(
+            (getpass_fn or getpass.getpass)('ESP module password (DPOSAUTH; Enter alone — the module is set up without a password): ').encode('utf-8'))
         kw = {'sleep': sleep} if sleep else {}
         if now:
             kw['now'] = now

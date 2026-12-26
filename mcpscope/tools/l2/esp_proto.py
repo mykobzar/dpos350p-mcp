@@ -11,8 +11,10 @@ APP_DELETE, APP_DELETE_STAT = 0x0522, 0x0523
 ESP_STATE, ESP_NET_SET, ESP_NET_FORGET, ESP_FW_BEGIN, ESP_FW_DATA, ESP_FW_APPLY, ESP_FW_CONFIRM, ESP_FW_STAT, ESP_RESTART, \
     ESP_FW_CANCEL = range(0x0530, 0x053A)
 ESP_CMDS = tuple(range(0x0530, 0x053A))
+ESP_FACTORY_RESET, ESP_FACTORY_RESET_STAT = 0x053B, 0x053C      # loader 3.1.0 (S8 3.16 §5.3.1; cycle T8)
 E_UNSUPPORTED = 5                       # proto.h: E_UNSUPPORTED = 5 (loader spec: detail 21)
 CAP_ESP, CAP_APP_DELETE = 1 << 19, 1 << 20
+CAP_ESP_SETUP = 1 << 22                 # loader 3.1.0: ESP_NET_SET op 4 (admin password), ESP_FACTORY_RESET and its STAT
 
 DATA_MAX = 4064                         # loader spec: data of one ESP_FW_DATA — 1…4064
 PROBE_MAX = 65536                       # loader spec: probe — len ≤ 65 536
@@ -28,6 +30,13 @@ DEL_NONE, DEL_WAITING, DEL_DECLINED, DEL_TIMEOUT, DEL_REMOVING, DEL_DONE, DEL_FA
 DEL_NAMES = ['no request', 'waiting for the operator on the screen', 'declined by the operator', 'no answer from the operator', 'deleting',
              'deleted and verified', 'refused: deletion failed, part may remain', 'refused: condition after confirmation']
 DEL_TERMINAL = {DEL_DECLINED, DEL_TIMEOUT, DEL_DONE, DEL_FAILED, DEL_COND}
+# states of the RST block (ESP_FACTORY_RESET, loader spec §5.3.5)
+RST_NONE, RST_WAITING, RST_DECLINED, RST_TIMEOUT, RST_SENDING, RST_DONE, RST_REFUSED, RST_COND, RST_SENT_UNKNOWN = range(9)
+RST_NAMES = ['no request', 'waiting for the operator on the screen', 'declined by the operator', 'no answer from the operator', 'sending',
+             'ESP module erased its settings', 'refused: the ESP module did not reset', 'refused: condition after confirmation',
+             'reset sent, outcome not verified (no replies from the ESP module)']
+RST_TERMINAL = {RST_DECLINED, RST_TIMEOUT, RST_DONE, RST_REFUSED, RST_COND, RST_SENT_UNKNOWN}
+RST_NOT_VISIBLE = 255                   # RST block reason in state 6: settings still stored, the module gave no result
 
 # ESP module states (DSU1, word 4)
 M_IDLE, M_RX, M_READY, M_APPLYING, M_FAILED, M_PROBE_RX, M_PROBE_OK = range(7)
@@ -56,6 +65,10 @@ DETAIL = {
     24: 'command sent, outcome not verified: read the state (ESP_STATE), do not repeat blindly',
     25: 'ESP module went back to the previous firmware (self-rollback)',
     26: 'the operator already declined an image with this length, CRC-32 and version; not asked again until the loader restarts',
+    28: 'not supported by this module firmware: the admin password and the reset need ESP module 0.16.0 or newer (if the module is 0.16.0 or newer: it '
+        'refused the value of the new admin password)',
+    29: 'the ESP module is LOCKED (a home network without a stored admin password): the trial firmware is NOT confirmed and returns to the previous one '
+        'by itself within 300 s; do not confirm again',
 }
 
 
@@ -65,6 +78,8 @@ def explain(e):
     if d >> 8 == 1:
         c = d & 255
         name = MODULE_ERR[c] if c < len(MODULE_ERR) else str(c)
+        if c == 2:                      # BUSY_OTHER: another settings request holds the lock of the module (FRAMES 1.6 §4)
+            return 'ESP module is busy with another settings request (BUSY_OTHER): nothing changed, try again'
         return 'ESP module replied with refusal %s (code %d)' % (name, c)
     return DETAIL.get(d) or ('status %d %s' % (e.status, e.text))
 
@@ -72,7 +87,9 @@ def explain(e):
 # ---------------------------------------------------------------- requests
 def pack_net_set(op, ssid, password):
     """ESP_NET_SET: 108 bytes exactly as frame 11 data (loader spec). op 1 — home network (ssid: bytes 1…32; password 0 or 8…64),
-    op 2 — password of the own access point (ssid empty, password 8…63). Checks as in `cfg_set_home`/`cfg_set_ap_pass` (`cfg_logic.c:25-56`):
+    op 2 — password of the own access point (ssid empty, password 8…63), op 4 — admin password of the module (loader 3.1.0, module
+    0.16.0; ssid empty, 8…63 bytes 0x21…0x7E, not the published first-setup password). Checks as in `cfg_set_home`/`cfg_set_ap_pass`
+    (`cfg_logic.c:25-56`) and `auth_pass_check` (`auth_logic.c`):
     error — ValueError without field values. Returns a bytearray: the caller must wipe it after sending (`wipe`)."""
     ssid, password = bytes(ssid), bytes(password)
     if op == 1:
@@ -85,8 +102,13 @@ def pack_net_set(op, ssid, password):
             raise ValueError('the access point password has no name')
         if not 8 <= len(password) <= 63 or b'\0' in password or not _printable(password):
             raise ValueError('access point password: 8…63 printable characters')
+    elif op == 4:
+        if ssid:
+            raise ValueError('the admin password has no name')
+        if not 8 <= len(password) <= 63 or not all(0x21 <= c <= 0x7E for c in password):
+            raise ValueError('admin password: 8…63 characters, ASCII without spaces')
     else:
-        raise ValueError('op ESP_NET_SET: 1 or 2')
+        raise ValueError('op ESP_NET_SET: 1, 2 or 4')
     o = bytearray(108)
     struct.pack_into('<III', o, 0, op, len(ssid), len(password))
     o[12:12 + len(ssid)] = ssid
@@ -164,7 +186,55 @@ def parse_dsc1(b):
     w = struct.unpack_from('<9I', b)
     return dict(seq=w[1], op=w[2], result=w[3], flags=w[4], rssi=struct.unpack_from('<i', b, 20)[0], addr=w[6], slot=w[7],
                 ssid=_s(b[32:68]), home=bool(w[4] & 1), ap_pass_set=bool(w[4] & 2), in_net=bool(w[4] & 8), ap_on=bool(w[4] & 16),
-                changed=bool(w[4] & 32))
+                changed=bool(w[4] & 32), admin_set=bool(w[4] & 0x80), admin_none=bool(w[4] & 0x400), ap_none=bool(w[4] & 0x800),
+                setup_state=setup_state(w[4]))
+
+
+def setup_state(flags):
+    """DSC1 flags 7…10 (FRAMES 1.7 §4) → 'set_up' / 'never_set_up' / 'locked' as `cfg.setup_state` of the module status. A module
+    that is set up has flag 7 (a valid admin password is stored) or flag 10 (the stored choice "no login"). None — none of the
+    four is set: a module older than 0.16.0 (or 0.16.0 right after a reset, before its restart)."""
+    if flags & 0x100:
+        return 'never_set_up'
+    if flags & 0x200:
+        return 'locked'
+    return 'set_up' if flags & 0x480 else None
+
+
+NO_LOGIN_WORDS = 'NO LOGIN by the stored choice (anyone on the same network can control the instrument)'
+OPEN_AP_WORDS = 'OPEN by the stored choice (no password)'
+
+
+def login_words(c):
+    """DSC1 dict → how the module asks for a login, in words (flags 7 and 10)."""
+    return 'admin password stored' if c['admin_set'] else NO_LOGIN_WORDS if c['admin_none'] else 'admin password not stored'
+
+
+def ap_pass_words(c):
+    """DSC1 dict → the password of the module's own access point, in words (flags 1 and 11)."""
+    return 'set' if c['ap_pass_set'] else 'none: ' + OPEN_AP_WORDS if c['ap_none'] else 'not set'
+
+
+def parse_rst_block(b):
+    """RST block (80 bytes; ESP_FACTORY_RESET and its STAT) → dict; `dsc` — DSC1 or None."""
+    if len(b) < 80:
+        raise ValueError('RST block: %d bytes, need 80' % len(b))
+    if b[0] not in range(9):
+        raise ValueError('RST block: unknown state %d' % b[0])
+    d = dict(state=b[0], secs=b[1], channel=b[2], flags=b[3], reason=b[4], phase=b[5], after=bool(b[3] & 2), dsc=None)
+    if d['flags'] & 1:
+        d['dsc'] = parse_dsc1(b[8:80])
+    return d
+
+
+def version_tuple(text):
+    """'0.16.0' → (0, 16, 0); None when the text is not three numbers (a suffix after the third number is ignored)."""
+    import re
+    m = re.match(r'^(\d+)\.(\d+)\.(\d+)', text or '')
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+NO_PASSWORDS = (0, 16, 0)               # first module firmware without compiled-in passwords (cycle T8)
 
 
 def parse_dln1(b):
@@ -209,7 +279,8 @@ def parse_app_delete_stat(b):
 
 
 def caps_text(info):
-    return 'ESP_* (bit 19): %s; APP_DELETE (bit 20): %s' % ('yes' if info.caps & CAP_ESP else 'no', 'yes' if info.caps & CAP_APP_DELETE else 'no')
+    return 'ESP_* (bit 19): %s; APP_DELETE (bit 20): %s; module setup (bit 22): %s' % (
+        'yes' if info.caps & CAP_ESP else 'no', 'yes' if info.caps & CAP_APP_DELETE else 'no', 'yes' if info.caps & CAP_ESP_SETUP else 'no')
 
 
 class NoCapability(L.DeviceError):

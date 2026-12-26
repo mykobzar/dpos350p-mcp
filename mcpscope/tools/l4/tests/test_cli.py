@@ -15,12 +15,12 @@ from mcpscope.tools.l4 import wifi_link as W
 from .l4common import PW, Clock
 
 
-def run(argv, fake, tmp_path, monkeypatch, password=PW.decode(), getpass_fn=None, relay_kw=None):
+def run(argv, fake, tmp_path, monkeypatch, password=PW.decode(), getpass_fn=None, relay_kw=None, relay_pw=PW):
     monkeypatch.setenv('DPOS_ROLLOUT_OK', '1')
     clk = Clock()
     outs, errs = [], []
-    with FM.WifiRelay(fake, PW, sleep=getattr(fake, 'advance', None) or (lambda dt: None), **(relay_kw or {})).start() as r:
-        env = {'DPOS_WIFI_PASS': password} if password else {}
+    with FM.WifiRelay(fake, relay_pw, sleep=getattr(fake, 'advance', None) or (lambda dt: None), **(relay_kw or {})).start() as r:
+        env = {'DPOS_WIFI_PASS': password} if password is not None else {}
         rc = cli.main([a.replace('@PORT', 'wifi:127.0.0.1:%d' % r.port) for a in argv], env=env, getpass_fn=getpass_fn,
                       out=outs.append, err=errs.append, sleep=clk.sleep, now=clk)
         return rc, outs, errs, r
@@ -54,6 +54,20 @@ def test_password_from_keyboard_when_no_env(tmp_path, monkeypatch):
     rc, outs, errs, r = run(['l3', 'remove', '--port', '@PORT', '--name', 'MCP', '--rollback-dir', str(tmp_path / 'rb')], fake, tmp_path, monkeypatch,
                             password=None, getpass_fn=lambda p: asked.append(p) or PW.decode())
     assert len(asked) == 1 and r.auth_failures == 0 and r.connections >= 1
+
+
+def test_empty_env_password_is_the_module_without_a_password_and_is_not_asked(tmp_path, monkeypatch):
+    asked = []
+    rc, outs, errs, r = run(['l3', 'remove', '--port', '@PORT', '--name', 'MCP', '--rollback-dir', str(tmp_path / 'rb')], C3.new_fake(), tmp_path, monkeypatch,
+                            password='', getpass_fn=lambda p: asked.append(p) or 'typed', relay_pw=b'')
+    assert asked == [] and r.auth_failures == 0 and r.connections >= 1 and set(r.open_lines) == {b'DPOSAUTH'}
+
+
+def test_keyboard_question_says_what_enter_alone_means(tmp_path, monkeypatch):
+    asked = []
+    rc, outs, errs, r = run(['l3', 'remove', '--port', '@PORT', '--name', 'MCP', '--rollback-dir', str(tmp_path / 'rb')], C3.new_fake(), tmp_path, monkeypatch,
+                            password=None, getpass_fn=lambda p: asked.append(p) or '', relay_pw=b'')
+    assert len(asked) == 1 and 'without a password' in asked[0] and r.auth_failures == 0 and set(r.open_lines) == {b'DPOSAUTH'}
 
 
 def test_wrong_password_clear_message(tmp_path, monkeypatch):

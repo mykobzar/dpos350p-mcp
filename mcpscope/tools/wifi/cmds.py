@@ -86,7 +86,7 @@ def handle(ctx, fn):
         ctx.err('MODULE NOT READY: %s. Nothing was sent to the device.' % e)
         return NOTREADY
     except W.AuthFailed as e:
-        ctx.err('REFUSED: %s. Check DPOS_WIFI_PASS (the same password as for the module HTTP).' % e)
+        ctx.err('REFUSED: %s. The same password as for the module HTTP: %s.' % (e, H.auth_hint(bool(ctx.cfg.password))))
         return AUTH
     except W.OnlyUsb as e:
         ctx.err('NOT ALLOWED OVER WI-FI: %s' % e)
@@ -529,7 +529,7 @@ def cmd_journal(ctx, a):
                 ctx.err('module journal not read: %s' % e)
                 return NOTREADY
             if st == 401:
-                raise C.ModuleAuth('the module did not accept the password (HTTP 401)')
+                raise C.ModuleAuth('the module did not accept the password (HTTP 401): %s' % H.auth_hint(bool(ctx.cfg.password)))
             if st != 200:
                 ctx.err('module journal: HTTP %d' % st)
                 return REFUSED

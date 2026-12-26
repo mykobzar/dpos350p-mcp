@@ -1,5 +1,5 @@
 """Loader 2.6.0 on the PC beside the working copy: its src/, host/ and tests/ are taken from git (src/ is checked against
-mcpscope/ref/l60/SOURCES.sha256), everything else (tools, FatFs, fw/core) is the working copy. For comparisons old - new.
+mcpscope/ref/l60/SOURCES.sha256) and so is mcpscope/esp/main, everything else (tools, FatFs, fw/core) is the working copy. For comparisons old - new.
 Its modules have the same names as the present ones, so it always runs in a process of its own."""
 import hashlib
 import io
@@ -21,8 +21,14 @@ def tree(dst):
     ldr = os.path.join(dst, 'mcpscope', 'loader')
     os.makedirs(ldr)
     tarfile.open(fileobj=io.BytesIO(r.stdout)).extractall(ldr, filter='data')
-    for p in ('fw', 'tools', 'patch', 'mcpscope/tools', 'mcpscope/esp', 'mcpscope/ref'):
+    for p in ('fw', 'tools', 'patch', 'mcpscope/tools', 'mcpscope/ref'):
         os.symlink(os.path.join(ROOT, p), os.path.join(dst, p))
+    # T8: the logic of the ESP module that the 2.6.0 models build is the one of the same commit (cfg_logic.c of 0.16.0 needs
+    # auth_logic.c, which the 2.6.0 models do not list)
+    r = subprocess.run(['git', '-C', ROOT, 'archive', COMMIT, 'mcpscope/esp/main'], capture_output=True)
+    if r.returncode:
+        return None
+    tarfile.open(fileobj=io.BytesIO(r.stdout)).extractall(dst, filter='data')
     for line in open(os.path.join(ROOT, 'mcpscope', 'ref', 'l60', 'SOURCES.sha256')):
         h, p = line.split()
         if p.startswith('src/'):

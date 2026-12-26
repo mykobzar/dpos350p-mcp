@@ -1,4 +1,5 @@
-"""L4-V: link to the loader over Wi-Fi through the ESP module — TCP 5350, `DPOSAUTH password\\n`, then loader frames (version 1) unchanged.
+"""L4-V: link to the loader over Wi-Fi through the ESP module — TCP 5350, `DPOSAUTH password\\n` (`DPOSAUTH\\n` for a module set up without
+a password, 0.16.0+: an empty password given explicitly by the caller), then loader frames (version 1) unchanged.
 
 The interface is the same as in `tools/l1/link.py` (`Link`: request / reconnect / close; errors `DeviceError`, `LinkLost`), so the installers
 l1, l3 and `esp_ctl` work through it without changes (wrapper — `cli.py`). Frame, repeat by seq, reply parsing — `host/dposlib/client.py:Dpos`
@@ -78,8 +79,10 @@ class WifiTransport:
             raise L.LinkLost('no connection to the ESP module %s: %s' % (self.name, e.strerror or type(e).__name__)) from None
         try:
             self.s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-            line = bytearray(b'DPOSAUTH ')
-            line += password or b''
+            line = bytearray(b'DPOSAUTH')          # no password (a module set up without one, 0.16.0+): the word alone
+            if password:
+                line += b' '
+                line += password
             line += b'\n'
             try:
                 self.s.sendall(line)

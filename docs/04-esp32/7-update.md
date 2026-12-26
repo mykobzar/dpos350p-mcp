@@ -96,6 +96,10 @@ python3 -m mcpscope.tools.m0.installer --image mcpscope/esp/build_c5/dposesp.bin
         --host dpos-esp --rollback-dir /abs/rollback [--pass-file /abs/module-pass.txt]   # dry run
 ```
 
+The module password comes from a file (`--pass-file`) or is typed when asked. For a module set up without a password,
+give `--no-password` instead. The other PC tools take the password from the environment variable `DPOS_WIFI_PASS`; an
+empty value (`export DPOS_WIFI_PASS=`) means a module without a password.
+
 **Known limit.** This tool does not work with loader 2.4.x or newer. It also reads the loader over the device's USB (battery and
 `GET_INFO`) and accepts only one loader build string, which is not that of the current loader. It stops at its
 first step with exit code 1, and nothing is changed. With the current loader, update the module through the loader over

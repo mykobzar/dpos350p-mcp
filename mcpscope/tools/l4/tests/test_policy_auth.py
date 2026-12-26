@@ -86,6 +86,34 @@ def test_battery_checked_every_10_min():
 
 
 # ---------------------------------------------------------------- password
+def test_module_without_a_login_takes_the_word_alone_or_any_password_but_not_a_browser_line():
+    """The model of port 5350 of a module set up without a login (esp/main/setup_logic.c setup_open_line_ok)."""
+    fake = F3.FakeLoader(F3.Disk())
+    with FM.WifiRelay(fake, b'', sleep=nosleep).start() as r:
+        for pw in (b'', PW):                                            # a PC that still sends a password is let in as well
+            link = wifi(r, password=pw, policy=False)
+            link.request(L.GET_INFO)
+            link.close()
+        assert r.auth_failures == 0 and r.open_lines == [b'DPOSAUTH', b'DPOSAUTH ' + PW]
+        link = wifi(r, password=b'GET / HTTP/1.1', policy=False)        # "DPOSAUTH " + a text with a space
+        with pytest.raises(L.LinkLost):
+            link.request(L.GET_INFO)
+        assert r.auth_failures == 1
+        link.close()
+
+
+def test_no_password_refused_by_a_module_with_a_login():
+    fake = F3.FakeLoader(F3.Disk())
+    with relay3(fake) as r:
+        link = wifi(r, password=b'', policy=False)
+        with pytest.raises(L.LinkLost):
+            link.request(L.GET_INFO)
+        with pytest.raises(W.AuthFailed, match='password not accepted'):
+            link.reconnect()
+        assert r.auth_failures == 2 and r.seen == []
+        link.close()
+
+
 def test_wrong_password_two_tries_then_fatal():
     fake = F3.FakeLoader(F3.Disk())
     with relay3(fake) as r:

@@ -87,7 +87,7 @@ Wi-Fi with upload over USB gave 45.20 MB/s; control and data on the same USB lin
 |---|---|---|
 | `DPOS_SCOPE_PORT` | link, see above | `usb2` |
 | `DPOS_ESP_HOST` | IP address or name of the ESP module in your network | none: Wi-Fi stops with `DPOS_ESP_HOST is not set` |
-| `DPOS_WIFI_PASS` | password of the module's control channel: the admin password you set when building the module firmware ([04-esp32/5-firmware.md](../04-esp32/5-firmware.md)) | none: Wi-Fi stops with `DPOS_WIFI_PASS is not set` |
+| `DPOS_WIFI_PASS` | the module password you chose at the first setup ([04-esp32/6-wifi-setup.md](../04-esp32/6-wifi-setup.md)). For a module set up without a password, set it to an empty value | none: Wi-Fi stops with `DPOS_WIFI_PASS is not set` |
 | `DPOS_WIFI_USER` | user name for the module's HTTP interface | `admin` |
 | `DPOS_SCOPE_DATA` | folder for records; a subfolder per date is created | `~/dpos-data/dpos350p/scope` |
 | `DPOS_DATA` | root of the tools' work folders (`scratch/` for builds and tests) | `~/dpos-data` |

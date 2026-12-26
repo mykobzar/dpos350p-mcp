@@ -19,9 +19,9 @@ ROOT = os.path.abspath(os.path.join(LOADER, '..', '..'))
 SRC = os.path.join(LOADER, 'src')
 ESP = os.path.join(ROOT, 'mcpscope', 'esp', 'main')
 SOURCES = [os.path.join(HERE, 'esp_host.c'), os.path.join(HERE, 'esp_mod.c'), os.path.join(ESP, 'upd_logic.c'),
-           os.path.join(ESP, 'cfg_logic.c')]
+           os.path.join(ESP, 'cfg_logic.c'), os.path.join(ESP, 'auth_logic.c')]   # cfg_logic.c of module 0.16.0 needs auth_logic.c
 DEPENDS = SOURCES + [os.path.join(SRC, f) for f in ('proto.c', 'proto.h', 'ldr.h', 'ldr_esp.h', 'ldr_esp.c')] + \
-    [os.path.join(ESP, f) for f in ('upd_logic.h', 'cfg_logic.h')]
+    [os.path.join(ESP, f) for f in ('upd_logic.h', 'cfg_logic.h', 'auth_logic.h')]
 DEFAULT_BUILD = os.environ.get('LDR_BUILD') or os.path.expanduser(
     '~/dpos-data/scratch/mcpscope/ldr-build-' + hashlib.sha1(ROOT.encode()).hexdigest()[:10])
 
@@ -39,6 +39,13 @@ MS_IDLE, MS_RX, MS_READY, MS_APPLYING, MS_FAILED, MS_PROBE_RX, MS_PROBE_OK = ran
  M_SILENT_FROM_TX, M_ROLLBACK_IN_US, M_MARKVALID_FAIL, M_PENDING, M_STALE_READ) = range(1, 16)
 S_TX, S_FRAMES, S_READS, S_LOST, S_STATE, S_RXNEXT, S_PENDING, S_RESTARTS, S_K9, S_K11 = range(10)
 S_OP10, S_OP11, S_WIN, S_QN, S_K5, S_K8, S_MISO = 16, 24, 28, 29, 30, 31, 32
+CF_HOME, CF_AP_SET, CF_CHANGED, CF_ADMIN, CF_NEVER, CF_LOCKED = 1, 2, 1 << 5, 1 << 7, 1 << 8, 1 << 9
+M_V0160, M_CFG_LOCK = 22, 23              # host/esp_mod.c: frame 11 as module 0.16.0 answers it; settings lock held by an HTTP request
+M_PASS_REFUSE = 24                        # the module answers BAD_ARG to a password write (op 2, 4) and stores nothing
+M_ERASE_FAIL_AP_NONE = 25                 # the erase of the stored choice "open access point" fails
+S_OP11X, S_NVS_FORMATS, S_AUTH_STATE = 40, 48, 49
+AUTH_LOCKED, AUTH_NEVER_SET_UP, AUTH_SET_UP = 0, 1, 2
+MODEL_ADMIN = b'model-admin-0160'         # the admin password the model module starts with (SET UP)
 (H_C7, H_C7_WHERE, H_WIPES, H_BUS_ON, H_BUS_OFF, H_Q_POSTS, H_Q_CH, H_Q_ACTIVE, H_OPEN, H_POLL_FAILS, H_EQ_STATE, H_EQ_CH,
  H_EQ_FLAGS, H_EQ_REASON, H_EQ_LEN, H_EQ_CRC, H_EQ_SRC, H_EQ_BATT, H_DECL, H_TXMAX, H_NOW) = range(21)
 RUN_VER, RUN_LEN, RUN_CRC = b'0.14.2', 1234567, 0x0BADF00D
@@ -53,7 +60,7 @@ def build(build_dir=None):
 
     def make(out):
         objs = []
-        for s, inc in ((SOURCES[0], SRC), (SOURCES[1], ESP), (SOURCES[2], ESP), (SOURCES[3], ESP)):
+        for s, inc in ((SOURCES[0], SRC), (SOURCES[1], ESP), (SOURCES[2], ESP), (SOURCES[3], ESP), (SOURCES[4], ESP)):
             o = '%s.%s.%d.o' % (out, os.path.basename(s), os.getpid())
             subprocess.run(['gcc', *fl, '-I', inc, '-c', s, '-o', o], check=True, capture_output=True, text=True)
             objs.append(o)
@@ -123,6 +130,8 @@ def lib():
         L.h_apply_only.restype = ctypes.c_uint32
         L.mod_nv_get.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int]
         L.mod_nv_set.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p]
+        L.mod_nv_erase.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
+        L.mod_start.argtypes = [ctypes.c_int]
         _lib = L
     return _lib
 
@@ -195,6 +204,28 @@ class Esp:
 
     def http_image(self, img, ver=b'0.14.3'):
         return self.L.mod_http_image(img, len(img), zlib.crc32(img), ver)
+
+    def module(self, state=AUTH_SET_UP, home=None, ap=None, v0160=1, login=True, open_ap=False):
+        """The module as 0.16.0 that started in `state` with these settings (admin password — the model one in SET UP).
+        `login=False` — SET UP by the stored choice "no login"; without `ap` also "open access point".
+        `open_ap` without `ap` — the choice "open access point" beside an admin password."""
+        for ns, k in ((b'wifi', b'ssid'), (b'wifi', b'pass'), (b'espcfg', b'ap_pass'), (b'espcfg', b'admin_pass'), (b'espcfg', b'admin_none'),
+                      (b'espcfg', b'ap_none')):
+            self.L.mod_nv_erase(ns, k)
+        if home:
+            self.L.mod_nv_set(b'wifi', b'ssid', home)
+        if ap:
+            self.L.mod_nv_set(b'espcfg', b'ap_pass', ap)
+        if state == AUTH_SET_UP and login:
+            self.L.mod_nv_set(b'espcfg', b'admin_pass', MODEL_ADMIN)
+        elif state == AUTH_SET_UP:
+            self.L.mod_nv_set(b'espcfg', b'admin_none', b'yes')
+            open_ap = not ap
+        if open_ap and not ap:
+            self.L.mod_nv_set(b'espcfg', b'ap_none', b'yes')
+        self.mod_cfg(M_V0160, v0160)
+        self.L.mod_start(1)
+        assert self.mod(S_AUTH_STATE) == state, 'the model NVS does not give this state'
 
     def nv(self, ns, key):
         b = ctypes.create_string_buffer(80)

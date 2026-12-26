@@ -166,7 +166,7 @@ def test_cancel_sent_when_wifi_apply_vanishes(tmp_path):
 
 # ---------------------------------------------------------------- M-6: escaping of ver
 def test_ver_is_escaped_in_query(tmp_path):
-    ver = 'v1&crc=1 x#y'
+    ver = '0.14.9&crc=1 x#y'                              # T8: the image version starts with three numbers (installer.setup_guard)
     r = Rig(tmp_path, version=ver, run_version='0.14.0', m0_running=True)
     try:
         assert r.run() == 0, r.text()

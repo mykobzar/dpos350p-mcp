@@ -4,6 +4,9 @@ One command-line tool. Wi-Fi is the default; USB only with an explicit `--port u
 
 ```
 export DPOS_WIFI_PASS=…            # the only way to pass the password (not on the command line and not by input)
+export DPOS_WIFI_PASS=             # EMPTY value: the module is set up without a password (0.16.0+); not set at all — an error with a hint
+# The password taken by a command (an env.sh of a run): stop when the command gave nothing — an empty value now MEANS "no password":
+#   DPOS_WIFI_PASS="$(command that prints the password)"; [ -n "$DPOS_WIFI_PASS" ] || { echo 'no password read: stop' >&2; return 1; }; export DPOS_WIFI_PASS
 export DPOS_ESP_HOST=192.168.x.y   # module address; otherwise the name dpos-esp / dpos-esp.local; if none — an error with a hint
 python3 -m mcpscope.tools.wifi info
 python3 -m mcpscope.tools.wifi apps | status | esp | journal [--module] | mem 0x… N | screen

@@ -22,8 +22,8 @@ import espmodel as EM  # noqa: E402
 
 ESP = EM.ESP
 SOURCES = LM.SOURCES[:-1] + [os.path.join(HOST, 'esp_mod.c'), os.path.join(ESP, 'upd_logic.c'),
-                             os.path.join(ESP, 'cfg_logic.c')]
-DEPENDS = A.DEPENDS + SOURCES + [os.path.join(ESP, f) for f in ('upd_logic.h', 'cfg_logic.h')]
+                             os.path.join(ESP, 'cfg_logic.c'), os.path.join(ESP, 'auth_logic.c')]   # T8: needed by cfg_logic.c of 0.16.0
+DEPENDS = A.DEPENDS + SOURCES + [os.path.join(ESP, f) for f in ('upd_logic.h', 'cfg_logic.h', 'auth_logic.h')]
 
 C_ESP_STATE, C_ESP_KEY_RELEASE, C_GET_INFO = 0x0530, 0x053A, 0x0002
 (M_V0150, M_KEY, M_PIN6, M_FSTATE, M_FRESULT, M_FSTOCK) = range(16, 22)

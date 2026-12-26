@@ -6,6 +6,12 @@
 Without --go (default, same as `--dry-run`): ONLY PC-side checks and the list of actions; the device is not accessed.
 Execution — `--go` and DPOS_ROLLOUT_OK=1 (explicit confirmation). Port — only `usb` or an explicit port with VID:PID 8888:2222 (as in M0).
 No passwords needed (the ESP module network is not configured here; for the network — `esp_ctl.py`).
+T8 (image 0.16.0 and newer, without compiled-in passwords; the T8 specification §4): installed only if the running firmware
+reports that the module is set up. A module 0.16.0+ says so in ESP_STATE (DSC1 flags 7…10: set up, with a stored admin password or with
+the stored choice "no login" — the user may choose no password, change note Ч-049 §7).
+The bridge 0.15.1 says it only in its HTTP status (`cfg.admin_set`, `cfg.seed`): then `--host ADDRESS [--pass-file FILE]` is required, the
+status is read once (GET /api/status, the admin password — from a file or the keyboard, never on the command line). On trial such a firmware
+is confirmed only if it started SET UP; a LOCKED one is not confirmed and returns by itself within 300 s.
 
 Steps (ESP update procedure, USB path; step numbers are from there):
   1  check: the loader declared bit 19, battery ≥ 40 %, ESP_STATE (version and checksum of the running firmware, not on trial, not busy loading
@@ -40,6 +46,8 @@ from mcpscope.tools.l2 import esp_lib as EL  # noqa: E402
 from mcpscope.tools.l2 import esp_proto as P  # noqa: E402
 from mcpscope.tools.m0 import gate as G  # noqa: E402
 from mcpscope.tools.m0 import image as IM  # noqa: E402
+from mcpscope.tools.m0 import installer as I0  # noqa: E402
+from mcpscope.tools.m0 import modhttp as MH  # noqa: E402
 from mcpscope.tools.m0.installer import Fail, usb_port_ok  # noqa: E402
 
 PIN_RESET, PIN_BTN = 0, 3        # mcpscope/esp/main/pins.h, ESP32-C5 (XIAO): levels and output enables in DLN1 — by GPIO numbers
@@ -115,7 +123,33 @@ def read_state(esp):
         raise Fail(1, 'ESP_STATE not read: %s (nothing changed)' % type(e).__name__) from None
 
 
-def step1(ctx, esp, img):
+def setup_check(ctx, st, img, http_status):
+    """T8 guard (tools/m0/installer.py setup_guard) with what the running firmware reports: DSC1 for 0.16.0+, the HTTP status for older."""
+    d, c = st['dsu'], st['dsc']
+    new = I0.version_tuple(img.version)
+    if new is not None and new < I0.NO_PASSWORDS:
+        return
+    run = I0.version_tuple(d['run_version'])
+    if c is not None and (c['setup_state'] is not None or (run is not None and run >= I0.NO_PASSWORDS)):
+        cfg = dict(admin_set=c['admin_set'], admin_none=c['admin_none'], setup_state=c['setup_state'])
+        ctx.log('ESP module settings (DSC1): %s, setup state %s' % (P.login_words(c), c['setup_state']))
+        why = I0.setup_guard(img.version, d['run_version'] if run and run >= I0.NO_PASSWORDS else '0.16.0', cfg)
+    elif http_status is None:
+        why = ('image %s has no compiled-in passwords, and the running firmware %s reports the stored passwords only in its HTTP status (cfg.admin_set, '
+               'cfg.seed): give --host ADDRESS of the module (and --pass-file), or use tools/m0/installer.py' % (img.version, d['run_version']))
+    else:
+        hs = http_status()
+        if hs.get('version') != d['run_version']:
+            why = 'the module at --host runs %r, the module in the device runs %r: not the same module' % (hs.get('version'), d['run_version'])
+        else:
+            cfg = hs.get('cfg') if isinstance(hs.get('cfg'), dict) else {}
+            ctx.log('ESP module settings (HTTP status): admin_set %r, seed %r' % (cfg.get('admin_set'), cfg.get('seed')))
+            why = I0.setup_guard(img.version, d['run_version'], cfg)
+    if why:
+        raise Fail(1, why + ' (nothing changed)')
+
+
+def step1(ctx, esp, img, http_status=None):
     info = L.get_info(esp.link)
     esp.info = info
     ctx.log('loader: %s, version %#x; %s' % (info.build, info.version, P.caps_text(info)))
@@ -142,6 +176,7 @@ def step1(ctx, esp, img):
     bad = lines_problems(st)
     if bad:
         raise Fail(1, 'lines/key: ' + '; '.join(bad))
+    setup_check(ctx, st, img, http_status)
     return d
 
 
@@ -209,9 +244,9 @@ def request_apply(ctx, esp, img):
     raise L.LinkLost('the apply request did not arrive in two attempts')
 
 
-def run(a, esp, img, ctx, out):
+def run(a, esp, img, ctx, out, http_status=None):
     try:
-        old = step1(ctx, esp, img)
+        old = step1(ctx, esp, img, http_status)
     except (L.LinkLost, L.DeviceError, ValueError) as e:
         raise Fail(1, 'the device does not answer over USB or refused: %s (nothing changed)' % type(e).__name__) from None
     # ---- 2-4: BEGIN, DATA
@@ -327,6 +362,8 @@ def run(a, esp, img, ctx, out):
             last = P.explain(e)
             if e.detail == 25:
                 raise Fail(2, 'ESP_FW_CONFIRM: %s. The previous firmware runs; the new one is not confirmed' % P.explain(e)) from None
+            if e.detail in (29, 0x100 | 11):         # T8: LOCKED trial (loader 3.1.0: 29; the module itself: STATE) — never repeated
+                raise unconfirmed(ctx, esp, old, LOCKED_TEXT) from None
         except L.LinkLost as e:
             last = type(e).__name__
         try:
@@ -359,9 +396,22 @@ def pre_confirm_checks(esp, img):
     if d['busy_fpga']:
         bad.append('the ESP module is busy loading an FPGA design')
     bad += ['(b) ' + x for x in lines_problems(st)]
+    new = I0.version_tuple(img.version)                 # T8: a firmware without compiled-in passwords is confirmed only when SET UP
+    if new is None or new >= I0.NO_PASSWORDS:
+        c = st['dsc']
+        if c is None:
+            bad.append('(a) no DSC1 block in the reply: the setup state of the new firmware is not known')
+        elif c['setup_state'] == 'locked':
+            bad.append('(a) ' + LOCKED_TEXT)
+        elif c['setup_state'] != 'set_up':
+            bad.append('(a) the new firmware is not set up (setup state %s): the stored settings were not taken over' % (c['setup_state'] or 'not reported'))
     if d['on_trial'] and d['trial_left'] < CONFIRM_MARGIN_S:
         bad.append('%d s left until the self-rollback: too late to confirm' % d['trial_left'])
     return bad, st
+
+
+LOCKED_TEXT = ('the ESP module is LOCKED (it found a home network and no valid stored admin password): the new firmware is NOT confirmed, the module returns '
+               'to the previous firmware by itself within 300 s; do not confirm again')
 
 
 def _cancel_quiet(ctx, esp):
@@ -385,6 +435,9 @@ def build_parser():
     ap.add_argument('--usb-port', default='usb', help='`usb` or an explicit port with VID:PID 8888:2222 (auto, wifi, tcp — refused)')
     ap.add_argument('--target', choices=('m0', 'return'), default='m0', help='return — refusal naming the path (tools/m0/installer.py --target return)')
     ap.add_argument('--rollback-dir', required=True, help='journal folder on the PC (absolute path)')
+    ap.add_argument('--host', help='T8: address of the module in the network — only to read its status when an image 0.16.0+ goes onto a firmware older than 0.16.0')
+    ap.add_argument('--http-port', type=int, default=80)
+    ap.add_argument('--pass-file', help='with --host: file with the admin password of the module (otherwise — from the keyboard); no password on the command line')
     g = ap.add_mutually_exclusive_group()
     g.add_argument('--dry-run', action='store_true', help='(default) only PC-side checks')
     g.add_argument('--go', action='store_true', help='execute; needs DPOS_ROLLOUT_OK=1')
@@ -399,7 +452,7 @@ PLAN = ['USB: GET_INFO (bit 19), battery ≥ 40 %, ESP_STATE (read): version and
         'checks (a) version and checksum, (b) link and lines; ESP_FW_CONFIRM — only if all pass, otherwise self-rollback (up to %d s of waiting)' % SELF_RETURN_S]
 
 
-def main(argv=None, link_factory=None, out=print, err=None, sleep=None, now=None, ports_fn=None):
+def main(argv=None, link_factory=None, out=print, err=None, sleep=None, now=None, ports_fn=None, client_factory=None, getpass_fn=None):
     err = err or (lambda s: print(s, file=sys.stderr))
     try:
         a = build_parser().parse_args(argv)
@@ -423,6 +476,22 @@ def main(argv=None, link_factory=None, out=print, err=None, sleep=None, now=None
     if os.environ.get('DPOS_ROLLOUT_OK') != '1':
         err('DPOS_ROLLOUT_OK=1 is required as explicit confirmation (safety rules): did not access the device')
         return 4
+    http_status = None
+    new = I0.version_tuple(img.version)
+    if a.host and (new is None or new >= I0.NO_PASSWORDS):   # T8: the password is read before the device is accessed, and only when it can be needed
+        import getpass
+        try:
+            pw = I0.read_password(a, getpass_fn or getpass.getpass)
+        except Fail as e:
+            err('REFUSED before accessing the device: %s' % e)
+            return e.code
+        mod = client_factory(a.host, pw, a.http_port) if client_factory else MH.Client(a.host, pw, a.http_port)
+
+        def http_status():
+            try:
+                return mod.status()
+            except (MH.ModuleLost, MH.ModuleRefused) as e:
+                raise Fail(1, 'the module status over HTTP (--host) was not read: %s' % e) from None
     os.makedirs(a.rollback_dir, exist_ok=True)
     stamp = time.strftime('%Y%m%d-%H%M%S')
     link = EL.AllowLink(link_factory() if link_factory else L.DposLink(a.usb_port), EL.INSTALL_CMDS)
@@ -431,7 +500,7 @@ def main(argv=None, link_factory=None, out=print, err=None, sleep=None, now=None
     out('run journal: %s' % ctx.journal)
     esp = EL.Esp(link)
     try:
-        r = run(a, esp, img, ctx, out)
+        r = run(a, esp, img, ctx, out, http_status)
     except Fail as e:
         err(('REFUSED (the previous ESP module firmware runs): %s' if e.code == 1 else 'RESULT: %s') % e)
         ctx.log('result (code %d): %s' % (e.code, e))
