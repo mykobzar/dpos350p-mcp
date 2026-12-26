@@ -30,7 +30,7 @@ What is checked and how.
    window of two adjacent words, each of which is an instruction or a pool literal (a code-section word taken by a [pc, #…] load),
    is not considered a data word if
    no load at an exact address (including an unaligned one) touches that window (return 2 of L4-S, No. 131).
-   Only when gate.py asks for it (kit_data_ok=True): the dated exception for the style kit's fonts and colour tables, kit_data.py.
+   Only when gate.py asks for it (kit_data_ok=True): the exception for the style kit's five font and colour tables, kit_data.py.
 7. Calls of stock firmware code and indirect calls/jumps — "unresolved" until each one is allowed in the notes file
    (`--notes`) by a `call` line with a justification; the file is bound to the listing hash, a line — to the address and the
    instruction word.
@@ -196,7 +196,8 @@ def parse_listing(path):
         if m:
             cur = {"name": m.group(2), "addr": int(m.group(1), 16), "ins": [], "section": sec}
             funcs.append(cur)
-            continue
+            starts.add(cur["addr"])                       # a symbol ends the dump line before it (see "odd last byte" below): without
+            continue                                      # this a short last line followed by "..." took its character column for 16 bytes
         m = RX_LINE.match(ln)
         if m:
             a, hx, txt = int(m.group(1), 16), m.group(2).replace(" ", ""), m.group(3) or ""

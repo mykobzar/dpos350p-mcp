@@ -1,0 +1,63 @@
+{
+ "gate": "pins",
+ "entries": [
+  {
+   "file": "DPOSMCP.BIN",
+   "sha256": "b898ab42102725d77778c1aabfacf73ccc05b41fbf73dec72dd5f6cc066d12ff",
+   "size": 146408,
+   "version": "3.1.0",
+   "build": "mcpscope-ldr71",
+   "pins_gate": "pass",
+   "discrepancies": 0,
+   "gate_date": "2026-12-26",
+   "exceptions": [
+    {
+     "decision": "standing exception of 2026-12-26: holds while no byte of the five tables changes",
+     "symbol": "px_fn_font_text15",
+     "address": "0x4311be88",
+     "bytes": 4953,
+     "sha256": "af84cef9d4f333288330fb207f324997b73bc0f94f75316376371dc24a755009",
+     "data_words_cleared": 9
+    },
+    {
+     "decision": "standing exception of 2026-12-26: holds while no byte of the five tables changes",
+     "symbol": "px_fn_font_text17",
+     "address": "0x4311d638",
+     "bytes": 6103,
+     "sha256": "3c1990862835bdc0286277f1835519c864f476a8be2406050c83cfd688e2f579",
+     "data_words_cleared": 11
+    },
+    {
+     "decision": "standing exception of 2026-12-26: holds while no byte of the five tables changes",
+     "symbol": "px_fn_font_text20",
+     "address": "0x4311f264",
+     "bytes": 7322,
+     "sha256": "bec3c80177230c64bc8d4b046bb2671a68c370082c89777470b1b128f939916f",
+     "data_words_cleared": 7
+    },
+    {
+     "decision": "standing exception of 2026-12-26: holds while no byte of the five tables changes",
+     "symbol": "fn_lin6",
+     "address": "0x43121338",
+     "bytes": 128,
+     "sha256": "5ea4620397055201f5b254281684176ac72d0244655ea77cae274b710b15f3e0",
+     "data_words_cleared": 1
+    },
+    {
+     "decision": "standing exception of 2026-12-26: holds while no byte of the five tables changes",
+     "symbol": "fn_pair_mid",
+     "address": "0x431213f8",
+     "bytes": 9016,
+     "sha256": "46b5dbe39156de2e4650aa667e8707c8268f9e42e21691c17f91ba08731eb408",
+     "data_words_cleared": 1
+    }
+   ],
+   "checked_by": [
+    "author (cycle T8): loader/check/gate.py check (wrapper ref/l71/gate71.py) on 2026-12-26 — local rebuild from 58 sources byte for byte; port E test 0 violations, 7 warnings; port E test over paths: 892 scenarios, 0 violations, 0 warnings, 0 collisions on D, 0 calls to stock firmware FPGA exchange functions, 0 port writes in stock mode; pincheck: listing = image True; coverage 19782/19782; PIO write sites 18; discrepancies 0; unresolved 0 (of them awaiting decision: 0); calls outside the listing 144; kit data exception used for 5 symbols, 0 loads for review in 6 functions (ui_send, ui_init, enc_idx, fn_init, fn_blend16, fn_pair_table); manual file l71_manual.txt, six places (those of 3.0.0, four of them moved)",
+    "independent pin re-check of image b898ab42102725d77778c1aabfacf73ccc05b41fbf73dec72dd5f6cc066d12ff (T8 second review of commit d137891a, 2026-12-26): pass"
+   ],
+   "report": "gate output gate_check.txt",
+   "note": "Loader 3.1.0: ESP_NET_SET op 4 (admin password of the module), ESP_FACTORY_RESET with the question \"Reset the module?\" on the screen, direct read of the frame 11 reply, DSC1 flags 10 and 11. No new PIO write site against 3.0.0 (18). The published sources have edited comments and build this image byte for byte (mcpscope/ref/l71/SOURCES.sha256 lists them)."
+  }
+ ]
+}

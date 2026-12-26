@@ -234,6 +234,9 @@ static uint16_t l3_wp_cmd[16];
 static int l3_wp_st[16];
 static u32 l3_wp_det[16];
 static char l3_wp_text[16][96];
+static u8 l3_wp_secret[108];
+static u32 l3_wp_secret_n;
+int l3a_cmd(uint16_t cmd, const uint8_t *p, uint32_t n, uint8_t **out, uint32_t *out_len, const char **text, uint32_t *detail);
 static void ah_wait_note(u32 left_s)
 {
 	if (!l3_wait_notes++)
@@ -254,6 +257,9 @@ static void ah_wait_sleep(u32 ms)
 			u8 *o;
 			u32 ol, det = 0;
 			const char *t = 0;
+			if (l3_wp_cmd[i] == C_ESP_NET_SET && l3_wp_secret_n)   /* 3.1.0 (C-2): a request with a password, in a buffer of its own */
+				l3_wp_st[i] = l3a_cmd(l3_wp_cmd[i], l3_wp_secret, l3_wp_secret_n, &o, &ol, &t, &det);
+			else
 			l3_wp_st[i] = l3a_cmd(l3_wp_cmd[i], pl, sizeof pl, &o, &ol, &t, &det);
 			l3_wp_det[i] = det;
 			snprintf(l3_wp_text[i], sizeof l3_wp_text[i], "%s", t ? t : "");
@@ -388,6 +394,8 @@ void l3a_esp_up_at(u32 t) { l3_esp_up_at = t; }
 u32 l3a_tick(void) { return l0_tick; }
 void l3a_set_tick(u32 t) { l0_tick = t; }
 u32 l3a_wait_info(u32 *o) { o[0] = l3_wait_notes; o[1] = l3_wait_left; o[2] = l3_wait_first; o[3] = l3_wait_last; o[4] = al_esp_starting; return l3_status_n; }
+void l3a_wait_secret(const u8 *p, u32 n) { l3_wp_secret_n = n <= sizeof l3_wp_secret ? n : 0; memcpy(l3_wp_secret, p, l3_wp_secret_n); }
+u32 l3a_wait_secret_left(void) { u32 i, k = 0; for (i = 0; i < sizeof l3_wp_secret; i++) k += l3_wp_secret[i] != 0; return k; }
 void l3a_wait_probe(const uint16_t *cmds, u32 n) { u32 i; l3_wp_n = n < 16 ? n : 16; for (i = 0; i < l3_wp_n; i++) l3_wp_cmd[i] = cmds[i]; l3_wp_on = 1; }
 int l3a_wait_probe_res(u32 i, u32 *det, char *text) { *det = l3_wp_det[i]; memcpy(text, l3_wp_text[i], 96); return l3_wp_st[i]; }
 
@@ -428,6 +436,7 @@ int l3a_cmd(uint16_t cmd, const uint8_t *p, uint32_t n, uint8_t **out, uint32_t 
 	l1_crc();
 	*out = o;
 	if ((st = apps_wait_gate(cmd, &r)) != OK) {          /* L4.1: like loader.c proto_cmd — first */
+		ldr_esp_refused_early(cmd, p, n);                /* 3.1.0 (C-2): as loader.c */
 		*out_len = r.out_len;
 		*text = r.text;
 		*detail = r.detail;

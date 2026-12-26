@@ -10,8 +10,8 @@
  *    FPGA design loading (frames 7, 8) do not interleave: each exchange (frame -> dummy -> read) runs entirely inside one function
  *    of the main loop, the next frame goes out only after reading the reply to the previous one (or without a reply - kind 3, which has no window);
  *  - its own protocol parser (ldr_wproto.c), shared reply buffer: a request is taken only when the USB reply has gone (as in r7j);
- *  - Wi-Fi channel admission (wl_admit, per the loader spec): ESP_NET_SET, ESP_NET_FORGET, ESP_FW_*, ESP_RESTART and USB_MODE - refusal E_STATE,
- *    detail 32; MEM_READ - only the loader image in memory; the rest - the same dispatcher as USB, with channel CH_WIFI
+ *  - Wi-Fi channel admission (wl_admit, per the loader spec): ESP_NET_SET (every op, with op 4 - the admin password - since 3.1.0),
+ *    ESP_NET_FORGET, ESP_FW_*, ESP_RESTART, ESP_FACTORY_RESET and its STAT (3.1.0) and USB_MODE - refusal E_STATE, detail 32; MEM_READ - only the loader image in memory; the rest - the same dispatcher as USB, with channel CH_WIFI
  *    (ldr_cur_ch: path rules, LOADER_UPDATE and APP_DELETE - the channel in STAT and in the on-screen question);
  *  - the data frame number starts from the number the ESP module remembers (word 6 of the reply on a new client) - in r7j after
  *    a CPU reboot the number started at 1 and could coincide with the one remembered by the ESP module: the frame was dropped as a repeat and
@@ -75,6 +75,7 @@ static int wl_admit(uint16_t cmd, const uint8_t *p, uint32_t n, struct cmd_resul
 	case C_ESP_FW_BEGIN: case C_ESP_FW_DATA: case C_ESP_FW_APPLY: case C_ESP_FW_CONFIRM: case C_ESP_FW_STAT:
 	case C_ESP_FW_CANCEL:
 	case C_ESP_RESTART:
+	case C_ESP_FACTORY_RESET: case C_ESP_FACTORY_RESET_STAT:   /* 3.1.0: the way back after a lost password - never by radio */
 		wl.n_denied++;
 		r->detail = WL_DETAIL_DENY;
 		r->text = "not over Wi-Fi: module settings/firmware - USB or module HTTP";

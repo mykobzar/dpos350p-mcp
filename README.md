@@ -103,7 +103,7 @@ Full table with conditions: [docs/01-overview/status.md](docs/01-overview/status
 
 | Part | State | Key numbers |
 |---|---|---|
-| Stage 0 + loader 3.0.0 | works | 2.6.0 → 3.0.0 and back over Wi-Fi with on-screen confirmation; "Standard" starts the stock firmware |
+| Stage 0 + loader 3.1.0 | works | 2.6.0 → 3.0.0 and back, and 3.0.0 → 3.1.0, over Wi-Fi with on-screen confirmation; "Standard" starts the stock firmware |
 | Patched factory firmware from the menu | works | variants built on your PC, started from RAM, flash unchanged; [docs/03-loader](docs/03-loader/patched-firmware.md) |
 | Service app 1.0 | works | flash backup equal in two reads; calibration restored, the whole 2 MB flash equal to the backup afterwards; recovery mode entered and left twice |
 | ESP module firmware | works | FPGA design load 2.8–3.8 s; Wi-Fi data 8.36–8.47 MB/s (measured with firmware 0.15.0). Released version: 0.16.0, with no password built in, written from a browser page |
@@ -148,7 +148,7 @@ the pin checks import `tools/armtc.py`, `tools/nor_backup.py` imports `host/dpos
 
 | Folder | Content |
 |---|---|
-| `release/` | **prebuilt files**: stage-0 code, loader `DPOSMCP.BIN` 3.0.0, the `C1TEST`, `RADIO` and `SERVICE` app folders, `SHA256SUMS`; see [release/README.md](release/README.md) |
+| `release/` | **prebuilt files**: stage-0 code, loader `DPOSMCP.BIN` 3.1.0, the `C1TEST`, `RADIO` and `SERVICE` app folders, `SHA256SUMS`; see [release/README.md](release/README.md) |
 | `patch/loader/` | stage 0 sources (the small addition to the stock firmware) |
 | `tools/` | `.iso` checker and patcher (`fnirsi_iso.py`, `mkpatch.py`), the one command that makes the patched `.iso` and runs the stage-0 emulation on it (`make_stage0_iso.py`), the emulator (`plugin_emu.py`), SPI NOR backup (`nor_backup.py`), app packer (`mkplugin.py`), toolchain helper (`armtc.py`), JTAG pin reader, MCP acceptance runner |
 | `mcpscope/loader/` | the loader: sources (`src/`), PC-side models (`host/`), tests, pin check (`check/`) |

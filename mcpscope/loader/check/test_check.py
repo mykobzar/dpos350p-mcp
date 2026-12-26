@@ -627,8 +627,8 @@ def test_pincheck_jump_table_hand_checked_cases_refused(name, tmp_path):
     assert out["rc"] == 1 and any("jump table without a bound" in u for u in out["unresolved"]), (name, out["unresolved"])
 
 
-# ---- the dated exception for the style kit's data (pincheck/kit_data.py)
-import datetime, hashlib  # noqa: E402
+# ---- the exception for the style kit's data (pincheck/kit_data.py); standing since 2026-12-26, no day is looked at
+import hashlib  # noqa: E402
 import kit_data  # noqa: E402
 sys.path.insert(0, os.path.join(REPO, "tools"))
 import armtc  # noqa: E402
@@ -642,10 +642,9 @@ def _kit_code(load=0xE1D300B0, off=0):
     return ("f", [LDRLIT(3, 0, 4), load, MOV(0, 0), BXLR, ("d", KIT_AT + off)])
 
 
-def _kit(tmp_path, monkeypatch, funcs=None, words=KIT_WORDS, name="fn_lin6", entry_words=None, day=(2026, 12, 24), edit=None, ok=True):
+def _kit(tmp_path, monkeypatch, funcs=None, words=KIT_WORDS, name="fn_lin6", entry_words=None, edit=None, ok=True, more=()):
     data = struct.pack(f"<{len(words)}I", *(entry_words or words))
-    monkeypatch.setattr(kit_data, "LIST", (kit_data.Entry(name, len(data), hashlib.sha256(data).hexdigest(), "test"),))
-    monkeypatch.setattr(kit_data, "_today", lambda: datetime.date(*day))
+    monkeypatch.setattr(kit_data, "LIST", (kit_data.Entry(name, len(data), hashlib.sha256(data).hexdigest(), "test"),) + tuple(more))
     lst, b = E.build(funcs or [_kit_code(), (name, [("d", w) for w in words])], str(tmp_path))
     if edit:
         t = open(lst).read()
@@ -664,7 +663,7 @@ def test_kit_data_accepted(tmp_path, monkeypatch):
     out = _kit(tmp_path, monkeypatch)
     assert out["rc"] == 0, out["unresolved"]
     x, = out["exceptions"]
-    assert (x["symbol"], x["address"], x["words"], x["valid_on"]) == ("fn_lin6", KIT_AT, 1, "2026-12-24")
+    assert (x["symbol"], x["address"], x["words"]) == ("fn_lin6", KIT_AT, 1) and "2026-12-26" in x["decision"]
     assert kit_data.ASSUMPTION in out["assumptions"]
 
 
@@ -676,16 +675,34 @@ def test_kit_data_only_on_request_and_only_that_word(tmp_path, monkeypatch):
     assert out["rc"] == 1 and len(out["unresolved"]) == 1 and "0x01c20894" in out["unresolved"][0], out["unresolved"]
 
 
-@pytest.mark.parametrize("day", [(2026, 12, 25), (2027, 12, 24), (2026, 12, 23)])
-def test_kit_data_other_date_refused(day, tmp_path, monkeypatch):
-    _kit_refused(_kit(tmp_path, monkeypatch, day=day), "valid on 2026-12-24 only")
+@pytest.mark.parametrize("day", [(2026, 12, 23), (2026, 12, 25), (2027, 6, 1), (2031, 1, 1)])
+def test_kit_data_holds_on_any_day(day, tmp_path, monkeypatch):
+    """Standing exception (2026-12-26): the day does not matter. The clock of the process is moved; the module reads none."""
+    import datetime, time
+    t = datetime.datetime(*day, 12, 0).timestamp()
+    monkeypatch.setattr(time, "time", lambda: t)
+    assert not {"datetime", "time", "zoneinfo", "VALID_ON", "_today"} & set(vars(kit_data))
+    out = _kit(tmp_path, monkeypatch)
+    assert out["rc"] == 0 and len(out["exceptions"]) == 1, out["unresolved"]
 
 
-def test_kit_data_clock_ignores_tz_variable(monkeypatch):
-    monkeypatch.delenv("TZ", raising=False)
-    want = datetime.date.today()
-    monkeypatch.setenv("TZ", "XXX+24")
-    assert kit_data._today() in (want, want + datetime.timedelta(days=1))   # (midnight between the two calls)
+def test_kit_data_list_is_the_five_tables_of_the_decision():
+    """Names, lengths and SHA-256 the standing exception covers. A change here needs a new review."""
+    assert [(e.name, e.length, e.sha256[:16]) for e in kit_data.LIST] == [
+        ("px_fn_font_text15", 4953, "af84cef9d4f33328"), ("px_fn_font_text17", 6103, "3c1990862835bdc0"),
+        ("px_fn_font_text20", 7322, "bec3c80177230c64"), ("fn_lin6", 128, "5ea4620397055201"), ("fn_pair_mid", 9016, "46b5dbe39156de2e")]
+    assert kit_data.KIT_SYMBOLS == {e.name for e in kit_data.LIST} and len(kit_data.KIT_SYMBOLS) == 5
+
+
+def test_kit_data_sixth_table_refused(tmp_path, monkeypatch):
+    """A sixth table put on the list beside a listed one, with the right length and SHA-256: its word stays unresolved, the listed
+    table keeps its exception."""
+    six = [0x01C20894, 2]
+    d6 = struct.pack("<2I", *six)
+    out = _kit(tmp_path, monkeypatch, [_kit_code(), ("fn_lin6", [("d", w) for w in KIT_WORDS]), ("fn_sixth", [("d", w) for w in six])],
+               more=(kit_data.Entry("fn_sixth", len(d6), hashlib.sha256(d6).hexdigest(), "test"),))
+    assert out["rc"] == 1 and [x["symbol"] for x in out["exceptions"]] == ["fn_lin6"]
+    assert len(out["unresolved"]) == 1 and "0x01c20894" in out["unresolved"][0] and "not one of the kit's" in out["unresolved"][0]
 
 
 def test_kit_data_changed_bytes_refused(tmp_path, monkeypatch):
@@ -788,7 +805,6 @@ def test_kit_data_review_fragments(name, opt, tmp_path, monkeypatch):
     (tmp_path / "f.bin").write_bytes(struct.pack("<8I", 0x50434D44, 1, BASE, len(raw), 0, 0, 0, 0) + raw)
     data = struct.pack("<32I", *KIT_C_WORDS)
     monkeypatch.setattr(kit_data, "LIST", (kit_data.Entry("fn_lin6", 128, hashlib.sha256(data).hexdigest(), "test"),))
-    monkeypatch.setattr(kit_data, "_today", lambda: datetime.date(2026, 12, 24))
     out = pincheck.check_listing(os.path.join(d, "f.lst"), os.path.join(d, "f.bin"), kit_data_ok=True)
     if want == "refused":
         _kit_refused(out, "loads of 4 bytes or more" if not any("touches" in u for u in out["unresolved"]) else "touches the symbol")
@@ -815,9 +831,35 @@ def test_kit_data_changed_font_byte_in_real_image_refused(tmp_path, monkeypatch)
     dump = lambda *a: subprocess.run([armtc.TC + "objdump", *a, str(out_d / "loader.elf")], check=True, capture_output=True, text=True).stdout
     (out_d / "l.lst").write_text(dump("-d", "-j", ".text") + dump("-D", "-j", ".data"))
     (out_d / "s.txt").write_text(dump("-h"))
-    monkeypatch.setattr(kit_data, "_today", lambda: datetime.date(2026, 12, 24))
     out = pincheck.check_listing(str(out_d / "l.lst"), str(out_d / "L.BIN"), None, str(out_d / "s.txt"), kit_data_ok=True)
     assert out["bin_match"] and out["rc"] == 1
     assert {x["symbol"] for x in out["exceptions"]} == {e.name for e in kit_data.LIST} - {"px_fn_font_text15"}
     stay = [u for u in out["unresolved"] if "(peripheral region) in the file" in u]
     assert stay and all("refused for px_fn_font_text15: the bytes differ (SHA-256)" in u for u in stay), stay
+
+
+def test_short_dump_line_before_a_symbol_that_starts_with_zeros(tmp_path):
+    """Loader 3.1.0: a data symbol whose last dump line is short, followed by a symbol that starts with zeros objdump skips
+    ("..."). The character column of the short line belongs to that line only: before the fix it was read as 16 bytes, some of the
+    skipped zeros counted as "covered by a character" and the rest was reported as not covered. Zeros are accepted only as zeros."""
+    sys.path.insert(0, os.path.join(HERE, "pincheck"))
+    import pincheck as PC
+    load = 0x8000
+    pay = struct.pack("<I", 0xE12FFF1E) + struct.pack("<2I", 0x43127450, 0x00000054) + bytes(8) + struct.pack("<2I", 1, 0x4311740C)
+    lst = tmp_path / "t.lst"
+    lst.write_text("\n".join([
+        "", "t.elf:     file format elf32-littlearm", "", "Disassembly of section .text:", "",
+        "00008000 <f>:", "    8000:\te12fff1e \tbx\tlr", "",
+        "00008004 <tab_a>:", "    8004:\t43127450 00000054                       Pt.CT...", "",
+        "0000800c <tab_b>:", "\t...", "    8014:\t00000001 4311740c                       .....t.C", ""]))
+
+    def run(payload):
+        funcs, words, bad, extra = PC.parse_listing(str(lst))
+        assert not bad, bad
+        out = {"unresolved": []}
+        PC.check_bin(words, extra, struct.pack("<8I", 0x50434D44, 1, load, len(payload), 0, 0, 0, 0) + payload, out, {load})
+        return [u for u in out["unresolved"] if "not covered" in u or "do not match" in u]
+    assert run(pay) == []
+    spoiled = bytearray(pay)
+    spoiled[14] = 0x41                                   # a non-zero byte where the listing shows "...": must be reported
+    assert run(bytes(spoiled)), "a non-zero byte in a skipped run was accepted"

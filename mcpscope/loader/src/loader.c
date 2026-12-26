@@ -53,16 +53,17 @@
 #define EP1_NEW_RX_FIFOADD (1088 >> 3)
 
 /* ---- image descriptor (layout — ldr.h) ---- */
-#define LDR_VERSION 0x03000000u        /* 3.0.0 — new screens, one touch starts (string "mcpscope-ldr70"); 2.6.0 — menu redesign (ldr_mdraw.c, ldr_badges.h; new string "mcpscope-ldr60"); 2.5.0 — stock-patch app folders (variants of the factory firmware started from RAM, NOR unchanged; ldr_stockpatch.c, ldr_stockpatch_dev.c; new string "mcpscope-ldr50"); 2.4.1 (major.minor in bytes 3, 2; patch in the low 16 bits, as t_ver and link.py print it) — icon of the built-in "Standard" menu entry (ldr_std_icon.h; same string); 2.4.0 — L4.1 (Ch-011: wait for the ESP module up to 30 s from power-on; to the FPGA — only own P-E exchange, stock firmware exchange functions are not called); 2.3.2 — L4-S return 2 (workaround no. 131 removed: es_dispatch as in 2.3.0; pincheck fix); 2.3.1 — L4-S return 1 (L4 review: S-1…S-3, M-1…M-5; same string); 2.3.0 — L4 (L4-S merge: Wi-Fi link, key-held handling); 2.2.0 — L2 (L2-S merge; 2.1.2 — L3-E: battery at the right edge; 2.1.1 — menu labels; 2.1.0 — L3; 2.0.0 — L1; r7j — 1.0.7) */
+#define LDR_VERSION 0x03010000u        /* 3.1.0 — ESP module without compiled-in passwords : ESP_NET_SET op 4, ESP_FACTORY_RESET with the question on the screen, direct read of the frame 11 reply; GET_INFO bit 22; string "mcpscope-ldr71"; 3.0.0 — new screens, one touch starts (LDR-3, Ч-043; string "mcpscope-ldr70"); 2.6.0 — menu redesign (Ch-menu-redesign; ldr_mdraw.c, ldr_badges.h; new string "mcpscope-ldr60"); 2.5.0 — stock-patch app folders (variants of the factory firmware started from RAM, NOR unchanged; Ch-stock-patch; ldr_stockpatch.c, ldr_stockpatch_dev.c; new string "mcpscope-ldr50"); 2.4.1 (major.minor in bytes 3, 2; patch in the low 16 bits, as t_ver and link.py print it) — icon of the built-in "Standard" menu entry (ldr_std_icon.h; same string); 2.4.0 — L4.1 (Ch-011: wait for the ESP module up to 30 s from power-on; to the FPGA — only own P-E exchange, stock firmware exchange functions are not called); 2.3.2 — L4-S return 2 (workaround no. 131 removed: es_dispatch as in 2.3.0; pincheck fix); 2.3.1 — L4-S return 1 (L4 review: S-1…S-3, M-1…M-5; same string); 2.3.0 — L4 (L4-S merge: Wi-Fi link, key-held handling); 2.2.0 — L2 (L2-S merge; 2.1.2 — L3-E: battery at the right edge; 2.1.1 — menu labels; 2.1.0 — L3; 2.0.0 — L1; r7j — 1.0.7) */
 #define W4(a, b, c, d) ((u32)(a) | (u32)(b) << 8 | (u32)(c) << 16 | (u32)(d) << 24)
 #define LDR_B0 W4('m', 'c', 'p', 's')
 #define LDR_B1 W4('c', 'o', 'p', 'e')
 #define LDR_B2 W4('-', 'l', 'd', 'r')
-#define LDR_B3 W4('7', '0', 0, 0)
-#define PLUGIN_BUILD "mcpscope-ldr70"  /* = descriptor string (GET_INFO +16); following L1/L3/L2 — the stage number (L4.1; L4-S — "ldr4"); return 1 —
+#define LDR_B3 W4('7', '1', 0, 0)
+#define PLUGIN_BUILD "mcpscope-ldr71"  /* = descriptor string (GET_INFO +16); following L1/L3/L2 — the stage number (L4.1; L4-S — "ldr4"); return 1 —
                                           the same string, the third part of the number grows (as 2.1.1, 2.1.2 L3-E). 2.5.0 is a new stage
                                           (a new kind of app folder and a new start path, not a return), hence a new string "ldr50";
-                                          2.6.0 (new menu screen, new menu behaviour) — a new stage too: "ldr60" */
+                                          2.6.0 (new menu screen, new menu behaviour) — a new stage too: "ldr60";
+                                          3.1.0 (new PC commands and a new question) — "ldr71" */
 
 static void ldr_pc_seen(void);                   /* review N-8: every accepted request, including PING, LINK_STATS */
 #define PROTO_SEEN_HOOK() ldr_pc_seen()
@@ -324,10 +325,12 @@ int proto_cmd(uint16_t cmd, const uint8_t *p, uint32_t n, struct cmd_result *r)
 	int st;
 
 	ldr_pc_seen();
-	if ((st = apps_wait_gate(cmd, r)) != OK)    /* L4.1: waiting for the ESP module after power-on — "busy, ESP module is starting" */
+	if ((st = apps_wait_gate(cmd, r)) != OK) {  /* L4.1: waiting for the ESP module after power-on — "busy, ESP module is starting" */
+		ldr_esp_refused_early(cmd, p, n);        /* 3.1.0 (C-2): the password of ESP_NET_SET is wiped on this exit too */
 		return st;
+	}
 	if (cmd >= C_ESP_FIRST && cmd <= C_ESP_LAST_USED)   /* L2-A: own admission (factory mode — detail 1); L4-B: */
-		return proto_esp_cmd(cmd, p, n, r, now);    /* also 0x053A ESP_KEY_RELEASE; 0x053B…0x053F — ldr_gate (M-2), then E_UNKNOWN_CMD */
+		return proto_esp_cmd(cmd, p, n, r, now);    /* also 0x053A ESP_KEY_RELEASE; 0x053D…0x053F — ldr_gate (M-2), then E_UNKNOWN_CMD */
 	st = ldr_gate(cmd, r);                       /* M-2 and "busy" — for every command, first */
 	if (st == OK)
 		st = apps_busy_gate(cmd, r);             /* L3: start accepted — writes and APP_START are "busy" */
@@ -339,7 +342,7 @@ int proto_cmd(uint16_t cmd, const uint8_t *p, uint32_t n, struct cmd_result *r)
 			o[i] = 0;
 		o[0] = PROTO_MAJOR; o[1] = PROTO_MINOR; put16(o + 2, MAX_REQ); p32(o + 4, MAX_RESP);
 		p32(o + 8, CAPS_MEM_READ | CAPS_FILES | CAPS_LAUNCHER | CAPS_LOADER_UPDATE | CAPS_ESP | CAPS_APP_DELETE |
-		           CAPS_KEY_RELEASE);               /* L4-B: bit 21 */
+		           CAPS_KEY_RELEASE | CAPS_ESP_SETUP);   /* L4-B: bit 21; 3.1.0: bit 22 */
 		p32(o + 12, LDR_VERSION); put_bytes(o + 16, PLUGIN_BUILD, 16);
 		p32(o + 32, 0x20250619u); p32(o + 36, fw_check);
 		put16(o + 40, FB_W); put16(o + 42, FB_H); put16(o + 44, FB_STRIDE); o[46] = 1; o[47] = 2;
@@ -352,6 +355,7 @@ int proto_cmd(uint16_t cmd, const uint8_t *p, uint32_t n, struct cmd_result *r)
 		        : al_esp_starting ? "loader: ESP module is starting; FPGA design load waits (up to 30 s after power-on)"
 		        : upd_busy() ? "loader: update question on the screen (LOADER_UPDATE_STAT)"
 		        : espq_busy() ? "loader: module update question on the screen (ESP_FW_STAT)"
+		        : rstq_busy() ? "loader: module reset question on the screen (ESP_FACTORY_RESET_STAT)"
 		        : delq_busy() ? "loader: delete question on the screen (APP_DELETE_STAT)"
 		        : keyq_busy() ? "loader: KEY HELD question on the screen (RETRY / POWER OFF)"
 		        : ldr_key_status_text() ? ldr_key_status_text()       /* L4-S return 1 (S-2): source unknown */

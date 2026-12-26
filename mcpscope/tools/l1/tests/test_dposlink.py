@@ -72,3 +72,26 @@ def test_reconnect_gives_up(monkeypatch):
     sys.modules['dposlib.client'].Dpos = Bad
     with pytest.raises(L.LinkLost):
         lk.reconnect(wait_s=10)
+
+
+# ---- the module `usb` (pyusb) is missing: said before the device is accessed, not as "link to the device lost"
+def _no_usb(name, *a, **k):
+    if name.split('.')[0] == 'usb':
+        raise ModuleNotFoundError("No module named 'usb'")
+    return __import__(name, *a, **k)
+
+
+def test_missing_pyusb_is_named_with_what_to_install():
+    why = L.usb_library_problem('usb', _no_usb)
+    assert 'pyusb' in why and 'pip install pyusb' in why and '.venv/bin/python' in why and sys.executable in why and 'was not accessed' in why
+    assert L.usb_library_problem('usb2-pyusb', _no_usb) is not None
+    for spec in ('auto', 'wifi', 'wifi:192.0.2.1', 'tcp:127.0.0.1:1', '/dev/ttyACM0', 'usb2'):   # not opened with pyusb alone
+        assert L.usb_library_problem(spec, _no_usb) is None, spec
+    assert L.usb_library_problem('usb', lambda name: None) is None
+
+
+def test_link_over_usb_without_pyusb_does_not_start(capsys):
+    with pytest.raises(SystemExit) as e:
+        L.DposLink('usb', importer=_no_usb)
+    assert e.value.code == 4
+    assert 'NOT STARTED' in capsys.readouterr().err and L.DposLink('wifi', importer=_no_usb).d is None

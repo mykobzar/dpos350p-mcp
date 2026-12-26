@@ -28,6 +28,42 @@ For a board on the bench, or whenever you can reach the XIAO's USB port. Open th
 firmware and leaves the stored Wi-Fi network and passwords as they are; the module comes back on your network. This
 path has no trial boot: the page checks every written area instead.
 
+## A fitted module with firmware older than 0.16.0
+
+Firmware 0.16.0 keeps its passwords in the module's settings, and an older firmware has stored none. So the move to
+0.16.0 goes through the first setup. It is done through the loader over the device's USB, with a phone at hand, and the
+case stays closed. It needs loader 3.1.0 in its menu, the battery at 40 % or more and a person at the device.
+Run from the repository root; `/abs/rollback` is a folder on the PC.
+
+1. Make the module forget its home network, so that the new firmware starts as never set up. The installer of step 2
+   refuses a module that still has a home network or a password of its own network stored:
+   ```sh
+   DPOS_ROLLOUT_OK=1 .venv/bin/python -m mcpscope.tools.l2.esp_ctl net-forget --rollback-dir /abs/rollback --go
+   ```
+2. Install the released firmware. Answer the question `Update the module?` on the device screen by holding
+   **`Update: hold 2 s`**:
+   ```sh
+   DPOS_ROLLOUT_OK=1 .venv/bin/python -m mcpscope.tools.l2.esp_installer --image release/esp/dposesp.bin \
+           --gate-record mcpscope/ref/esp0160/gate_pins.json --rollback-dir /abs/rollback --first-setup --go
+   ```
+   Expected: the tool stops with exit code 5. The new firmware now runs on trial for 5 minutes.
+3. Look at the Wi-Fi networks on a phone. **`DPOS-SETUP-XXXX` must be in the list.**
+4. Tell the tool what you saw, with the same arguments:
+   ```sh
+   DPOS_ROLLOUT_OK=1 .venv/bin/python -m mcpscope.tools.l2.esp_installer --image release/esp/dposesp.bin \
+           --gate-record mcpscope/ref/esp0160/gate_pins.json --rollback-dir /abs/rollback --first-setup \
+           --confirm-first-setup yes --go
+   ```
+   With `yes` the tool repeats its checks and confirms the firmware. With `no`, or with no answer in the 5 minutes, the
+   module returns to the previous firmware by itself; set its home network again
+   ([Wi-Fi setup](6-wifi-setup.md#through-the-device-usb-and-the-loader)).
+5. Do the first setup from the phone: join `DPOS-SETUP-XXXX` with the password `dpos-first-setup`, open
+   `http://192.168.4.1/`, choose your home Wi-Fi and a module password ([Wi-Fi setup](6-wifi-setup.md#first-setup)).
+   The setup page answers only after step 4.
+6. Put the new module password into the PC programs (`DPOS_WIFI_PASS`).
+
+Without `--go` each command only prints what it would do.
+
 ## Through the loader over USB
 
 This is the main path for a module inside the device. Run from the repository root.
@@ -38,6 +74,7 @@ This is the main path for a module inside the device. Run from the repository ro
            --gate-record /abs/gate_pins.json --rollback-dir /abs/rollback
    ```
    Expected: the image facts, the pin-check record found, and the list of actions. The device is not accessed.
+   For the released firmware use `--image release/esp/dposesp.bin --gate-record mcpscope/ref/esp0160/gate_pins.json`.
 2. Install:
    ```sh
    DPOS_ROLLOUT_OK=1 python3 -m mcpscope.tools.l2.esp_installer --image mcpscope/esp/build_c5/dposesp.bin \

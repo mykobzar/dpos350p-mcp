@@ -72,7 +72,7 @@ folder `Downloads`.
 | File | From | "Check a file" on the page answers |
 |---|---|---|
 | `DPOS350P-MCP.iso`, the patched update file | step 1 of the page | `This is the patched update file DPOS350P-MCP.iso (stock firmware of 2025-06-19 with stage 0).` |
-| `dpos350p-starter-3.0.0.zip`, the starter pack | step 3 of the page | `This is the starter pack dpos350p-starter-3.0.0.zip (loader 3.0.0 and Service 1.0).` |
+| `dpos350p-starter-3.1.0.zip`, the starter pack | step 3 of the page | `This is the starter pack dpos350p-starter-3.1.0.zip (loader 3.1.0 and Service 1.0).` |
 | `DPOS350P_Firmware_file.zip`, FNIRSI's archive with the original update file `DPOS350P-FNIRSI-2025619.iso` | the FNIRSI "Manuals & Firmwares" page for the DPOS350P ([1-pc-setup.md](1-pc-setup.md#5-the-official-update-file)) | for the `.iso` taken out of the archive: `This is the official FNIRSI update file DPOS350P-FNIRSI-2025619.iso (stock firmware of 2025-06-19).` |
 
 - **Get the original update file before you flash anything, and keep it.** It is the way back to the original
@@ -107,8 +107,8 @@ does with the file: [3-stage0.md](3-stage0.md#2-flash-with-the-stock-updater).
 
 The steps and what the device shows afterwards: [4-loader.md](4-loader.md#way-a-copy-the-starter-pack). On Windows:
 
-1. Unpack the archive: right-click `dpos350p-starter-3.0.0.zip` in `Downloads`, choose **Extract All...** and follow
-   the instructions. The things to copy are inside the unpacked folder `dpos350p-starter-3.0.0`. Copy from that
+1. Unpack the archive: right-click `dpos350p-starter-3.1.0.zip` in `Downloads`, choose **Extract All...** and follow
+   the instructions. The things to copy are inside the unpacked folder `dpos350p-starter-3.1.0`. Copy from that
    folder, not from the window of the archive itself.
 2. [Connect the device disk](#connect-the-device-disk).
 3. If the disk has **no** folder `apps`: select `DPOSMCP.BIN` and the folder `apps` in the unpacked folder, press

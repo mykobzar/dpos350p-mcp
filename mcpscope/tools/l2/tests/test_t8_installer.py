@@ -153,7 +153,7 @@ def test_confirm_refused_as_locked_is_not_repeated(tmp_path, monkeypatch):
     r = Rig(tmp_path, version='0.16.1', old='0.16.0', loader_kw=T8)
     FL.module_setup(r.mod, 'set_up', home=b'HOME')
     boots_as(r, 'locked')
-    monkeypatch.setattr(EI, 'pre_confirm_checks', lambda esp, img: ([], esp.state()))
+    monkeypatch.setattr(EI, 'pre_confirm_checks', lambda esp, img, first=False: ([], esp.state()))
     assert r.run() == 2
     assert [c for c in r.loader.cmd_log if c[0] == P.ESP_FW_CONFIRM] == [(P.ESP_FW_CONFIRM, L.E_STATE, 29)]
     assert 'do not confirm again' in r.text() and r.mod.confirms == 0 and 'confirm' not in r.loader.events

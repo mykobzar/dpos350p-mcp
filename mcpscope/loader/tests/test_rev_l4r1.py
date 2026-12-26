@@ -42,6 +42,7 @@ D1 = A.make_design(0x0000C401, 4096)
 # Exchange buffers (bytes of requests and replies of both channels, of ESP module frames, of files that passed through them) — per the loader spec.
 DENY = {'lin', 'last', 'wl_lin', 'wl_last', 'wl_reply', 'wl_buf', 'in_buf', 'rx', 'ae_frame_buf', 'ae_reply', 'es_reply',
         'es_dsu', 'es_cfg_old', 'fbuf', 'ffil', 'ffil2', 'fdir', 'finf', 'rpath', 'inf_buf', 'dq_inf_buf', 'dq_out'}
+DENY_310 = {'rq'}   # 3.1.0: the record of the "reset the module" question holds DSC1 (home network name); absent from older images
 # Not exchange buffers: state machine state, counters, screen texts, the menu (from APP.INF and icons — APP_LIST/FILE_READ return
 # the same), CRC tables. Returned, as in r7j (MEM_READ is a diagnostic).
 ALLOW = {'m_scans', 'm_sel_t', 'm_top', 'm_n', 'm_item', 'lb_key_noted', 'lb_off_failed', 'lb_off_fail_t', 'msg_bad', 'msg',
@@ -63,6 +64,8 @@ ALLOW = {'m_scans', 'm_sel_t', 'm_top', 'm_n', 'm_item', 'lb_key_noted', 'lb_off
          'app_icon96', 'app_about',                                   # icons and the open description: files of the app folder (FILE_READ gives them)
          'm_page', 'm_list', 'm_info_dir', 'm_about', 'm_about_len', 'm_about_first', 'm_st', 'mt',   # menu: page, panel, start shown, finger
          'ui', 'ui_list', 'ui_sig', 'design.4', 'ver.5',              # what the screen shows; two texts of it kept inside menu functions
+         'design.5', 'ver.6',                                         # 3.1.0: the same two texts (the compiler numbers them anew)
+         'rqa',                                                       # 3.1.0: the reset question on the screen (phase, touch, times)
          'lt', 'lt_tile', 'qs', 'ask_key', 'key_lowbatt',             # screen sentences and question texts, key under the finger, low battery mark
          'ui_ready', 'ui_shown', 'ui_ctx', 'ui_ops', 'ui_strip', 'about_line', 'about_n'}   # drawing: state, draw list, strip, line breaks
 FW_USB_RX_BUF, PROTO_TX_ADDR, MAX_RESP = 0x42e6845c, 0x43400000, 2 << 20
@@ -115,8 +118,9 @@ def test_bss_symbols_all_classified():
     _, bss = nm_sizes()
     names = set(bss) - {'__bss_start', '__bss_end'}
     assert not [n for n in names - ALLOW if '.' in n], sorted(n for n in names - ALLOW if '.' in n)
-    assert names - DENY - ALLOW == set(), 'unclassified .bss symbol: ' + ', '.join(sorted(names - DENY - ALLOW))
-    assert DENY - names == set(), sorted(DENY - names)
+    new = 'rqa' in names                                            # an image of 3.1.0 or newer
+    assert names - DENY - DENY_310 - ALLOW == set(), 'unclassified .bss symbol: ' + ', '.join(sorted(names - DENY - DENY_310 - ALLOW))
+    assert (DENY | (DENY_310 if new else set())) - names == set(), sorted(DENY - names)
 
 
 def test_memread_usb_refuses_every_exchange_buffer_image():
@@ -126,7 +130,7 @@ def test_memread_usb_refuses_every_exchange_buffer_image():
     syms, bss = nm_sizes()
     f = syms['ldr_memread_usb_ok'][0]
     arm = Arm()
-    for name in sorted(DENY):
+    for name in sorted(DENY | (DENY_310 & set(bss))):
         a, n = bss[name]
         for addr, ln in ((a, 1), (a + n - 1, 1), (a, n), (a - 4, 8), (a + n - 4, 8)):
             assert arm.call(f, addr, ln) == 0, (name, hex(addr), ln)

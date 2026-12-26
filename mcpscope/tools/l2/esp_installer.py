@@ -23,11 +23,20 @@ Steps (ESP update procedure, USB path; step numbers are from there):
   6  check before confirmation: (a) version and checksum of the running firmware — those that were installed; (b) the processor — ESP link works, THE FRAME 9 AND 10 PATH
      by a probe (ESP_FW_BEGIN with flag 1, ESP_FW_DATA, ESP_FW_CANCEL — no flash writes); (c) not applicable to the USB path;
   7  ESP_FW_CONFIRM — only if all checks pass; otherwise we do NOT confirm and wait for the self-rollback to the previous firmware (up to 5 min + margin).
+FIRST SETUP (`--first-setup`): an image 0.16.0+ onto a firmware OLDER than 0.16.0 without the
+bridge 0.15.1 — only when the running module has neither a home network nor an access-point password stored (ESP_STATE, DSC1 flags 0, 1; forget the
+home network first: `esp_ctl.py net-forget`). The new firmware then starts NEVER SET UP and raises the access point DPOS-SETUP-XXXX with the published
+password. This run does steps 1…6 and STOPS with the firmware on trial (exit code 5): a person looks for the network DPOS-SETUP-XXXX on a phone and the
+answer is given by a second run with the same arguments and `--confirm-first-setup yes` (confirm) or `no` (do not confirm; the module returns to the
+previous firmware by itself). The second run repeats every check — the image runs on trial, NEVER SET UP, the access point is up, lines, time left —
+and confirms only then. No answer within the trial time (300 s from the start of the new firmware, 20 s of margin) — the module returns by itself.
+The settings are made from the phone AFTER the confirmation (on trial the module answers 409 to the first setup).
 Image — sha256 against the "pins" gate record (as M0-V): no record or a different checksum — refusal before accessing the device.
 Exit codes: 0 done and confirmed; 1 refusal or link drop before the "apply" request — the previous firmware runs, nothing replaced;
 2 after the "apply" request (the question may remain on the screen) or after "apply" itself: not confirmed / failure / unknown (the text says
-what is known); 3 the operator refused or did not answer — nothing replaced; 4 not started (arguments, no
-DPOS_ROLLOUT_OK) — did not access the device."""
+what is known); 3 the operator refused or did not answer — nothing replaced (also `--confirm-first-setup no` once the previous firmware is
+back); 4 not started (arguments, no DPOS_ROLLOUT_OK) — did not access the device; 5 (`--first-setup`) the new firmware runs ON TRIAL and waits for
+the person's answer — nothing is confirmed, run `--confirm-first-setup yes|no`."""
 import argparse
 import os
 import sys
@@ -123,9 +132,39 @@ def read_state(esp):
         raise Fail(1, 'ESP_STATE not read: %s (nothing changed)' % type(e).__name__) from None
 
 
-def setup_check(ctx, st, img, http_status):
-    """T8 guard (tools/m0/installer.py setup_guard) with what the running firmware reports: DSC1 for 0.16.0+, the HTTP status for older."""
+def first_setup_refusal(img_version, run_version, c):
+    """`--first-setup`: may an image 0.16.0+ go onto this running firmware without the bridge? → None, or the reason of the refusal.
+    c — DSC1 of the running firmware (dict) or None. Only a firmware older than 0.16.0 with NO home network and NO access-point password
+    stored: 0.16.0 then finds nothing that decides its state and starts NEVER SET UP (esp/main/auth_logic.c auth_state_decide)."""
+    new, run = I0.version_tuple(img_version), I0.version_tuple(run_version)
+    if new is None or new < I0.NO_PASSWORDS:
+        return '--first-setup is for an image 0.16.0 or newer; image %s is installed without it' % img_version
+    if run is None:
+        return '--first-setup: the version of the running firmware (%r) is not three numbers' % run_version
+    if run >= I0.NO_PASSWORDS:
+        return '--first-setup is for a module older than 0.16.0; the running firmware %s is updated without it' % run_version
+    if c is None:
+        return '--first-setup: the ESP module gave no settings state (DSC1)'
+    if c['setup_state'] is not None or c['admin_set'] or c['admin_none'] or c['ap_none']:
+        return '--first-setup: the running firmware %s reports the settings of 0.16.0 (DSC1 flags 7…11): not a module older than 0.16.0' % run_version
+    if c['home']:
+        return ('--first-setup: a home network is stored in the module. With it 0.16.0 starts LOCKED and cannot be confirmed. Forget it first: '
+                '`esp_ctl.py net-forget --rollback-dir … --go`, then run this again')
+    if c['ap_pass_set']:
+        return '--first-setup: an access-point password is stored in the module; this path is for a module with neither a home network nor that password'
+    return None
+
+
+def setup_check(ctx, st, img, http_status, first_setup=False):
+    """T8 guard (tools/m0/installer.py setup_guard) with what the running firmware reports: DSC1 for 0.16.0+, the HTTP status for older.
+    first_setup — the explicit other path (first_setup_refusal): nothing else is asked then."""
     d, c = st['dsu'], st['dsc']
+    if first_setup:
+        why = first_setup_refusal(img.version, d['run_version'], c)
+        if why:
+            raise Fail(1, why + ' (nothing changed)')
+        ctx.log('first setup: running firmware %s, no home network and no access-point password stored (DSC1)' % d['run_version'])
+        return
     new = I0.version_tuple(img.version)
     if new is not None and new < I0.NO_PASSWORDS:
         return
@@ -149,7 +188,7 @@ def setup_check(ctx, st, img, http_status):
         raise Fail(1, why + ' (nothing changed)')
 
 
-def step1(ctx, esp, img, http_status=None):
+def step1(ctx, esp, img, http_status=None, first_setup=False):
     info = L.get_info(esp.link)
     esp.info = info
     ctx.log('loader: %s, version %#x; %s' % (info.build, info.version, P.caps_text(info)))
@@ -176,7 +215,7 @@ def step1(ctx, esp, img, http_status=None):
     bad = lines_problems(st)
     if bad:
         raise Fail(1, 'lines/key: ' + '; '.join(bad))
-    setup_check(ctx, st, img, http_status)
+    setup_check(ctx, st, img, http_status, first_setup)
     return d
 
 
@@ -195,25 +234,51 @@ def poll_state(ctx, esp, pred, limit_s):
         ctx.sleep(POLL_S)
 
 
-def wait_self_return(ctx, esp, old):
+def confirmed_same(st, img):
+    """Does this state say that the image `img` runs and is confirmed (not on trial)?"""
+    d = st and st.get('dsu')
+    return bool(d and not d['on_trial'] and d['run_crc_known'] and (d['run_len'], d['run_crc']) == (img.size, img.crc32))
+
+
+ALREADY = 'the ESP module reports this image CONFIRMED and running (version %s, not on trial)'
+
+
+def wait_self_return(ctx, esp, old, img=None):
+    """Waits until the previous firmware runs again. → (text, True when the NEW image was found confirmed instead). old — DSU1 of the previous
+    firmware, or (length, CRC-32) of the new image when the previous one is not known."""
     ctx.log('waiting for the self-rollback to the previous firmware (up to %d s)…' % SELF_RETURN_S)
+    seen = {}
 
     def back(st):
+        seen['st'] = st
         d = st['dsu']
-        return d is not None and not d['on_trial'] and d['run_crc_known'] and (d['run_len'], d['run_crc']) == (old['run_len'], old['run_crc'])
+        if d is None or d['on_trial'] or not d['run_crc_known']:
+            return False
+        if img is not None and confirmed_same(st, img):
+            return True                                       # nothing to wait for: the image is confirmed
+        if isinstance(old, dict):
+            return (d['run_len'], d['run_crc']) == (old['run_len'], old['run_crc'])
+        return (d['run_len'], d['run_crc']) != old           # (length, CRC-32) of the NEW image: any other confirmed firmware is "the previous one"
     try:
         st = poll_state(ctx, esp, back, SELF_RETURN_S)
     except L.LinkLost as e:
-        return 'link to the device lost (%s): check the state manually — the ESP module will return to the previous firmware by itself no later than in 5 min' % type(e).__name__
+        return ('link to the device lost (%s): STATE UNKNOWN — read it (`esp_ctl.py state`); a firmware that is still on trial returns to the previous one '
+                'by itself no later than 5 min after its start' % type(e).__name__), False
+    if st is not None and img is not None and confirmed_same(st, img):
+        return ALREADY % st['dsu']['run_version'], True
     if st is not None:
-        return 'self-rollback happened: the previous firmware %s is running' % st['dsu']['run_version']
-    return ('self-rollback within %d s NOT observed: the ESP module did not answer or is still on the new firmware; not confirmed, wait and check the state manually; '
-            'if it stays silent — only opening the device case' % SELF_RETURN_S)
+        return 'self-rollback happened: the previous firmware %s is running' % st['dsu']['run_version'], False
+    d = (seen.get('st') or {}).get('dsu')
+    what = 'the ESP module did not answer' if d is None else 'the new firmware is still on trial' if d['on_trial'] else 'firmware %s runs' % d['run_version']
+    return ('self-rollback within %d s NOT observed (%s): STATE UNKNOWN — read it (`esp_ctl.py state`) before doing anything else' % (SELF_RETURN_S, what)), False
 
 
-def unconfirmed(ctx, esp, old, why):
+def unconfirmed(ctx, esp, old, img, why):
     ctx.log('NOT confirming: ' + why)
-    return Fail(2, 'not confirmed: %s. %s' % (why, wait_self_return(ctx, esp, old)))
+    text, done = wait_self_return(ctx, esp, old, img)
+    if done:                                                  # an earlier confirmation went through and its reply was lost
+        return Fail(2, '%s; the last check said: %s. Nothing more was sent. Read state (`esp_ctl.py state`)' % (text, why))
+    return Fail(2, 'not confirmed: %s. %s' % (why, text))
 
 
 def ask_texts(s, img, out):
@@ -245,8 +310,9 @@ def request_apply(ctx, esp, img):
 
 
 def run(a, esp, img, ctx, out, http_status=None):
+    first = getattr(a, 'first_setup', False)
     try:
-        old = step1(ctx, esp, img, http_status)
+        old = step1(ctx, esp, img, http_status, first)
     except (L.LinkLost, L.DeviceError, ValueError) as e:
         raise Fail(1, 'the device does not answer over USB or refused: %s (nothing changed)' % type(e).__name__) from None
     # ---- 2-4: BEGIN, DATA
@@ -327,7 +393,7 @@ def run(a, esp, img, ctx, out, http_status=None):
         raise Fail(2, 'link to the device lost after "apply" (%s): not confirmed; the ESP module will return to the previous firmware by itself no later than 5 min '
                       'after the start' % type(e).__name__) from None
     if st is None:
-        raise unconfirmed(ctx, esp, old, 'the new firmware did not appear on trial within %d s' % WAIT_NEW_S)
+        raise unconfirmed(ctx, esp, old, img, 'the new firmware did not appear on trial within %d s' % WAIT_NEW_S)
     ctx.log('new firmware on trial: %s' % st['dsu']['run_version'])
     # ---- 6: probe of the frame 9 and 10 path
     probe = probe_data()
@@ -340,30 +406,59 @@ def run(a, esp, img, ctx, out, http_status=None):
             raise L.DeviceError(P.ESP_FW_CANCEL, L.E_STATE, 'after cancelling the probe the ESP module is not in IDLE', 18)
     except (L.DeviceError, L.LinkLost, ValueError) as e:
         why = P.explain(e) if isinstance(e, L.DeviceError) else type(e).__name__
-        raise unconfirmed(ctx, esp, old, '(b) probe of the frame 9 and 10 path failed: %s' % why) from None
+        raise unconfirmed(ctx, esp, old, img, '(b) probe of the frame 9 and 10 path failed: %s' % why) from None
     ctx.log('(b) probe of the frame 9 and 10 path passed: BEGIN(probe) → DATA × %d → PROBE_OK → CANCEL; nothing written to flash' % -(-PROBE_LEN // esp.max_data()))
-    # ---- 7: confirmation; conditions — re-checked before EACH attempt
+    if first:
+        # ---- first setup: the answer of a person is needed; this run confirms nothing
+        bad, st = pre_confirm_checks(esp, img, True)
+        if bad:
+            raise unconfirmed(ctx, esp, old, img, '; '.join(bad))
+        left = st['dsu']['trial_left']
+        out(FIRST_ASK % (left, max(left - CONFIRM_MARGIN_S, 0)))
+        raise Fail(5, 'new firmware %s ON TRIAL, never set up, access point up; NOT confirmed — waiting for the answer (%d s until the self-rollback)'
+                   % (img.version, left))
+    return confirm(ctx, esp, img, old)
+
+
+FIRST_ASK = ('LOOK ON A PHONE: is the Wi-Fi network DPOS-SETUP-XXXX in the list? (XXXX — four characters; password of that network: dpos-first-setup.) '
+             'Do not set anything up yet: on trial the module refuses it.\n'
+             '  seen     → run this command again with `--confirm-first-setup yes` instead of `--first-setup`\n'
+             '  not seen → the same with `--confirm-first-setup no`, or do nothing\n'
+             'The module returns to the previous firmware by itself in %d s; a "yes" is accepted during the next %d s.')
+
+
+def confirm(ctx, esp, img, old, first=False):
+    """Step 7: confirmation; conditions — re-checked before EACH attempt. old — DSU1 of the previous firmware, or None when it is not
+    known (the second run of a first setup)."""
     try:
         batt_tick(ctx, 'before confirmation')
     except Refused as e:
-        raise unconfirmed(ctx, esp, old, 'after sending the image: %s' % e) from None
+        raise unconfirmed(ctx, esp, old, img, 'after sending the image: %s' % e) from None
     last = ''
     for k in range(CONFIRM_TRIES):
-        bad, st = pre_confirm_checks(esp, img)
+        bad, st = pre_confirm_checks(esp, img, first)
+        if bad and confirmed_same(st, img):                   # the confirmation went through, its reply and the state after it were lost
+            ctx.log('found confirmed: version %s' % st['dsu']['run_version'])
+            return 'version %s confirmed%s' % (img.version, ' (previous %s)' % old['run_version'] if isinstance(old, dict) else '')
         if bad:
-            raise unconfirmed(ctx, esp, old, '; '.join(bad))
+            raise unconfirmed(ctx, esp, old, img, '; '.join(bad))
         ctx.log('confirming (attempt %d)' % (k + 1))
         try:
             esp.fw_confirm()
         except EL.Unsure:
             last = 'the link dropped during confirmation'
-            esp.link.reconnect()
+            try:
+                esp.link.reconnect()
+            except L.LinkLost:
+                raise Fail(2, 'the link dropped during the confirmation and did not come back: STATE UNKNOWN — the confirmation may have gone through. '
+                              'Read state (`esp_ctl.py state`): confirmed — version %s runs, not on trial; not confirmed — the previous firmware comes '
+                              'back by itself within 300 s of the start of the new one' % img.version) from None
         except L.DeviceError as e:
             last = P.explain(e)
             if e.detail == 25:
                 raise Fail(2, 'ESP_FW_CONFIRM: %s. The previous firmware runs; the new one is not confirmed' % P.explain(e)) from None
             if e.detail in (29, 0x100 | 11):         # T8: LOCKED trial (loader 3.1.0: 29; the module itself: STATE) — never repeated
-                raise unconfirmed(ctx, esp, old, LOCKED_TEXT) from None
+                raise unconfirmed(ctx, esp, old, img, LOCKED_TEXT) from None
         except L.LinkLost as e:
             last = type(e).__name__
         try:
@@ -373,14 +468,15 @@ def run(a, esp, img, ctx, out, http_status=None):
         dd = st and st['dsu']
         if dd and not dd['on_trial'] and dd['run_crc_known'] and (dd['run_len'], dd['run_crc']) == (img.size, img.crc32):
             ctx.log('confirmed: version %s' % dd['run_version'])
-            return 'version %s confirmed (previous %s)' % (img.version, old['run_version'])
+            return 'version %s confirmed%s' % (img.version, ' (previous %s)' % old['run_version'] if isinstance(old, dict) else '')
         ctx.sleep(POLL_S)
-    raise unconfirmed(ctx, esp, old, 'confirmation not accepted in %d attempts (last reply: %s)' % (CONFIRM_TRIES, last))
+    raise unconfirmed(ctx, esp, old, img, 'confirmation not accepted in %d attempts (last reply: %s)' % (CONFIRM_TRIES, last))
 
 
-def pre_confirm_checks(esp, img):
+def pre_confirm_checks(esp, img, first_setup=False):
     """Confirmation rule of the ESP update procedure for the USB path: (a) what was installed is running; (b) the link answers (a fresh ESP_STATE with valid blocks);
-    lines and key; margin until the self-rollback. → (list of unmet conditions, state or None)."""
+    lines and key; margin until the self-rollback. first_setup — the firmware must have started NEVER SET UP with its access point up (instead of
+    SET UP). → (list of unmet conditions, state or None)."""
     try:
         st = esp.state()
     except (L.DeviceError, L.LinkLost, ValueError) as e:
@@ -403,6 +499,11 @@ def pre_confirm_checks(esp, img):
             bad.append('(a) no DSC1 block in the reply: the setup state of the new firmware is not known')
         elif c['setup_state'] == 'locked':
             bad.append('(a) ' + LOCKED_TEXT)
+        elif first_setup:
+            if c['setup_state'] != 'never_set_up':
+                bad.append('(a) first setup: the new firmware did not start "never set up" (setup state %s)' % (c['setup_state'] or 'not reported'))
+            elif not c['ap_on']:
+                bad.append('(a) first setup: the new firmware reports that its access point DPOS-SETUP-XXXX is NOT up')
         elif c['setup_state'] != 'set_up':
             bad.append('(a) the new firmware is not set up (setup state %s): the stored settings were not taken over' % (c['setup_state'] or 'not reported'))
     if d['on_trial'] and d['trial_left'] < CONFIRM_MARGIN_S:
@@ -438,6 +539,11 @@ def build_parser():
     ap.add_argument('--host', help='T8: address of the module in the network — only to read its status when an image 0.16.0+ goes onto a firmware older than 0.16.0')
     ap.add_argument('--http-port', type=int, default=80)
     ap.add_argument('--pass-file', help='with --host: file with the admin password of the module (otherwise — from the keyboard); no password on the command line')
+    g1 = ap.add_mutually_exclusive_group()
+    g1.add_argument('--first-setup', action='store_true', help='image 0.16.0+ onto a module older than 0.16.0 that has no home network and no access-point password '
+                                                               'stored: install, stop ON TRIAL (exit code 5) and wait for --confirm-first-setup')
+    g1.add_argument('--confirm-first-setup', choices=('yes', 'no'), help='second run of a first setup, after a person looked for the network DPOS-SETUP-XXXX: '
+                                                                         'yes — check everything again and confirm; no — do not confirm (self-rollback)')
     g = ap.add_mutually_exclusive_group()
     g.add_argument('--dry-run', action='store_true', help='(default) only PC-side checks')
     g.add_argument('--go', action='store_true', help='execute; needs DPOS_ROLLOUT_OK=1')
@@ -450,6 +556,63 @@ PLAN = ['USB: GET_INFO (bit 19), battery ≥ 40 %, ESP_STATE (read): version and
         'waiting for the ESP module to come back on trial (ESP_STATE); do not switch the device off',
         'check of the frame 9 and 10 path by a probe (ESP_FW_BEGIN with flag 1 → DATA → ESP_FW_CANCEL, no flash writes)',
         'checks (a) version and checksum, (b) link and lines; ESP_FW_CONFIRM — only if all pass, otherwise self-rollback (up to %d s of waiting)' % SELF_RETURN_S]
+
+
+PLAN_FIRST = ['checks (a) version and checksum, the firmware started NEVER SET UP with its access point up, (b) link and lines; then STOP with the firmware on trial '
+              '(exit code 5): a person looks for the network DPOS-SETUP-XXXX; the answer — a second run with --confirm-first-setup yes|no']
+PLAN_CONFIRM = ['USB: GET_INFO (bit 19), battery ≥ 40 %, ESP_STATE (read)',
+                'yes: checks (a) the image runs on trial, NEVER SET UP, access point up, (b) link and lines, time left; ESP_FW_CONFIRM — only if all pass',
+                'no: nothing is sent to the ESP module; waiting for its self-rollback to the previous firmware (up to %d s)' % SELF_RETURN_S]
+
+
+TRIAL_STAYS = ('Nothing was sent to the ESP module. If the new firmware is on trial it is NOT confirmed and returns to the previous firmware by itself '
+               'within 300 s of its start; read state (`esp_ctl.py state`)')
+PHONE_NOW = ('NOW ON THE PHONE: join DPOS-SETUP-XXXX (password dpos-first-setup), open http://192.168.4.1 and do the first setup — the passwords of your choice '
+             'and the home network. Until then anyone nearby can do it.')
+
+
+def run_confirm(a, esp, img, ctx, out):
+    """Second run of a first setup: the answer of the person. Nothing is sent but ESP_FW_CONFIRM, and that only for "yes" with every check passed.
+    No refusal here says "the previous firmware runs": what runs is read, or named as not known."""
+    try:
+        info = L.get_info(esp.link)
+        esp.info = info
+        ctx.log('loader: %s, version %#x; %s' % (info.build, info.version, P.caps_text(info)))
+        if not info.caps & P.CAP_ESP:
+            raise Fail(2, 'the loader did not declare bit 19 (ESP_*). ' + TRIAL_STAYS)
+        st = esp.state()
+    except (L.LinkLost, L.DeviceError, ValueError) as e:
+        raise Fail(2, 'the device does not answer over USB or refused (%s). %s' % (type(e).__name__, TRIAL_STAYS)) from None
+    new = (img.size, img.crc32)
+    if confirmed_same(st, img):                              # a repeated answer, or the reply to the first "yes" was lost
+        text = ALREADY % st['dsu']['run_version']
+        ctx.log(text)
+        if a.confirm_first_setup == 'no':
+            raise Fail(2, 'the answer is "no", but %s: it stays. Nothing was sent' % text)
+        out(PHONE_NOW)
+        return 'version %s is already confirmed: nothing sent' % img.version
+    if a.confirm_first_setup == 'no':
+        ctx.log('the answer is "no": nothing is confirmed')
+        text, done = wait_self_return(ctx, esp, new, img)
+        raise Fail(2 if done else 3, 'the answer is "no" — nothing sent. %s' % text)
+    try:
+        need_battery(ctx, 'before confirmation')
+    except Refused as e:
+        d = st['dsu']
+        raise Fail(2, 'NOT confirmed: %s. Nothing was sent. The new firmware %s is %s; charge the device and answer again in time, or start over with --first-setup'
+                   % (e, img.version, 'ON TRIAL and returns to the previous firmware by itself in %d s' % d['trial_left'] if d and d['on_trial']
+                      else 'not on trial (running: %s)' % (d['run_version'] if d else 'not read'))) from None
+    bad, st = pre_confirm_checks(esp, img, True)
+    if bad:
+        d = st and st['dsu']
+        if d and not d['on_trial'] and d['run_crc_known'] and (d['run_len'], d['run_crc']) != new:
+            raise Fail(2, 'too late: the ESP module is already back on the previous firmware %s (self-rollback); nothing confirmed. To try again — '
+                          'the first run with --first-setup' % d['run_version'])
+        raise unconfirmed(ctx, esp, new, img, '; '.join(bad))
+    ctx.log('the answer is "yes"; the image runs on trial, never set up, access point up; %d s until the self-rollback' % st['dsu']['trial_left'])
+    r = confirm(ctx, esp, img, new, True)
+    out(PHONE_NOW)
+    return r
 
 
 def main(argv=None, link_factory=None, out=print, err=None, sleep=None, now=None, ports_fn=None, client_factory=None, getpass_fn=None):
@@ -468,7 +631,7 @@ def main(argv=None, link_factory=None, out=print, err=None, sleep=None, now=None
     out('image: %s, version %s, %d bytes, sha256 %s' % (os.path.basename(a.image), img.version, img.size, img.sha256))
     out('"pins" gate record: found (%s)' % entry.get('report', 'no report given'))
     out('LIST OF ACTIONS:')
-    for i, t in enumerate(PLAN, 1):
+    for i, t in enumerate(PLAN_CONFIRM if a.confirm_first_setup else PLAN[:5] + PLAN_FIRST if a.first_setup else PLAN, 1):
         out('  %d. %s' % (i, t))
     if not a.go:
         out('--dry-run: PC-side checks passed, did not access the device')
@@ -494,21 +657,27 @@ def main(argv=None, link_factory=None, out=print, err=None, sleep=None, now=None
                 raise Fail(1, 'the module status over HTTP (--host) was not read: %s' % e) from None
     os.makedirs(a.rollback_dir, exist_ok=True)
     stamp = time.strftime('%Y%m%d-%H%M%S')
-    link = EL.AllowLink(link_factory() if link_factory else L.DposLink(a.usb_port), EL.INSTALL_CMDS)
+    # the second run of a first setup may only read and confirm
+    link = EL.AllowLink(link_factory() if link_factory else L.DposLink(a.usb_port),
+                        EL.FW_READ + (P.ESP_FW_CONFIRM,) if a.confirm_first_setup else EL.INSTALL_CMDS)
     ctx = Ctx(link, a.rollback_dir, log=out, sleep=sleep, now=now, stamp=stamp,
               journal=os.path.join(a.rollback_dir, '%s-esp-install-journal.log' % stamp))
     out('run journal: %s' % ctx.journal)
     esp = EL.Esp(link)
     try:
-        r = run(a, esp, img, ctx, out, http_status)
+        r = run_confirm(a, esp, img, ctx, out) if a.confirm_first_setup else run(a, esp, img, ctx, out, http_status)
     except Fail as e:
-        err(('REFUSED (the previous ESP module firmware runs): %s' if e.code == 1 else 'RESULT: %s') % e)
+        err(('REFUSED (the previous ESP module firmware runs): %s' if e.code == 1 and not a.confirm_first_setup else 'WAITING: %s' if e.code == 5 else 'RESULT: %s') % e)
         ctx.log('result (code %d): %s' % (e.code, e))
         return e.code
     except Refused as e:
-        err('REFUSED (the previous ESP module firmware runs): %s' % e)
+        err(('REFUSED: %s. ' + TRIAL_STAYS if a.confirm_first_setup else 'REFUSED (the previous ESP module firmware runs): %s') % e)
         ctx.log('refusal: %s' % e)
         return 1
+    except L.LinkLost as e:                      # a link drop no step has named: nothing is claimed about the firmware
+        err('RESULT: link to the device lost (%s): STATE UNKNOWN — read it (`esp_ctl.py state`) before doing anything else' % type(e).__name__)
+        ctx.log('link lost %s' % type(e).__name__)
+        return 2
     except Exception as e:                       # noqa: BLE001
         err('UNEXPECTED ERROR %s; ESP module state unknown, no confirmation given' % type(e).__name__)
         ctx.log('unexpected error %s' % type(e).__name__)

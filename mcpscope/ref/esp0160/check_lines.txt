@@ -1,0 +1,1 @@
+pin gate: source — 289 places (188 lines), object — 160 references (4 objects), allowed forbidden places 73, external symbols 241, ELF — early hook, ln_early_init, crash wrappers in place; 0 mismatches, ESP-IDF 5.5.6

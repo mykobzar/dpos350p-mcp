@@ -518,8 +518,8 @@ def test_the_device_runs_this_loop():
     assert 'menu_ui_tick(now, REG8(FW_TOUCH_DOWN), REG16(FW_TOUCH_CUR_X), REG16(FW_TOUCH_CUR_X + 2));' in body
     assert body.index('menu_ui_enter();') < body.index('for (;;)') < body.index('switch (menu_step(now)) {') < body.index('touch_poll();')
     host = open(os.path.join(HERE, '..', 'host', 'mdraw_host.c')).read()
-    assert re.search(r'#define LDR_VERSION (0x\w+)', src).group(1) == re.search(r'#define LDR_VERSION (0x\w+)', host).group(1) == '0x03000000u'
-    assert '#define PLUGIN_BUILD "mcpscope-ldr70"' in src and "#define LDR_B3 W4('7', '0', 0, 0)" in src
+    assert re.search(r'#define LDR_VERSION (0x\w+)', src).group(1) == re.search(r'#define LDR_VERSION (0x\w+)', host).group(1) == '0x03010000u'
+    assert '#define PLUGIN_BUILD "mcpscope-ldr71"' in src and "#define LDR_B3 W4('7', '1', 0, 0)" in src
     code = ''.join(open(p, encoding='utf-8').read() for p in glob.glob(os.path.join(SRC, '*.c')))
     for s in ('FW_GFX_SET_FONT', 'FW_GFX_TEXT', 'FW_GFX_FONT_CUR', 'FW_FONT_', 'FW_GFX_FILL_RECT'):
         assert s not in code, s

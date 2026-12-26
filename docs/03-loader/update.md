@@ -31,7 +31,7 @@ The PC tool does steps 1–4 and 8–9.
 2. Copies the running `/DPOSMCP.BIN` to the rollback folder on the PC and verifies the copy.
 3. Writes the new file as `/DPOSMCP.BIN.new` and verifies its CRC.
 4. Sends the update request. The loader checks the temporary file and shows the question.
-5. **On the device** (loader 3.0.0; for an update from 2.6.0 see [below](#the-question-of-loader-260)):
+5. **On the device** (loader 3.0.0 and newer; for an update from 2.6.0 see [below](#the-question-of-loader-260)):
    - if a finger is on the screen, the loader first asks to lift it:
      `Update the loader? Lift your finger to answer.`;
    - the question `Update the loader?` shows where the request came from, the present version (`Now`), the new version
@@ -66,7 +66,7 @@ Final messages on the screen:
 When you update **from 2.6.0**, the running loader is still the old one, so its question looks different and its keys
 are **the other way round**:
 
-| | Loader 2.6.0 | Loader 3.0.0 |
+| | Loader 2.6.0 | Loader 3.0.0 and newer |
 |---|---|---|
 | Title | `LOADER UPDATE` | `Update the loader?` |
 | Update, hold 2 s | **left**, `UPDATE` | right, `Update: hold 2 s` |
@@ -74,9 +74,20 @@ are **the other way round**:
 
 The question of 2.6.0 also shows the length and the CRC-32 of the new file; compare them with what the PC printed.
 
+## From 3.0.0 to 3.1.0
+
+Loader 3.1.0 has the menu and the screens of 3.0.0. It adds two things for the ESP module with firmware 0.16.0: the PC
+can set a new module password and can reset the module to "never set up", both only over the device's USB, the reset
+only after the question `Reset the module?` on the screen
+([../04-esp32/6-wifi-setup.md](../04-esp32/6-wifi-setup.md#the-module-password-is-forgotten)).
+
+The update is the procedure of this page with `release/loader/DPOSMCP.BIN` as the new file and `mcpscope-ldr71` as the
+expected build string; the commands are below. The way back to 3.0.0 is the same update with the file the tool saved
+in your rollback folder ([Go back to the previous loader](#go-back-to-the-previous-loader)).
+
 ## Over Wi-Fi
 
-Verified 8 times on the test unit, two of them from 2.6.0 to 3.0.0.
+Verified 9 times on the test unit: two of them from 2.6.0 to 3.0.0, one from 3.0.0 to 3.1.0.
 
 1. Wait for the module link (the device must be on for at least 30 s) and read the current state:
    ```sh
@@ -87,12 +98,12 @@ Verified 8 times on the test unit, two of them from 2.6.0 to 3.0.0.
    ```sh
    python3 -m mcpscope.tools.wifi loader-update --new release/loader/DPOSMCP.BIN --rollback-dir /abs/rollback --dry-run
    ```
-   Expected: the size (142 848 bytes) and sha256 (`9d3e69cb…`) of the new loader, then
+   Expected: the size (146 408 bytes) and sha256 (`b898ab42…`) of the new loader, then
    `--dry-run: checks on the PC passed, the device was not accessed`.
 3. Update:
    ```sh
    DPOS_ROLLOUT_OK=1 python3 -m mcpscope.tools.wifi loader-update --new release/loader/DPOSMCP.BIN \
-           --rollback-dir /abs/rollback --expect-version mcpscope-ldr70
+           --rollback-dir /abs/rollback --expect-version mcpscope-ldr71
    ```
    Before the first write the tool reads the FPGA's USERCODE through the module and refuses unless the stock design
    `0x000084D0` is loaded, because the update ends with a reboot.
@@ -101,14 +112,14 @@ Verified 8 times on the test unit, two of them from 2.6.0 to 3.0.0.
    1. the new loader size and sha256;
    2. the battery level;
    3. the path of the old loader saved in the rollback folder;
-   4. `QUESTION ON THE DEVICE SCREEN "update loader": version 0x3000000 (mcpscope-ldr70), length 142848, CRC-32 8a405e70 — check and confirm: hold "update" for 2 s (waits 60 s)`;
+   4. `QUESTION ON THE DEVICE SCREEN "update loader": version 0x3010000 (mcpscope-ldr71), length 146408, CRC-32 6e717fb7 — check and confirm: hold "update" for 2 s (waits 60 s)`;
    5. after the confirmation, the result "replaced and verified" and, after the reboot, the new build string;
    6. exit code 0.
 4. Check:
    ```sh
    python3 -m mcpscope.tools.wifi info
    ```
-   Expected: build `mcpscope-ldr70`, version 3.0.0.
+   Expected: build `mcpscope-ldr71`, version 3.1.0.
 
 ## Over USB
 
@@ -118,20 +129,22 @@ installer directly, with the stock FPGA design loaded (power off and on first if
 
 ```sh
 .venv/bin/python mcpscope/tools/l1/installer.py update --port usb --rollback-dir /abs/rollback \
-        --new release/loader/DPOSMCP.BIN --expect-version mcpscope-ldr70 --dry-run
+        --new release/loader/DPOSMCP.BIN --expect-version mcpscope-ldr71 --dry-run
 DPOS_ROLLOUT_OK=1 .venv/bin/python mcpscope/tools/l1/installer.py update --port usb --rollback-dir /abs/rollback \
-        --new release/loader/DPOSMCP.BIN --expect-version mcpscope-ldr70
+        --new release/loader/DPOSMCP.BIN --expect-version mcpscope-ldr71
 ```
 
-`--expect-version` is compared with the **build string** (for example `mcpscope-ldr70`), not with the version number.
+`--expect-version` is compared with the **build string** (for example `mcpscope-ldr71`), not with the version number.
 The installer writes a run log with the battery before every step into the rollback folder. Its exit codes are those
 of [apps.md](apps.md#install-an-app).
 
 ## Go back to the previous loader
 
 Run the same update with the old file from the rollback folder as `--new`, with its build string in `--expect-version`
-(2.6.0: `mcpscope-ldr60`; 2.4.1: `mcpscope-ldr41`). Verified once on the test unit, from 3.0.0 to 2.6.0 over Wi-Fi.
+(3.0.0: `mcpscope-ldr70`; 2.6.0: `mcpscope-ldr60`; 2.4.1: `mcpscope-ldr41`). Verified once on the test unit, from 3.0.0 to 2.6.0 over Wi-Fi.
 
+- 3.0.0 has the same menu as 3.1.0. It lacks the two module commands of 3.1.0: setting the module password and resetting
+  the module over USB ([../04-esp32/6-wifi-setup.md](../04-esp32/6-wifi-setup.md#the-module-password-is-forgotten)).
 - 2.6.0 accepts app folders with the menu fields of 3.0.0 and skips those fields.
 - Remember that 2.6.0 starts an item with the second touch and has the keys of its questions the other way round.
 - Loaders older than 2.5.0 show folders of firmware variants as damaged and cannot start them; apps are not affected.

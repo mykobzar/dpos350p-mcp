@@ -10,6 +10,7 @@ typedef char lt_name_len[APP_NAME_LEN > APP_NAME_MAX && APP_NAME_LEN > APP_FNAME
 enum {
 	LQ_UPD_DONE = LN_PLACES, LQ_UPD_DECLINED, LQ_UPD_TIMEOUT, LQ_UPD_COND, LQ_UPD_OLD, LQ_UPD_NEW, LQ_UPD_DAMAGED,
 	LQ_ESP_DECLINED, LQ_ESP_TIMEOUT, LQ_ESP_COND, LQ_ESP_FAILED, LQ_ESP_UNVERIFIED, LQ_ESP_DONE,
+	LQ_RST_DECLINED, LQ_RST_TIMEOUT, LQ_RST_COND, LQ_RST_OLD, LQ_RST_FAILED, LQ_RST_UNVERIFIED, LQ_RST_DONE,   /* 3.1.0 */
 	LQ_DEL_DECLINED, LQ_DEL_TIMEOUT, LQ_DEL_COND, LQ_DEL_FAILED, LQ_DEL_DONE,
 	LQ_KEY_UNVERIFIED,
 	LQ_BLOCK_NO_ESP,                       /* only the tile: an app with an FPGA design, the module does not answer */
@@ -83,6 +84,13 @@ static const struct { u32 kind; const char *text; } lt_tab[LQ_COUNT] = {
 	[LQ_ESP_UNVERIFIED] = { LDR_UI_WARN, "Module update sent, but the module has not answered yet. It may be restarting." },
 	[LQ_ESP_DONE] = { LDR_UI_INFO_MSG, "The module restarts with the new version. Confirm it from the PC within 5 minutes, or the old one "
 	                                   "returns." },
+	[LQ_RST_DECLINED] = { LDR_UI_INFO_MSG, "Module reset cancelled. Nothing changed." },
+	[LQ_RST_TIMEOUT] = { LDR_UI_INFO_MSG, "Module reset: no answer in 60 s. Nothing changed." },
+	[LQ_RST_COND] = { LDR_UI_WARN, "The module was not reset: the instrument was busy, or the module did not answer. Nothing changed." },
+	[LQ_RST_OLD] = { LDR_UI_WARN, "The module was not reset: its version is too old. Nothing changed." },
+	[LQ_RST_FAILED] = { LDR_UI_ERROR, "Module reset failed. Send it again from the PC." },
+	[LQ_RST_UNVERIFIED] = { LDR_UI_WARN, "Module reset sent, but the module has not answered yet. Check it from the PC." },
+	[LQ_RST_DONE] = { LDR_UI_INFO_MSG, "The module settings are erased. Restart the module from the PC to open its setup network." },
 	[LQ_DEL_DECLINED] = { LDR_UI_INFO_MSG, "Delete cancelled. Nothing was deleted." },
 	[LQ_DEL_TIMEOUT] = { LDR_UI_INFO_MSG, "Delete: no answer in 60 s. Nothing was deleted." },
 	[LQ_DEL_COND] = { LDR_UI_WARN, "Nothing was deleted: battery under 40 %, or the instrument was busy." },
@@ -101,7 +109,7 @@ static struct {
 	struct lt_args a;
 	char path[96];                         /* LQ_DEL_DONE */
 	char out[256];
-	u32 upd, esp, del, unv;                /* states seen by the last ldr_note_poll */
+	u32 upd, esp, del, unv, rst;           /* states seen by the last ldr_note_poll */
 } lt;
 
 static void lt_build(char *d, char *e, u32 place, const struct lt_args *a)
@@ -189,6 +197,23 @@ static u32 lt_esp(void)
 	return LN_NONE;
 }
 
+static u32 lt_rst(void)
+{
+	const struct esp_rq *q = ldr_esp_rst_q();
+
+	switch (q->state) {
+	case RQ_DECLINED: return LQ_RST_DECLINED;
+	case RQ_TIMEOUT: return LQ_RST_TIMEOUT;
+	case RQ_FAIL_COND: return LQ_RST_COND;
+	/* 15 = BAD_ARG: an ESP module older than 0.16.0 does not know the reset. Busy (1, 2, 19): nothing was changed either. */
+	case RQ_FAIL_MODULE: return q->reason == 15u ? LQ_RST_OLD : q->reason == 1u || q->reason == 2u || q->reason == 19u ? LQ_RST_COND
+	                                                                                                          : LQ_RST_FAILED;
+	case RQ_UNVERIFIED: return LQ_RST_UNVERIFIED;
+	case RQ_DONE: return LQ_RST_DONE;
+	}
+	return LN_NONE;
+}
+
 static u32 lt_del(void)
 {
 	char *d, *e = lt.path + sizeof lt.path;
@@ -221,6 +246,11 @@ static int ldr_note_poll(void)
 	if (ldr_esp_q()->state != lt.esp) {
 		lt.esp = ldr_esp_q()->state;
 		if ((n = lt_esp()) != LN_NONE)
+			ldr_note(n);
+	}
+	if (ldr_esp_rst_q()->state != lt.rst) {
+		lt.rst = ldr_esp_rst_q()->state;
+		if ((n = lt_rst()) != LN_NONE)
 			ldr_note(n);
 	}
 	if (dq.state != lt.del) {
@@ -296,6 +326,8 @@ static int ldr_q_ui(ldr_ui_state *s, u32 now)
 		upd_ui(s, now);
 	else if (espq_busy())
 		espq_ui(s, now);
+	else if (rstq_busy())
+		rstq_ui(s, now);
 	else if (delq_busy())
 		delq_ui(s, now);
 	else if (keyq_busy())

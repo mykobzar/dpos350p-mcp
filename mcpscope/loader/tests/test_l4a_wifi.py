@@ -24,7 +24,8 @@ import wifimodel as W  # noqa: E402
 OLD = (EM.RUN_VER, EM.RUN_LEN, EM.RUN_CRC)
 MAX_REQ = 4096
 DENIED = [EM.C_ESP_NET_SET, EM.C_ESP_NET_FORGET, EM.C_ESP_FW_BEGIN, EM.C_ESP_FW_DATA, EM.C_ESP_FW_APPLY,
-          EM.C_ESP_FW_CONFIRM, EM.C_ESP_FW_STAT, EM.C_ESP_RESTART, EM.C_ESP_FW_CANCEL, W.C_USB_MODE]
+          EM.C_ESP_FW_CONFIRM, EM.C_ESP_FW_STAT, EM.C_ESP_RESTART, EM.C_ESP_FW_CANCEL, W.C_USB_MODE,
+          EM.C_ESP_FACTORY_RESET, EM.C_ESP_FACTORY_RESET_STAT]              # 3.1.0 (T8): the way back after a lost password - USB only
 NEW = M.make_image(30000, version=0x02000001, build='mcpscope-ldr1b')
 
 
@@ -149,7 +150,7 @@ ALLOWED_SAME = [
     ('APP_DELETE no target', M.C_APP_DELETE, P('/apps/NONE') + b'\x01'),
     ('APP_DELETE_STAT', M.C_APP_DELETE_STAT, b''),
     ('ESP_STATE', EM.C_ESP_STATE, b''),
-    ('0x053B free', 0x053B, b''),
+    ('0x053D free', 0x053D, b''),                      # 3.1.0: 0x053B, 0x053C are ESP_FACTORY_RESET and its STAT
     ('unknown', 0x0777, b''),
 ]
 
@@ -207,6 +208,22 @@ def test_denied_over_wifi(box, code):
         b.run(100)
         assert not d.L.wh_wlin_has(b'SECRETPW', 8)
         assert d.w(W.WS_REPLY_NZ) == 0
+
+
+def test_admin_password_and_reset_denied_over_wifi(box):
+    """3.1.0 (T8): ESP_NET_SET op 4 (admin password) and ESP_FACTORY_RESET never work by radio, also with a module 0.16.0: no frame 11
+    goes out, no question is posted, the password does not stay in the Wi-Fi buffers."""
+    b, d = box, box.d
+    d.mod_cfg(EM.M_V0160, 1)
+    k11 = d.mod(EM.S_K11)
+    pl = struct.pack('<III', 4, 0, 12) + bytes(32) + b'ADMINSECRET9'.ljust(64, b'\0')
+    for code, p in ((EM.C_ESP_NET_SET, pl), (EM.C_ESP_FACTORY_RESET, b''), (EM.C_ESP_FACTORY_RESET_STAT, b'')):
+        st, out, det, text = b.pc.wifi(code, p)
+        assert (st, det) == (M.E_STATE, W.DETAIL_DENY), (hex(code), st, det, text)
+    b.run(100)
+    assert d.mod(EM.S_K11) == k11 and d.mod(EM.S_OP11X + 4) == 0 and d.mod(EM.S_OP11X + 5) == 0
+    assert not d.q_busy() and d.w(W.WS_DENIED) == 3
+    assert not d.L.wh_wlin_has(b'ADMINSECRET9', 12) and d.w(W.WS_REPLY_NZ) == 0
 
 
 @pytest.mark.parametrize('v0150,expect', [(1, (M.OK, 0)), (0, (5, 27))], ids=['module-0.15.0', 'module-older'])

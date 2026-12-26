@@ -19,7 +19,7 @@ ROOT = os.path.abspath(os.path.join(LOADER, '..', '..'))
 SRC = os.path.join(LOADER, 'src')
 ESP = os.path.join(ROOT, 'mcpscope', 'esp', 'main')
 SOURCES = [os.path.join(HERE, 'esp_host.c'), os.path.join(HERE, 'esp_mod.c'), os.path.join(ESP, 'upd_logic.c'),
-           os.path.join(ESP, 'cfg_logic.c'), os.path.join(ESP, 'auth_logic.c')]   # cfg_logic.c of module 0.16.0 needs auth_logic.c
+           os.path.join(ESP, 'cfg_logic.c'), os.path.join(ESP, 'auth_logic.c')]   # T8: cfg_logic.c of 0.16.0 needs auth_logic.c
 DEPENDS = SOURCES + [os.path.join(SRC, f) for f in ('proto.c', 'proto.h', 'ldr.h', 'ldr_esp.h', 'ldr_esp.c')] + \
     [os.path.join(ESP, f) for f in ('upd_logic.h', 'cfg_logic.h', 'auth_logic.h')]
 DEFAULT_BUILD = os.environ.get('LDR_BUILD') or os.path.expanduser(
@@ -27,25 +27,29 @@ DEFAULT_BUILD = os.environ.get('LDR_BUILD') or os.path.expanduser(
 
 C_ESP_STATE, C_ESP_NET_SET, C_ESP_NET_FORGET, C_ESP_FW_BEGIN, C_ESP_FW_DATA, C_ESP_FW_APPLY, C_ESP_FW_CONFIRM, \
     C_ESP_FW_STAT, C_ESP_RESTART, C_ESP_FW_CANCEL = range(0x0530, 0x053A)
+C_ESP_KEY_RELEASE, C_ESP_FACTORY_RESET, C_ESP_FACTORY_RESET_STAT = 0x053A, 0x053B, 0x053C   # 3.1.0: the last two
 ESP_CMDS = list(range(0x0530, 0x053A))
 OK, E_BAD_CRC, E_BAD_LEN, E_UNKNOWN_CMD, E_BAD_ARG, E_UNSUPPORTED, E_BUSY, E_STATE = 0, 1, 2, 3, 4, 5, 7, 8
 LDR_MENU, LDR_FACTORY = 0, 1
 EQ_NONE, EQ_WAIT, EQ_DECLINED, EQ_TIMEOUT, EQ_APPLYING, EQ_DONE, EQ_FAIL_MODULE, EQ_FAIL_COND, EQ_UNVERIFIED = range(9)
 EQF_DSU1, EQF_POLL, EQF_DROPPED = 1, 2, 4
+RQ_NONE, RQ_WAIT, RQ_DECLINED, RQ_TIMEOUT, RQ_SENDING, RQ_DONE, RQ_FAIL_MODULE, RQ_FAIL_COND, RQ_UNVERIFIED = range(9)   # 3.1.0
+RQF_DSC1, RQF_AFTER = 1, 2
+CF_HOME, CF_AP_SET, CF_CHANGED, CF_ADMIN, CF_NEVER, CF_LOCKED = 1, 2, 1 << 5, 1 << 7, 1 << 8, 1 << 9
+E_UNSUPPORTED_ = 5
 CH_USB, CH_WIFI = 0, 1
 # ESP module
 MS_IDLE, MS_RX, MS_READY, MS_APPLYING, MS_FAILED, MS_PROBE_RX, MS_PROBE_OK = range(7)
 (M_SILENT, M_V0143, M_Q, M_FPGA, M_NVS_FAIL, M_VERIFY_FAIL, M_SETBOOT_FAIL, M_DROP_FRAME, M_NOWIN_FRAME, M_CORRUPT_READ,
  M_SILENT_FROM_TX, M_ROLLBACK_IN_US, M_MARKVALID_FAIL, M_PENDING, M_STALE_READ) = range(1, 16)
-S_TX, S_FRAMES, S_READS, S_LOST, S_STATE, S_RXNEXT, S_PENDING, S_RESTARTS, S_K9, S_K11 = range(10)
-S_OP10, S_OP11, S_WIN, S_QN, S_K5, S_K8, S_MISO = 16, 24, 28, 29, 30, 31, 32
-CF_HOME, CF_AP_SET, CF_CHANGED, CF_ADMIN, CF_NEVER, CF_LOCKED = 1, 2, 1 << 5, 1 << 7, 1 << 8, 1 << 9
-M_V0160, M_CFG_LOCK = 22, 23              # host/esp_mod.c: frame 11 as module 0.16.0 answers it; settings lock held by an HTTP request
+M_V0160, M_CFG_LOCK = 22, 23              # T8 (host/esp_mod.c): frame 11 as 0.16.0 answers it; settings lock held by an HTTP request
 M_PASS_REFUSE = 24                        # the module answers BAD_ARG to a password write (op 2, 4) and stores nothing
-M_ERASE_FAIL_AP_NONE = 25                 # the erase of the stored choice "open access point" fails
+M_ERASE_FAIL_AP_NONE = 25                 # the erase of the stored choice "open access point" fails (the last key a reset erases)
 S_OP11X, S_NVS_FORMATS, S_AUTH_STATE = 40, 48, 49
 AUTH_LOCKED, AUTH_NEVER_SET_UP, AUTH_SET_UP = 0, 1, 2
 MODEL_ADMIN = b'model-admin-0160'         # the admin password the model module starts with (SET UP)
+S_TX, S_FRAMES, S_READS, S_LOST, S_STATE, S_RXNEXT, S_PENDING, S_RESTARTS, S_K9, S_K11 = range(10)
+S_OP10, S_OP11, S_WIN, S_QN, S_K5, S_K8, S_MISO = 16, 24, 28, 29, 30, 31, 32
 (H_C7, H_C7_WHERE, H_WIPES, H_BUS_ON, H_BUS_OFF, H_Q_POSTS, H_Q_CH, H_Q_ACTIVE, H_OPEN, H_POLL_FAILS, H_EQ_STATE, H_EQ_CH,
  H_EQ_FLAGS, H_EQ_REASON, H_EQ_LEN, H_EQ_CRC, H_EQ_SRC, H_EQ_BATT, H_DECL, H_TXMAX, H_NOW) = range(21)
 RUN_VER, RUN_LEN, RUN_CRC = b'0.14.2', 1234567, 0x0BADF00D
@@ -132,6 +136,7 @@ def lib():
         L.mod_nv_set.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p]
         L.mod_nv_erase.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
         L.mod_start.argtypes = [ctypes.c_int]
+        L.h_rst_confirm.restype = ctypes.c_uint32
         _lib = L
     return _lib
 
@@ -192,22 +197,26 @@ class Esp:
     def scan(self, pat):
         return self.L.h_scan(pat, len(pat))
 
-    # ---- ESP module
-    def mod_cfg(self, what, v):
-        self.L.mod_cfg(what, int(v))
+    # ---- 3.1.0: the "reset the module" question (model of the screen part, as q_confirm / q_refused)
+    def rst_confirm(self):
+        return self.L.h_rst_confirm()
 
-    def mod(self, what):
-        return self.L.mod_stat(what)
+    def rst_send_only(self):
+        return self.L.h_rst_send_only()
 
-    def delay(self, kind, op, us):
-        self.L.mod_delay(kind, op, int(us))
+    def rst_refused(self, st):
+        self.L.h_rst_refused(st)
 
-    def http_image(self, img, ver=b'0.14.3'):
-        return self.L.mod_http_image(img, len(img), zlib.crc32(img), ver)
+    @staticmethod
+    def rst(data):
+        assert len(data) == 80
+        d = dict(state=data[0], secs=data[1], ch=data[2], flags=data[3], reason=data[4], phase=data[5])
+        d['dsc'] = Esp.dsc(data[8:80]) if d['flags'] & RQF_DSC1 else None
+        return d
 
     def module(self, state=AUTH_SET_UP, home=None, ap=None, v0160=1, login=True, open_ap=False):
         """The module as 0.16.0 that started in `state` with these settings (admin password — the model one in SET UP).
-        `login=False` — SET UP by the stored choice "no login"; without `ap` also "open access point".
+        `login=False` — SET UP by the stored choice "no login"; without `ap` also "open access point" (change note Ч-049 §7).
         `open_ap` without `ap` — the choice "open access point" beside an admin password."""
         for ns, k in ((b'wifi', b'ssid'), (b'wifi', b'pass'), (b'espcfg', b'ap_pass'), (b'espcfg', b'admin_pass'), (b'espcfg', b'admin_none'),
                       (b'espcfg', b'ap_none')):
@@ -226,6 +235,19 @@ class Esp:
         self.mod_cfg(M_V0160, v0160)
         self.L.mod_start(1)
         assert self.mod(S_AUTH_STATE) == state, 'the model NVS does not give this state'
+
+    # ---- ESP module
+    def mod_cfg(self, what, v):
+        self.L.mod_cfg(what, int(v))
+
+    def mod(self, what):
+        return self.L.mod_stat(what)
+
+    def delay(self, kind, op, us):
+        self.L.mod_delay(kind, op, int(us))
+
+    def http_image(self, img, ver=b'0.14.3'):
+        return self.L.mod_http_image(img, len(img), zlib.crc32(img), ver)
 
     def nv(self, ns, key):
         b = ctypes.create_string_buffer(80)

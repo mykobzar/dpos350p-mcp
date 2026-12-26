@@ -53,7 +53,7 @@ static ldr_ui_state hq_s;
 static void hq_state(u32 now)              /* what the menu shows now, without tiles */
 {
 	memset(&hq_s, 0, sizeof hq_s);
-	hq_s.version = "3.0.0";
+	hq_s.version = "3.1.0";              /* = src/loader.c LDR_VERSION (the header of the pictures made here) */
 	hq_s.bat = (u8)(l1_batt <= 10 ? l1_batt * 10u : 0);
 	if (!ldr_q_ui(&hq_s, now))
 		ldr_note_ui(&hq_s);
@@ -393,7 +393,7 @@ void hq_blocked(u32 state, u32 flags, u32 n_designs, u32 st, const char *name, c
 }
 /* L2-S: channel and port state for end-to-end tests (test_l2int.py). */
 enum { EP_C7 = 0, EP_C7_WHERE, EP_WIPES, EP_TX, EP_APPLY, EP_OPEN, EP_EQ_STATE, EP_EQ_FLAGS, EP_EQ_REASON, EP_DECL, EP_NOW,
-       EP_LAST_FREE };
+       EP_LAST_FREE, EP_RST };
 int64_t ep_get(int what)
 {
 	switch (what) {
@@ -409,6 +409,7 @@ int64_t ep_get(int what)
 	case EP_DECL: return es.decl_n;
 	case EP_NOW: return l0_tick;
 	case EP_LAST_FREE: return ep.last_free;
+	case EP_RST: return ep.rst_frames;
 	}
 	return -1;
 }

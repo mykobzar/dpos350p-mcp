@@ -24,11 +24,14 @@
 #define C_ESP_RESTART    0x0538
 #define C_ESP_FW_CANCEL  0x0539
 #define C_ESP_KEY_RELEASE 0x053A               /* L4-B: "release the key" — frame 10 op 6 (Ch-008) */
+#define C_ESP_FACTORY_RESET      0x053B        /* 3.1.0 (T8, Ch-050): request — the question on the screen; frame 11 op 5 only after it */
+#define C_ESP_FACTORY_RESET_STAT 0x053C        /* 3.1.0: state of that request */
 #define C_ESP_FIRST      0x0530
-#define C_ESP_LAST_USED  0x053A
-#define C_ESP_LAST       0x053F                /* 0x053B…0x053F are free — E_UNKNOWN_CMD */
+#define C_ESP_LAST_USED  0x053C
+#define C_ESP_LAST       0x053F                /* 0x053D…0x053F are free — E_UNKNOWN_CMD */
 #define CAPS_ESP         (1u << 19)            /* GET_INFO +8, bit 19 */
 #define CAPS_KEY_RELEASE (1u << 21)            /* L4-B: bit 21 — ESP_KEY_RELEASE and "key held" after APP_START */
+#define CAPS_ESP_SETUP   (1u << 22)            /* 3.1.0: bit 22 — ESP_NET_SET op 4 (admin password), ESP_FACTORY_RESET and its STAT */
 
 /* ---- reply layouts ---- */
 #define ESP_STATE_LEN 292u
@@ -38,6 +41,7 @@
 #define ES_DLN1_LEN    28u                     /* bytes 52…79 of a kind 5 reply */
 #define ES_DSF1_WORDS  10u                     /* words 2…11 of a kind 8 reply */
 #define ESP_KEY_LEN   192u                     /* L4-B: ESP_KEY_RELEASE reply (layout — ldr_esp.c es_cmd_key_release; author's choice) */
+#define ESP_RST_LEN    80u                     /* 3.1.0: ESP_FACTORY_RESET / _STAT reply (RST block, ldr_esp.c es_rst_block) */
 
 /* state of the ESP module firmware question — FW block +0 */
 enum { EQ_NONE = 0, EQ_WAIT = 1, EQ_DECLINED = 2, EQ_TIMEOUT = 3, EQ_APPLYING = 4, EQ_DONE = 5, EQ_FAIL_MODULE = 6,
@@ -47,10 +51,22 @@ enum { EQ_NONE = 0, EQ_WAIT = 1, EQ_DECLINED = 2, EQ_TIMEOUT = 3, EQ_APPLYING = 
 #define EQF_POLL     2u                        /* the question was raised by the loader poll: the image came over Wi-Fi */
 #define EQF_DROPPED  4u                        /* after refusal or silence the ESP module confirmed that the image was dropped */
 
+/* state of the "reset the module" question — RST block +0 (3.1.0; the same numbers as EQ_* where the meaning is the same) */
+enum { RQ_NONE = 0, RQ_WAIT = 1, RQ_DECLINED = 2, RQ_TIMEOUT = 3, RQ_SENDING = 4, RQ_DONE = 5, RQ_FAIL_MODULE = 6,
+       RQ_FAIL_COND = 7, RQ_UNVERIFIED = 8 };
+/* RST block +3 flags */
+#define RQF_DSC1     1u                        /* DSC1 in the block is valid */
+#define RQF_AFTER    2u                        /* that DSC1 was read after the reset frame (otherwise: at the request) */
+#define RQ_NOT_VISIBLE 255u                    /* RQ_FAIL_MODULE reason: the settings are still there, the module gave no result */
+
 /* detail */
 enum { ED_NOT_MENU = 1, ED_BUSY = 2, ED_COOLDOWN = 3, ED_BATT_LOW = 4, ED_BATT_UNKNOWN = 5, ED_NO_ANSWER = 16,
        ED_BAD_REQ = 17, ED_NO_IMAGE = 18, ED_WRONG_IMAGE = 19, ED_UNSUPPORTED = 21, ED_NOT_DONE = 23,
-       ED_UNVERIFIED = 24, ED_ROLLED_BACK = 25, ED_DECLINED = 26, ED_KEY_UNSUPPORTED = 27, ED_MODULE = 0x0100 };
+       ED_UNVERIFIED = 24, ED_ROLLED_BACK = 25, ED_DECLINED = 26, ED_KEY_UNSUPPORTED = 27, ED_SETUP_UNSUPPORTED = 28,
+       ED_LOCKED = 29, ED_MODULE = 0x0100 };
+/* 3.1.0: ED_SETUP_UNSUPPORTED (28, E_UNSUPPORTED) — the ESP module does not know frame 11 op 4 / op 5 (older than 0.16.0 answers
+ * BAD_ARG, FRAMES 1.6 §4). ED_LOCKED (29, E_STATE) — ESP_FW_CONFIRM: the trial firmware started LOCKED (DSC1 flag 9); it is not
+ * confirmed (the ESP module would answer STATE to frame 10 op 3) and returns to the previous firmware by itself within 300 s. */
 /* L4-B: ED_KEY_UNSUPPORTED (27, E_UNSUPPORTED) — the ESP module does not know frame 10 op 6 (older than 0.15.0 answers BAD_ARG, FRAMES §2);
  * the number is the L4-B author's choice (an addition to the detail list). */
 /* L4-B: outcome of "release the key" (es_key_release) */
@@ -69,8 +85,20 @@ struct esp_q {
 	u8 run_ver[32];                            /* DSU1 +108 */
 };
 
+/* The record of the "reset the module" question (3.1.0). No password is ever in it: DSC1 carries none. */
+struct esp_rq {
+	u32 state;                                 /* RQ_* */
+	u32 reason;                                /* RQ_FAIL_COND — detail; RQ_FAIL_MODULE — result of the ESP module or RQ_NOT_VISIBLE */
+	u32 flags;                                 /* RQF_* */
+	u8 dsc[ES_DSC1_LEN];                       /* DSC1: at the request, then after the reset frame */
+};
+
 /* ---- the link provides (called by the screen part and loader.c) ---- */
 static int proto_esp_cmd(uint16_t cmd, const u8 *p, u32 n, struct cmd_result *r, u32 now);  /* 0x0530…0x053F */
+/* 3.1.0 (return 1 of A5, C-2): a request refused BEFORE proto_esp_cmd (loader.c proto_cmd: apps_wait_gate while the loader waits
+ * for the ESP module after power-on) — for ESP_NET_SET the same wipes as at every exit of the command (lin, frame buffer, in_buf,
+ * RX ring, stock USB buffer). Every refusal placed in front of proto_esp_cmd has to call it. */
+static void ldr_esp_refused_early(uint16_t cmd, const u8 *p, u32 n);
 static void ldr_esp_poll(u32 now);             /* menu tick: poll the ESP module once per 1 s */
 enum { ES_SEEN_WAIT = 0, ES_SEEN_OK = 1, ES_SEEN_ABSENT = 2 };
 static u32 ldr_esp_seen(u32 now);              /* 2.6.0: the module as the menu header shows it (from the poll above, no frames of its own) */
@@ -90,6 +118,14 @@ static void ldr_esp_q_refused(u32 state, u32 now);
 /* L4-B: "release the key" by the operator's decision on the screen ("POWER OFF", ldr_key.c) — frame 10 op 6, then the "state"
  * frame 8 (word 11 — key held). -> KR_*. Returns with the reply window closed (S-7). */
 static u32 ldr_esp_key_release_send(u32 now);
+/* 3.1.0, the "reset the module" question (ESP_FACTORY_RESET). The screen part (ldr_espq.c) shows it and calls, by the outcome:
+ * confirmation -> ldr_esp_rst_confirmed (RQ_WAIT -> RQ_SENDING, no frames), then on the next tick ldr_esp_rst_send: conditions
+ * again, then frame 11 op 5 — the only place where it goes to the ESP module, and only in RQ_SENDING; refusal or silence for
+ * 60 s -> ldr_esp_rst_refused (no frames: nothing was sent). Both return with the reply window closed. */
+static const struct esp_rq *ldr_esp_rst_q(void);
+static void ldr_esp_rst_confirmed(void);
+static u32 ldr_esp_rst_send(u32 now);
+static void ldr_esp_rst_refused(u32 state, u32 now);
 /* L4-S return 1 (S-2): the loader entered the menu (power-on, REBOOT, watchdog) — with the first poll exchange read the
  * "state" frame 8 (word 11 — key held); after that, while the "key held" record stands, every second poll is that frame (M-4). */
 static void ldr_esp_menu_enter(void);
@@ -105,6 +141,9 @@ static int ldr_q_busy(void);                   /* 1 — an L2 question is on the
  * ldr_esp_q_confirmed + ldr_esp_apply_send or ldr_esp_q_refused. REBOOT removes the question without a call. */
 static int ldr_q_esp_post(u32 channel, u32 now);
 static void ldr_q_esp_view(u32 now, u8 *secs_left, u8 *phase);   /* FW block +1, +5 in EQ_WAIT */
+/* 3.1.0: the same two for the "reset the module" question (state is already RQ_WAIT). */
+static int ldr_q_rst_post(u32 now);
+static void ldr_q_rst_view(u32 now, u8 *secs_left, u8 *phase);   /* RST block +1, +5 in RQ_WAIT */
 
 /* ---- port (device — ldr_esp_dev.c; PC — host/esp_host.c) ---- */
 static void es_port_on(void);                  /* SPI0 clock and FIFO reset (el_bus_on) */

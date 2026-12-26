@@ -92,7 +92,7 @@ def test_R9_files_busy_during_esp_question(q):
         assert st in (M.E_BUSY,), (hex(code), st, det)
 
 
-def test_R10_free_codes_053B_053F(q):
-    for c in range(0x053B, 0x0540):               # L4-B: 0x053A — ESP_KEY_RELEASE
+def test_R10_free_codes_053D_053F(q):
+    for c in range(0x053D, 0x0540):               # L4-B: 0x053A — ESP_KEY_RELEASE; 3.1.0: 0x053B, 0x053C — ESP_FACTORY_RESET, _STAT
         st, _, _, det = q.cmd(c, b'')
         assert st == M.E_UNKNOWN_CMD, (hex(c), st, det)

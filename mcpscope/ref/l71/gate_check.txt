@@ -1,0 +1,37 @@
+rebuild: local; toolchain ~/opt/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi (arm-none-eabi-gcc (Arm GNU Toolchain 14.2.Rel1 (Build arm-14.52)) 14.2.1 20241119)
+rebuilt from sources (58 files, sums in ~/dpos-data/scratch/loader310/gate/SOURCES.sha256):
+  b898ab42102725d77778c1aabfacf73ccc05b41fbf73dec72dd5f6cc066d12ff
+checked image:
+  b898ab42102725d77778c1aabfacf73ccc05b41fbf73dec72dd5f6cc066d12ff
+listing (built from the rebuilt ELF): ~/dpos-data/scratch/loader310/gate/listing.lst  sha256 0ff313973edc22eb36c7527c2eab819f7ece9579829faff3c82d878bafedea2c
+port E test: violations 0, warnings 7
+  src/pe_bus.h 26b9a3eaa361a5096129bc5fd002d10d6686aa88f05b9e680cba027f81f2d9f4
+  src/pe_bus.c 78e17884add44d615a9b3b06f07872d394d8c1c350ed01b31f893de804361049
+port E test over loader paths: scenarios 892, violations 0, warnings 0; output collisions on D 0; stock firmware FPGA exchange function calls 0; port writes in stock mode 0
+  src/pe_bus.c 78e17884add44d615a9b3b06f07872d394d8c1c350ed01b31f893de804361049
+  src/pe_bus.h 26b9a3eaa361a5096129bc5fd002d10d6686aa88f05b9e680cba027f81f2d9f4
+  src/fpga_id.c 8723125192481735a5801e6f865ec2ac8e3b59ee99e9595e35a2aa1d8f5cb190
+  src/ldr_fpga.c 074867d95604fdce063f514daf79a6b26b437fc101045f62372e5deb52dc71ed
+  src/ldr.h e601d2f21bc1416068f486f736c7d30dbe5d998bd4e93918b9b87a114a1ce6f6
+pincheck: listing = image True; coverage 19782/19782; PIO write sites 18; discrepancies 0; unresolved 0 (of them awaiting decision: 0); calls outside the listing 144
+  EXCEPTION used (standing exception of 2026-12-26: holds while no byte of the five tables changes): px_fn_font_text15 at 4311be88, 4953 bytes, sha256 af84cef9d4f333288330fb207f324997b73bc0f94f75316376371dc24a755009: 9 data words cleared; glyph pixels of the kit font, 4-bit tokens (const uint8_t[], read by bytes)
+  EXCEPTION used (standing exception of 2026-12-26: holds while no byte of the five tables changes): px_fn_font_text17 at 4311d638, 6103 bytes, sha256 3c1990862835bdc0286277f1835519c864f476a8be2406050c83cfd688e2f579: 11 data words cleared; glyph pixels of the kit font, 4-bit tokens (const uint8_t[], read by bytes)
+  EXCEPTION used (standing exception of 2026-12-26: holds while no byte of the five tables changes): px_fn_font_text20 at 4311f264, 7322 bytes, sha256 bec3c80177230c64bc8d4b046bb2671a68c370082c89777470b1b128f939916f: 7 data words cleared; glyph pixels of the kit font, 4-bit tokens (const uint8_t[], read by bytes)
+  EXCEPTION used (standing exception of 2026-12-26: holds while no byte of the five tables changes): fn_lin6 at 43121338, 128 bytes, sha256 5ea4620397055201f5b254281684176ac72d0244655ea77cae274b710b15f3e0: 1 data words cleared; colour table of the kit (const uint16_t[], read by half-words)
+  EXCEPTION used (standing exception of 2026-12-26: holds while no byte of the five tables changes): fn_pair_mid at 431213f8, 9016 bytes, sha256 46b5dbe39156de2e4650aa667e8707c8268f9e42e21691c17f91ba08731eb408: 1 data words cleared; colour table of the kit (const uint16_t[], read by half-words)
+  for review (kit data exception): 0 loads of 4 bytes or more through a pointer the analysis does not know, in 6 functions that take the address of the data (*) or are reachable from those; none may read the data:
+      ui_send: none
+    * ui_init: none
+      enc_idx: none
+    * fn_init: none
+    * fn_blend16: none
+    * fn_pair_table: none
+not checked:
+  - length of delays on the device (the delay implementation) — neither by this nor by any other tool (review S-3)
+  - what the stock firmware code does with the pins — only by the justification of the allowed calls in the notes file
+  - a peripheral pointer returned by a stock firmware function (the return of an external call is considered untagged; review P1-6)
+  - a write into the stock firmware code area (self-modification of own code is checked; review P1-5)
+  - a function in the data section (.data) whose address is passed to an allowed stock firmware call as a handler — not analysed (review P2-3)
+  - kit data exception: no code takes a 32-bit word of the listed symbols through a pointer read back from memory (a font structure, a stack slot): the reviewer of the build reads the loads listed under "for review"
+rebuild done: local; toolchain ~/opt/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi (arm-none-eabi-gcc (Arm GNU Toolchain 14.2.Rel1 (Build arm-14.52)) 14.2.1 20241119)
+GATE RESULT: passed

@@ -1,7 +1,7 @@
 # Use the loader menu
 
 How to read the menu, start an app, a firmware variant or "Standard", and leave it again. The screen texts below are
-quoted from `mcpscope/loader/src/`. This page describes loader 3.0.0.
+quoted from `mcpscope/loader/src/`. This page describes loader 3.0.0 and 3.1.0; their menu is the same.
 
 > **Changed in 3.0.0.** **One touch starts an item.** In 2.6.0 the first touch selected and the second one started. In
 > the questions on the screen the safe key is now at the left and the action at the right; in 2.6.0 it was the other way

@@ -59,11 +59,13 @@ def esp_main_dir():
 _built = {}
 
 
-def build(wifi):
-    """-> path to the .so (cached by the UPD_WIFI_APPLY flag and the source contents)."""
-    src = esp_main_dir()
+def build(wifi, src=None):
+    """-> path to the .so (cached by the UPD_WIFI_APPLY flag and the source contents). src - another folder `esp/main` (the sources of
+    another firmware version, for a rehearsal of an update between two real versions); None - the working copy."""
+    src = src or esp_main_dir()
     files = [os.path.join(src, 'upd_logic.c'), os.path.join(src, 'cfg_logic.c'), os.path.join(HERE, 'cmodel', 'cport.c')]
-    if os.path.exists(os.path.join(src, 'auth_logic.c')):   # T8: sources before 0.16.0 have no such file
+    old = not os.path.exists(os.path.join(src, 'auth_logic.c'))   # T8: sources before 0.16.0 have no such file
+    if not old:
         files.insert(2, os.path.join(src, 'auth_logic.c'))
     key = (wifi, tuple(open(f, 'rb').read().__hash__() for f in files))
     if key in _built:
@@ -72,7 +74,7 @@ def build(wifi):
     os.makedirs(out, exist_ok=True)
     so = os.path.join(out, 'libupd_w%d_%d.so' % (wifi, abs(hash(key)) % 10 ** 9))
     r = subprocess.run(['gcc', '-std=gnu11', '-O1', '-g', '-Wall', '-Wextra', '-shared', '-fPIC', '-DUPD_WIFI_APPLY=%d' % wifi,
-                        '-I' + src, '-o', so] + files, capture_output=True, text=True)
+                        '-I' + src, '-o', so] + (['-DCPORT_BEFORE_0160'] if old else []) + files, capture_output=True, text=True)
     if r.returncode:
         raise RuntimeError('building the firmware logic failed:\n' + r.stderr[:2000])
     _built[key] = so
@@ -83,8 +85,8 @@ _n = [0]
 
 
 class UpdModel:
-    def __init__(self, clock, boot_t, run_len, run_crc, run_version, wifi_build=True, sync=None, on_apply=None, on_confirm=None):
-        so = build(1 if wifi_build else 0)
+    def __init__(self, clock, boot_t, run_len, run_crc, run_version, wifi_build=True, sync=None, on_apply=None, on_confirm=None, src=None):
+        so = build(1 if wifi_build else 0, src)
         _n[0] += 1
         d = os.path.join(tempfile.gettempdir() if False else os.path.join(os.path.expanduser(os.environ.get('DPOS_DATA', '~/dpos-data')), 'scratch/mcpscope/m0-cbuild'), 'inst')
         os.makedirs(d, exist_ok=True)

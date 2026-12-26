@@ -1,0 +1,20 @@
+{
+  "gate": "pins",
+  "entries": [
+    {
+      "file": "dposesp.bin",
+      "sha256": "f0071b6047292fb92288c3ce77c2bbaa8bfa3b12dadd375bd45fca813ef84c80",
+      "size": 1236112,
+      "version": "0.16.0",
+      "pins_gate": "pass",
+      "discrepancies": 0,
+      "source_commit": "a8955c4f909574a327eac42123417bcb0d5616f4 (public repository; mcpscope/esp)",
+      "checked_by": [
+        "author (cycle T8, 2026-12-26): rebuild of `git archive a8955c4 mcpscope/esp` in a temporary folder with the release command and an emptied environment (release/esp/release.json) — dposesp.bin f0071b60…4c80 and dposesp.elf 8a726bf8…7312, the published sums; on that build: check/check_lines.py 0 mismatches (289 source places, 160 object references in 4 objects, 73 allowed forbidden places, 241 external symbols, ELF early hook and crash wrappers in place, ESP-IDF 5.5.6); check/check_insertions.py refused 12 of 12; test/run_tests.sh OK (53 scenarios, 0 failures); test/lines/run.sh 190 scenarios, 0 failures",
+        "independent pin re-check of image f0071b6047292fb92288c3ce77c2bbaa8bfa3b12dadd375bd45fca813ef84c80 (2026-12-26, commit 499badcc; own rebuild of a8955c4 mcpscope/esp byte-identical, elf 8a726bf8…7312; check_lines 0 mismatches, check_insertions 12 of 12, run_tests 53 scenarios 0 failures, lines 190 scenarios 0 failures; firmware differs from reviewed 0d94db8f only in the text of login.html): pass"
+      ],
+      "report": "ref/esp0160/check_lines.txt, check_lines_insertions.txt, run_tests.txt, test_lines_0.16.0.txt, repro_check.txt",
+      "note": "Published image of the ESP module firmware 0.16.0 (no compiled-in passwords). Record by the author; the installers (tools/m0/gate.py) accept only pins_gate == \"pass\": the mark is set after an independent pin re-check, not by the author. The image itself is not kept here: release/esp/dposesp.bin of the public repository, or a rebuild of the commit (reproducible)."
+    }
+  ]
+}

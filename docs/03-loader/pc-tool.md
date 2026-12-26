@@ -41,7 +41,7 @@ export DPOS_ESP_HOST=192.168.x.y     # module address
 .venv/bin/python -m mcpscope.tools.wifi info --port usb
 ```
 
-Expected from `info`: `answering: loader; build "mcpscope-ldr70"; protocol 1.…; version 3.0.0 (0x03000000)`, the
+Expected from `info`: `answering: loader; build "mcpscope-ldr71"; protocol 1.…; version 3.1.0 (0x03010000)`, the
 capability list and the battery level.
 
 ## Commands

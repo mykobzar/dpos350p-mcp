@@ -1,0 +1,69 @@
+1 stream without heating: 40 → 75 → 40
+2 heating during the stream and cooling: 75 → 100 → 75 (stream running)
+3 a temperature jump during the cool-down count resets the count
+4 end of stream with a hot chip: 100 holds until cooled → idle
+5 end of stream with a cold chip → idle at once
+6 stream restart during cool-down: 100 until cooled → 75 → idle
+7 manual level during the stream
+8 stream=0: the stream does not raise, overheating raises and lowers
+9 stream bypassing the ESP (USB): wifi_stream = 0 → idle
+10 sensor unreadable: overheat is not cleared without readings
+all scenarios passed
+key_logic: OK (28 groups)
+NET OK: scenarios 20, checks 2454482, failures 0
+M1: state at start — admin valid/invalid/absent x home present/absent x access-point password present/absent x NVS ok/failed (24)
+M1: what counts as an invalid admin password and an absent home network
+M1: the state does not change until the next start; before the first start it is LOCKED
+M2: lengths — login 1…63 on the HTTP paths; access point 8…63 (WPA2); frames 8…63
+M2: bytes 0x00, 0x1F, 0x20, 0x21, 0x7E, 0x7F, 0x80, 0xFF at the first, a middle and the last place
+M2: the user chooses — the published first-setup password and two equal passwords are ordinary values (project decision 2026-12-25)
+M2: the same rules on every path — setup and change; a refusal writes nothing and names the rule, not the value
+M2: comparison in constant time gives the right answer
+M2: who may do what — setup only in NEVER SET UP, change only in SET UP; busy and write errors
+M3: first setup (POST /api/setup) — power cut at each of the 2 writes, before and after it took effect
+M3: first setup by frames (op 2, then op 4)
+M3: password change in SET UP — admin, access point, both; by HTTP and by frames
+M3: home network set and forgotten in SET UP — the state stays SET UP
+M3: reset (op 5) from SET UP — power cut at each of the 4 erases; never LOCKED
+M3: LOCKED — op 5, op 3 and op 2 + op 4; no storage — op 5
+M3: bridge seed (model of spec §4) — 0.16.0 on the NVS left by a cut is LOCKED or SET UP, never NEVER SET UP
+M6: NVS as 0.15.0 leaves it -> 0.16.0 is LOCKED (no login, nothing written); with the owner's access-point password too
+M6: after the seed of 0.15.1 -> 0.16.0 is SET UP with the same admin password; home network and fan untouched
+M6: 0.15.1 reads an NVS written by 0.16.0 — home network and access-point password as before, the admin key is ignored
+R2: the pure decision — no storage is LOCKED whatever the keys say
+R2: a deciding key that cannot be read — LOCKED, never NEVER SET UP
+R2: NEVER SET UP, the processor stored both passwords (op 2, op 4) — the first setup and the change are refused until the restart
+R2: SET UP, reset by op 5 — no password and no home network is stored before the restart
+N: "no login" is a stored choice — only the exact value counts; an absent, other or unreadable key is not it
+N: the access point of a SET UP module — a password, open by the stored choice, or none; the password wins
+N: text of a network name — UTF-8 without control characters
+N: first setup in all 8 variants (login / access-point password / home network, each present or not) — cut at every write
+N: the same over the leftovers of an interrupted setup with other choices — the leftovers are erased before the commit write
+N: first setup — refusals write nothing; the last write alone may fail
+N: a password removed and set later (POST /api/passwords) — cut at every write: the old choice or the new one
+N: reset (op 5) of an open module — never LOCKED, nothing left
+N: a key that cannot be read is erased all the same; an erase that fails stops the setup before the commit write
+no password in the log of any scenario above
+OK AUTH: scenarios 33, checks 2147, failures 0
+list: one entry per name, the strongest; hidden and odd names are counted, not listed
+list: names are foreign text — quotes and backslashes are escaped, markup is passed as text, UTF-8 is kept
+list: bounded — 16 entries, the weakest gives way; the longest possible reply fits the buffer
+search: one at a time, not more often than every 5 s, not during a protected operation, 15 s at most
+stay awake: a client on the access point moves the moment by 60 s, only in the window, never past 30 min from the start
+why the home network was not joined
+Host: the module's own names and addresses, with or without a port; nothing else
+Origin: absent, or the module itself; any other site, "null", https and a path are refused
+port 5350 without a login: a DPOSAUTH line with any password or none; never a request line of a browser
+Basic header: the password after the first colon, whatever the user name; anything else - no password
+sessions: 4 at most, the oldest gives way; found only by the whole token; log out; all closed at once
+cookie header: the value of our cookie among others
+guessing: after a wrong password nothing is judged for 1 s
+OK SETUP: scenarios 13, checks 218, failures 0
+UPD_WIFI_APPLY=1
+probe with a wrong checksum — FAILED CRC; more than 64 KB — SIZE
+M0.2 op 5: OK after a failure (FAILED), after a probe (PROBE_OK), an abandoned receive (60 s), a cancel
+OK: scenarios 56, checks 1342753, failures 0
+UPD_WIFI_APPLY=0
+probe with a wrong checksum — FAILED CRC; more than 64 KB — SIZE
+M0.2 op 5: OK after a failure (FAILED), after a probe (PROBE_OK), an abandoned receive (60 s), a cancel
+OK: scenarios 53, checks 1342740, failures 0

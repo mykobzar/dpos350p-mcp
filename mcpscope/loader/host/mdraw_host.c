@@ -2,7 +2,7 @@
  * menu_ui_tick (finger, questions, messages, drawing) — with the real src/ldr_ui.c and the style kit, frame buffer in memory. Included at
  * the end of host/menu_host.c, so the real ldr_apps.c, ldr_key.c, ldr_esp.c, ldr_wifi.c, ldr_menu.c are present.
  * mu_tick is loader.c run_menu without the battery, the REBOOT and the stock window call. There is no loader logic here. */
-#define LDR_VERSION 0x03000000u            /* = src/loader.c (checked by the test) */
+#define LDR_VERSION 0x03010000u            /* = src/loader.c (checked by the test) */
 
 static u32 mu_usb = 1, mu_presents, mu_launches;
 static char mu_last[APP_FNAME_MAX + 1];

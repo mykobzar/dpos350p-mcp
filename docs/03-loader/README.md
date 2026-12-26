@@ -27,7 +27,7 @@ What it never does:
 
 | Item | Value |
 |---|---|
-| Version | 3.0.0 (previous published: 2.6.0) |
+| Version | 3.1.0 (previous published: 3.0.0, 2.6.0) |
 | Build string (shown by `info`, used by `--expect-version`) | `mcpscope-ldr70` |
 | File | `release/loader/DPOSMCP.BIN`, installed as `/DPOSMCP.BIN` |
 | Size | 142 848 bytes |
@@ -46,7 +46,7 @@ Confidence marks are explained in the [root README](../../README.md#confidence-m
 | PC link over USB | works | `8888:2222`, vendor class | 1 unit |
 | PC link over Wi-Fi | works | TCP 5350 through the ESP module | 1 unit |
 | Install and delete apps | works | delete needs a 2 s hold on the screen | 1 unit |
-| Loader update over Wi-Fi | works | 8 times; 2.6.0 → 3.0.0 twice | 1 unit |
+| Loader update over Wi-Fi | works | 9 times; 2.6.0 → 3.0.0 twice, 3.0.0 → 3.1.0 once | 1 unit |
 | Loader update over USB | works | — | 1 unit |
 | Go back to an older loader by update | works | 3.0.0 → 2.6.0 once, over Wi-Fi | 1 unit |
 | Screenshot by memory read over USB | works | 1 226 400 bytes per frame | 1 unit |

@@ -145,18 +145,55 @@ Exit codes of `esp_ctl`: 0 done; 1 refused, nothing changed; 2 command sent but 
 
 ## The module password is forgotten
 
-The password cannot be read back or reset over the network. The way back is the module's own USB port: erase the
-module and set it up again.
+The password cannot be read back, and it cannot be reset over the network. There are two ways back; the first one
+needs no opening of the case.
 
-1. Reach the XIAO's USB port. On a module that is fitted, it is inside the case: read
-   [Opening the device safely](2-opening-and-safety.md) before you open it.
-2. Connect the port to a PC and open the [browser page](https://mykobzar.github.io/dpos350p-mcp/esp/).
-3. Open "Forgot the module password: erase everything", tick **Erase everything before the write** and press the
-   button, which now reads **Choose the port, erase everything and write**. This erases the stored Wi-Fi network and both
-   passwords and writes the firmware again. With esptool: the two commands of
+### Reset the module from the PC over the device's USB
+
+The shortest way. It needs loader 3.1.0 ([update the loader](../03-loader/update.md#from-300-to-310)), module firmware
+0.16.0, the device in the loader menu and connected to the PC by USB ([The PC tool](../03-loader/pc-tool.md)), the
+battery at 40 % or more, and a person at the device. Run from the repository root.
+
+1. See what would be done; the device is not accessed:
+   ```sh
+   .venv/bin/python -m mcpscope.tools.l2.esp_ctl factory-reset --rollback-dir /abs/rollback
+   ```
+2. Ask for the reset:
+   ```sh
+   DPOS_ROLLOUT_OK=1 .venv/bin/python -m mcpscope.tools.l2.esp_ctl factory-reset --rollback-dir /abs/rollback --go
+   ```
+3. **On the device** the question `Reset the module?` appears. Hold the right key, **`Reset: hold 2 s`**. `Cancel`,
+   the left key, leaves everything as it is; so does no answer before the count on the screen runs out.
+
+   ![The question "Reset the module?" on the device screen, with the keys Cancel and "Reset: hold 2 s"](../../images/loader-module-reset.png)
+
+4. Restart the module:
+   ```sh
+   DPOS_ROLLOUT_OK=1 .venv/bin/python -m mcpscope.tools.l2.esp_ctl restart --rollback-dir /abs/rollback --go
+   ```
+5. The module has forgotten the home network and both passwords and raises `DPOS-SETUP-XXXX` again. Do the
+   [first setup](#first-setup) from a phone.
+
+The reset works only over the device's USB, never over Wi-Fi: who can reset the module has the device in his hands.
+The firmware of the module is not touched.
+
+To keep the home network and only set a new module password, use `admin-pass` in place of `factory-reset` in step 2
+(no question on the screen), with the new password in a file (`--pass-file /abs/new-pass.txt`) or typed twice when
+asked; then restart the module as in step 4.
+
+### Erase the module over its own USB
+
+For a module that is still on the bench, or when the way above is not available.
+
+1. Connect the XIAO's USB port to a PC and open the [browser page](https://mykobzar.github.io/dpos350p-mcp/esp/). On a
+   module that is fitted, that port is inside the case: read [Opening the device safely](2-opening-and-safety.md)
+   before you open it.
+2. Open "Forgot the module password: erase everything", tick **Erase everything before the write** and press the
+   button, which now reads **Choose the port, erase everything and write**. This erases the stored Wi-Fi network and
+   both passwords and writes the firmware again. With esptool: the two commands of
    [First firmware, way B](5-firmware.md#way-b-one-esptool-command), `erase-flash` first.
-4. Do the [first setup](#first-setup) again.
+3. Do the [first setup](#first-setup) again.
 
-Nothing about the device is lost: the module stores no designs and no calibration.
+Nothing about the device is lost either way: the module stores no designs and no calibration.
 
 Next: [Update the module firmware](7-update.md)

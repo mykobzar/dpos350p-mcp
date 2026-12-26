@@ -155,10 +155,33 @@ def file_list(link, path):
     return out
 
 
+USB_SPECS = ('usb', 'usb2-pyusb')        # ports that are opened with the Python module `usb` (package pyusb) and nothing else
+
+
+def usb_library_problem(spec, importer=__import__):
+    """The device over USB is opened with pyusb. → None, or what is missing and what to do — said before the device is accessed, in
+    place of "link to the device lost", which names a cable."""
+    import sys
+    if spec not in USB_SPECS:
+        return None
+    try:
+        importer('usb.core')
+    except ImportError:
+        return ('the Python module `usb` (package pyusb) is not installed for this interpreter (%s): the device cannot be opened over USB. Run the tool '
+                "with the interpreter of the project's environment (.venv/bin/python …, see docs/02-install/1-pc-setup.md) or install the package (python3 -m pip install pyusb). "
+                'The device was not accessed' % sys.executable)
+    return None
+
+
 class DposLink(Link):
     """Adapter to host/dposlib (the real device). It is not executed here by tests or by the runs of this task."""
 
-    def __init__(self, spec='auto', timeout=4.0):
+    def __init__(self, spec='auto', timeout=4.0, importer=__import__):
+        why = usb_library_problem(spec, importer)
+        if why:                              # code 4 of the installers: "not started — did not access the device"
+            import sys
+            print('NOT STARTED: ' + why, file=sys.stderr)
+            raise SystemExit(4)
         self.spec, self.timeout, self.d = spec, timeout, None
 
     @staticmethod

@@ -45,7 +45,7 @@ def test_unknown_codes_free():
     for mode in (E.LDR_MENU, E.LDR_FACTORY):
         x = Esp()
         x.env(mode=mode)
-        for c in range(0x053B, 0x0540):          # L4-B: 0x053A is ESP_KEY_RELEASE
+        for c in range(0x053D, 0x0540):          # L4-B: 0x053A is ESP_KEY_RELEASE; 3.1.0: 0x053B, 0x053C — ESP_FACTORY_RESET, _STAT
             assert x.cmd(c)[0] == E.E_UNKNOWN_CMD
         assert x.mod(E.S_TX) == 0
 
@@ -446,7 +446,7 @@ def test_confirm_refusals_and_rollback(e):
     st, _, det, t = e.cmd(E.C_ESP_FW_CONFIRM)
     assert (st, det, t) == (E.E_STATE, 0x010E, 'NOTHING')
     _on_trial(e)
-    e.mod_cfg(E.M_DROP_FRAME, e.mod(E.S_FRAMES) + 1)          # after the "state" read the "confirm" frame is lost
+    e.mod_cfg(E.M_DROP_FRAME, e.mod(E.S_FRAMES) + 2)          # after the "state" reads (DSU1; 3.1.0: and DSC1) the "confirm" frame is lost
     e.mod_cfg(E.M_ROLLBACK_IN_US, 50000)                      # and the ESP module rolls back to the previous one by itself (before the 100 ms pause)
     st, _, det, _ = e.cmd(E.C_ESP_FW_CONFIRM)
     assert (st, det) == (E.E_STATE, 25)
@@ -724,11 +724,11 @@ def test_no_apply_without_confirmation_fuzz():
     for run in range(6):
         x = Esp()
         for step in range(120):
-            c = rnd.choice(E.ESP_CMDS + [0x053A, 0x053B])     # L4-B: 0x053A is ESP_KEY_RELEASE, 0x053B is free
+            c = rnd.choice(E.ESP_CMDS + [0x053A, 0x053B, 0x053C, 0x053D])   # 0x053A ESP_KEY_RELEASE; 3.1.0: ESP_FACTORY_RESET, _STAT; 0x053D free
             img = rnd.choice(imgs)
             p = {E.C_ESP_FW_BEGIN: Esp.begin(len(img), zlib.crc32(img), rnd.choice([0, 0, 1])),
                  E.C_ESP_FW_DATA: Esp.data_req(img, rnd.choice([0, 0, 4064, 8128]), rnd.choice([112, 4064, 50])),
-                 E.C_ESP_FW_APPLY: apply_req(img), E.C_ESP_NET_SET: Esp.net(rnd.choice([1, 2]), SSID, PW)}.get(c, b'')
+                 E.C_ESP_FW_APPLY: apply_req(img), E.C_ESP_NET_SET: Esp.net(rnd.choice([1, 2, 4]), SSID, PW)}.get(c, b'')
             if rnd.random() < 0.1:
                 p = bytes(rnd.getrandbits(8) for _ in range(rnd.randrange(0, 120)))
             x.cmd(c, p)
@@ -738,8 +738,14 @@ def test_no_apply_without_confirmation_fuzz():
                 x.menu(rnd.choice([16, 500, 1200, 3500]))
             if rnd.random() < 0.05:
                 x.mod_cfg(E.M_SILENT, rnd.random() < 0.5)
+            if rnd.random() < 0.05:
+                x.mod_cfg(E.M_V0160, rnd.random() < 0.7)
+            if rnd.random() < 0.1:
+                x.rst_send_only()                             # the send without the confirmation: nothing may go out
             if x.get(E.H_Q_ACTIVE) and rnd.random() < 0.5:
                 x.q_refused(rnd.choice([E.EQ_DECLINED, E.EQ_TIMEOUT]))
+                x.rst_refused(rnd.choice([E.RQ_DECLINED, E.RQ_TIMEOUT]))
         assert x.mod(E.S_OP10 + 2) == 0, 'the "apply" frame went out without on-screen confirmation'
+        assert x.mod(E.S_OP11X + 5) == 0, 'the "reset" frame went out without on-screen confirmation'
         assert x.get(E.H_C7) == 0
         assert x.scan(PW) == 0

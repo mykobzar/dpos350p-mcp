@@ -42,6 +42,7 @@ static const struct mr_area mr_deny[] = {
 	{ inf_buf, sizeof inf_buf },                             /* APP.INF while enumerating (ldr_apps.c) */
 	{ dq_inf_buf, sizeof dq_inf_buf }, { dq_out, sizeof dq_out },          /* APP.INF while deleting, deletion reply */
 	{ es_cfg_old, sizeof es_cfg_old },                       /* DSC1 before ESP_NET_SET / FORGET (ldr_esp.c) */
+	{ &rq, sizeof rq },                                      /* 3.1.0: the reset question record — DSC1 with the home network name */
 };
 
 static int wl_overlap(u32 a, u32 n, const void *base, u32 size)

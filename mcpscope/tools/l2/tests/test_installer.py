@@ -397,7 +397,7 @@ def test_selfreturn_wait_reports_when_module_never_returns(tmp_path):
     m = r.mod
     m.rollback_s = 10 ** 9                                     # there will be no self-rollback
     assert r.run() == 2
-    assert 'NOT observed' in r.text() and 'only opening the device case' in r.text()
+    assert 'NOT observed' in r.text() and 'STATE UNKNOWN' in r.text() and 'esp_ctl.py state' in r.text() and 'device case' not in r.err[-1]
 
 
 def test_return_to_0_13_11_refused_with_pointer(tmp_path):

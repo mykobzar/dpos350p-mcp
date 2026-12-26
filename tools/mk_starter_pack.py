@@ -34,10 +34,10 @@ RELEASE = os.path.join(ROOT, 'release')
 SUMS = os.path.join(RELEASE, 'SHA256SUMS')
 
 # The version of the pack is the version of the loader in it. Change it together with LOADER_VERSION whenever
-# release/loader/DPOSMCP.BIN changes; if only the app changes, add a suffix ("3.0.0-2"), so that a changed archive
+# release/loader/DPOSMCP.BIN changes; if only the app changes, add a suffix ("3.1.0-2"), so that a changed archive
 # never keeps an old name.
-VERSION = '3.0.0'
-LOADER_VERSION = '3.0.0'
+VERSION = '3.1.0'
+LOADER_VERSION = '3.1.0'
 APP_DIR = 'SERVICE'
 APP_TITLE = 'Service 1.0'
 NAME = 'dpos350p-starter-%s.zip' % VERSION
@@ -46,7 +46,7 @@ PAGE_URL = 'https://mykobzar.github.io/dpos350p-mcp/'
 URL = PAGE_URL + NAME
 DOCS_URL = 'https://github.com/mykobzar/dpos350p-mcp/blob/main/docs/02-install/4-loader.md'
 # One fixed time for every entry (a zip entry has no time zone). It is the day this version of the pack was defined.
-ZIP_TIME = (2026, 12, 25, 0, 0, 0)
+ZIP_TIME = (2026, 12, 26, 0, 0, 0)
 FILE_ATTR = 0o100644 << 16              # a regular file, rw-r--r--
 UPDATE_FILE_PREFIX = b'DPOS350P'        # every FNIRSI update file of this device starts with it
 

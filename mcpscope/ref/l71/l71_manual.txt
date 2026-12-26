@@ -1,0 +1,13 @@
+# Places in the build of loader 3.1.0 ("mcpscope-ldr71", cycle T8 task A5, after the flags 10 and 11) that the listing check cannot resolve by itself. All six places are
+# those of loader 3.0.0 (mcpscope/ref/l70/l70_manual.txt, justification unchanged, addresses moved).
+# Bound to this build: any change of the sources needs the addresses checked again (mknotes.py, then gate.py check).
+call 4310e768 hand-over to the app: ah_jump calls load_addr + entry from the header of the app firmware /apps/<NAME>/<firmware> (src/ldr_apps_dev.c ah_jump; src/ldr_apps.c apps_launch_do step 7); after that it is app code, outside this build
+call 431017b4 spi_flash_read 0x40043620 (stock, FW_SPI_FLASH_READ): NOR read for the stock-patch start A8/A9 (src/ldr_stockpatch_dev.c ah_sp_nor_read); SPI0 controller registers and the CS pin PC2 as set by the stock firmware; no PIO function or direction change (dpos_named.c spi_flash_read 0x40043620, spi_cs_low/high 29307, 29329)
+call 4310d808 restart routine copy at 0x43ff8000 (= sp_rr_start…sp_rr_end of this listing, copied byte for byte by ah_sp_go, src/ldr_stockpatch_dev.c); writes only GIC, timer 0 and CSI1 registers (list above), the translation table 0x43ffc000 and the move destinations; no PIO, clock unit or SPI0 register
+call 431004a4 hand-over to the factory program at 0x40000000 (BT0's own entry, bt0.bin 0x6108-0x6110), after the restart routine reproduced the BT0 state; the program is the stock firmware (variant (1): factory EXE CRC 929650C4), outside this build
+# compose (fn_core.c:41): draw(c, user). compose is called by fn_frame and fn_update only; draw is their argument (kept on the stack).
+# Both are called only in src/ldr_ui.c ldr_ui_draw, each time with the constant ui_screen 0x43112224.
+call 43112f40 draw of the style kit: ui_screen (src/ldr_ui.c), the only draw function passed to fn_frame and fn_update; no other target: call chain ldr_ui_draw -> fn_frame / fn_update -> compose
+# compose (fn_core.c:42): c->cfg.send(...). cfg is written by fn_init only (c->cfg = *cfg; fn_set_theme, which changes the theme
+# only, is not linked); fn_init has one call site, ui_init in src/ldr_ui.c, on the constant ui_cfg with send = ui_send 0x43110850.
+call 43112f68 send of the style kit: ui_send (src/ldr_ui.c), the only value ever stored in fn_config.send; no other target: single fn_init call, context static and private to that file

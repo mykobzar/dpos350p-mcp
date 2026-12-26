@@ -109,3 +109,28 @@ def test_no_wait_state_outside(d):
     d.launch('MCP')
     assert d.jumped() is not None
     assert d.wait_info()['notes'] == 0                               # the ESP module replied the first time — no line
+
+
+def test_net_set_refused_during_wait_is_wiped(d):
+    """3.1.0, return 1 of A5 (C-2): ESP_NET_SET (password of op 1, 2, 4) that gets "busy, ESP module starting" never reaches
+    proto_esp_cmd — its copies are wiped all the same: the request buffer and the copies outside ldr_esp.c (in_buf, RX ring)."""
+    import ctypes
+    import struct
+    install(d, 'MCP', whole_inf())
+    d.esp_up_at(20000)
+    start_at(d, 8000)
+    req = struct.pack('<III', 4, 0, 12) + bytes(32) + b'ADMINSECRET9'.ljust(64, b'\0')
+    d.L.l3a_wait_secret.argtypes = [ctypes.c_char_p, ctypes.c_uint32]
+    d.L.ep_get.restype = ctypes.c_int64
+    d.L.l3a_wait_secret(req, len(req))
+    w0 = d.L.ep_get(2)                                               # EP_WIPES (host/files.c)
+    d.wait_probe([0x0531, C_ESP_STATE])                              # ESP_NET_SET, and a command without a password
+    d.launch('MCP')
+    (st, det, text), (st2, _, _) = d.wait_probe_res()
+    assert st == E_BUSY and det == A.AL_BUSY and WAIT_TEXT in text and st2 == E_BUSY
+    assert d.L.l3a_wait_secret_left() == 0, 'the password stayed in the request buffer'
+    assert d.L.ep_get(2) == w0 + 1                                   # once: for ESP_NET_SET only
+    src = open(os.path.join(A.LM.SRC, 'loader.c'), encoding='utf-8').read()   # loader.c itself is not built for the PC
+    i = src.index('if ((st = apps_wait_gate(cmd, r)) != OK) {')
+    assert 'ldr_esp_refused_early(cmd, p, n);' in src[i:i + 260] and src.index('return proto_esp_cmd(cmd, p, n, r, now);') > i
+    assert src.count('proto_esp_cmd(cmd, p, n, r, now)') == 1        # one way in, one refusal in front of it

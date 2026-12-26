@@ -100,8 +100,9 @@ after all five checks above pass on your build. Format (read by
 The record is refused if the hash is missing, if `pins_gate` is not `pass`, if `discrepancies` is not 0, or if
 `version` differs from the image.
 
-An example of a complete record is [`mcpscope/ref/m1/gate_pins.json`](../../mcpscope/ref/m1/gate_pins.json). A record
-is valid for one image only, the one whose SHA-256 it names; for your build you write your own record.
+The record of the released firmware 0.16.0 is [`mcpscope/ref/esp0160/gate_pins.json`](../../mcpscope/ref/esp0160/gate_pins.json),
+with the outputs of the checks beside it. A record is valid for one image only, the one whose SHA-256 it names; for
+your build you write your own record.
 
 ## Part 2: on the device, after installing
 

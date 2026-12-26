@@ -371,8 +371,8 @@ def test_key_release_factory_and_busy(k):
     assert st == E_BAD_LEN
 
 
-def test_free_codes_after_053A(k):
-    for c in range(0x053B, 0x0540):
+def test_free_codes_after_053C(k):                 # 3.1.0: 0x053B, 0x053C — ESP_FACTORY_RESET and its STAT
+    for c in range(0x053D, 0x0540):
         assert k.acmd(c)[0] == E_UNKNOWN_CMD
 
 
@@ -381,6 +381,6 @@ def test_get_info_bit21_and_codes_in_source():
     h = open(os.path.join(SRC, 'ldr_esp.h'), encoding='utf-8').read()
     assert 'CAPS_ESP | CAPS_APP_DELETE |\n\t\t           CAPS_KEY_RELEASE' in src
     assert '#define CAPS_KEY_RELEASE (1u << 21)' in h and '#define C_ESP_KEY_RELEASE 0x053A' in h
-    assert '#define C_ESP_LAST_USED  0x053A' in h
+    assert '#define C_ESP_LAST_USED  0x053C' in h
     a = open(os.path.join(SRC, 'ldr_apps.h'), encoding='utf-8').read()
     assert 'AL_LOCK_PENDING = 12, AL_KEY_HELD = 13' in a and '#define AE_KEY_MS         0u' in a

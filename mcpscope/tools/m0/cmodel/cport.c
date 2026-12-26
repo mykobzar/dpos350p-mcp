@@ -123,7 +123,24 @@ int cfg_port_erase(const char *ns, const char *key)   // T8: the storage that re
 }
 int cfg_port_nvs_format(void) { memset(NV, 0, sizeof(NV)); return 0; }   // T8: frame 11 op 5 without storage
 bool cfg_port_fpga_busy(void) { return P.fpga_busy; }
+#ifndef CPORT_BEFORE_0160          // sources older than 0.16.0 (the rehearsal of an update from 0.15.0) have no such function; set by upd_model.build
 int cfg_port_read(const char *ns, const char *key, char *buf, size_t len) { return cfg_port_get(ns, key, buf, len) ? CFG_RD_FOUND : CFG_RD_ABSENT; }   // T8
+#endif
+// The stored settings as they are, for a test that carries them from one firmware model to the next one (a module restart).
+// t_nv_get(i): entry i -> 1 and its namespace, key and value, or 0. t_nv_put: writes regardless of the "storage refuses" knob.
+int t_nv_get(int i, char *ns, char *key, char *val)
+{
+    if (i < 0 || i >= 16 || !NV[i].used) return 0;
+    strcpy(ns, NV[i].ns); strcpy(key, NV[i].key); strcpy(val, NV[i].val);
+    return 1;
+}
+void t_nv_put(const char *ns, const char *key, const char *val)
+{
+    int f = P.flash_ok_nvs;
+    P.flash_ok_nvs = 0;
+    cfg_port_set(ns, key, val);
+    P.flash_ok_nvs = f;
+}
 bool cfg_port_lock(void) { return true; }   // T8: settings lock — one thread in the model
 void cfg_port_unlock(void) {}
 bool cfg_port_flash_take(void) { return upd_port_flash_take(); }

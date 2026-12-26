@@ -19,7 +19,16 @@
  * question) is asked before the first transmission or after the window closes.
  * Decisions not in the spec text (all 🟡): "3000 ms after the last transmission" — from
  * the very last transmission of the exchange (including the state-wait frames); ESP_FW_STAT when the ESP module is silent — OK with
- * the flag "DSU1 invalid"; ESP_FW_APPLY earlier than 60 s after the previous refusal — detail 3; the OK reply of ESP_RESTART — DSU1. */
+ * the flag "DSU1 invalid"; ESP_FW_APPLY earlier than 60 s after the previous refusal — detail 3; the OK reply of ESP_RESTART — DSU1.
+ *
+ * 3.1.0 (T8, Ch-050; FRAMES.md 1.6 §4, ESP module 0.16.0 without compiled-in passwords):
+ *  - ESP_NET_SET op 4 — the admin password (layout of op 2); ESP_FACTORY_RESET — frame 11 op 5, only after the question on the
+ *    screen (ldr_espq.c), ESP_FACTORY_RESET_STAT — its state. Over Wi-Fi all three are refused (ldr_wifi.c wl_admit);
+ *  - every kind 11 write (op 1…5) is followed by ONE direct read of its reply (es_cfg_send): a refusal that writes nothing is
+ *    answered at once — BUSY_OTHER (another settings request is running in the ESP module: repeat), BAD_ARG, STATE, BUSY_*.
+ *    BAD_ARG to op 4 / op 5 from an ESP module that shows none of the DSC1 flags 7…9 is "not supported by this module firmware"
+ *    (older than 0.16.0). Without a direct reply the outcome is taken from the "state" as in 3.0.0;
+ *  - the DSC1 flags 7…9 pass to the PC inside ESP_STATE as they came (3.0.0 did the same: it copies DSC1 whole). */
 #include "ldr_esp.h"
 
 #define ES_MAGIC      0x314c5344u              /* "DSL1" */
@@ -53,7 +62,7 @@
 
 /* ESP module states and codes (FRAMES.md §2) */
 enum { MS_IDLE = 0, MS_RX = 1, MS_READY = 2, MS_APPLYING = 3, MS_FAILED = 4, MS_PROBE_RX = 5, MS_PROBE_OK = 6 };
-enum { MR_BUSY_FPGA = 1, MR_BAD_ARG = 15, MR_NOTHING = 14, MR_BUSY_UPDATE = 19 };
+enum { MR_BUSY_FPGA = 1, MR_BUSY_OTHER = 2, MR_STATE = 11, MR_BAD_ARG = 15, MR_NOTHING = 14, MR_BUSY_UPDATE = 19 };
 #define MF_TRIAL    1u
 #define MF_PROBE   (1u << 5)
 #define MF_FPGA    (1u << 4)
@@ -61,6 +70,17 @@ enum { MR_BUSY_FPGA = 1, MR_BAD_ARG = 15, MR_NOTHING = 14, MR_BUSY_UPDATE = 19 }
 #define CF_HOME     1u
 #define CF_AP_SET   2u
 #define CF_CHANGED (1u << 5)
+#define CF_ADMIN   (1u << 7)                   /* FRAMES 1.6: a valid admin password is stored */
+#define CF_NEVER   (1u << 8)                   /* the ESP module started NEVER SET UP */
+#define CF_LOCKED  (1u << 9)                   /* the ESP module started LOCKED */
+#define CF_NOLOGIN (1u << 10)                  /* FRAMES 1.7: the choice "no login" is stored (and no valid admin password) */
+#define CF_OPENAP  (1u << 11)                  /* the choice "open access point" is stored (and no valid access-point password) */
+/* any of them: the ESP module knows frame 11 op 4 and op 5 (a module set up without a login shows none of the flags 7…9) */
+#define CF_V16     (CF_ADMIN | CF_NEVER | CF_LOCKED | CF_NOLOGIN | CF_OPENAP)
+/* what the reset erases — the stored choices "no password" as well: a module set up without a password and without a home
+ * network shows none of the flags 0, 1, 7, and its reset is proved by the flags 10, 11 going away */
+#define CF_STORED  (CF_HOME | CF_AP_SET | CF_ADMIN | CF_NOLOGIN | CF_OPENAP)
+#define ES_NO_DIRECT 0xffffffffu               /* es_cfg_send: no valid direct reply */
 
 static struct {
 	u32 open;                                  /* no valid reply after the last transmission: the window may be open */
@@ -72,8 +92,10 @@ static struct {
 	u32 decl_n, decl_next;
 	u32 refused, t_end;                        /* there was a refusal or silence; when (for "not earlier than 60 s later") */
 	u32 dsf_due, dsf_turn;                     /* L4-S return 1 (S-2, M-4): DSF1 — with the first poll in the menu; the DSU1/DSF1 poll turn */
+	u32 rst_refused, rst_t_end;                /* 3.1.0: the reset question was refused or unanswered; when */
 } es;
 static struct esp_q eq;
+static struct esp_rq rq;                       /* 3.1.0: the "reset the module" question */
 static u32 es_reply[ES_READ_LEN / 4];
 static u8 es_dsu[ES_DSU1_LEN];
 
@@ -314,8 +336,9 @@ static int es_admit(uint16_t cmd, struct cmd_result *r)
 		return es_fail(r, E_STATE, ED_NOT_MENU, "factory mode or not in the menu (S8 5.3.2)");
 	if (es_env_busy())
 		return es_fail(r, E_BUSY, ED_BUSY, "busy: app start or FPGA load in progress");
-	if ((es_env_question() || eq.state == EQ_WAIT || eq.state == EQ_APPLYING) && cmd != C_ESP_STATE &&
-	    cmd != C_ESP_FW_STAT && cmd != C_ESP_KEY_RELEASE)   /* L4-B: "release the key" — also with a question on the screen */
+	if ((es_env_question() || eq.state == EQ_WAIT || eq.state == EQ_APPLYING || rq.state == RQ_WAIT || rq.state == RQ_SENDING) &&
+	    cmd != C_ESP_STATE && cmd != C_ESP_FW_STAT && cmd != C_ESP_FACTORY_RESET_STAT &&
+	    cmd != C_ESP_KEY_RELEASE)                  /* L4-B: "release the key" — also with a question on the screen */
 		return es_fail(r, E_BUSY, ED_BUSY, "busy: a question is on the screen");
 	return OK;
 }
@@ -378,15 +401,24 @@ static int es_no_nul_printable(const u8 *s, u32 n, int printable)
 	return 1;
 }
 
-/* Checks of cfg_set_home / cfg_set_ap_pass / cfg_frame11 (cfg_logic.c:25-56, 97-100) — before the frame. */
+/* Checks of cfg_set_home / cfg_set_ap_pass / cfg_frame11 (cfg_logic.c:25-56, 97-100) — before the frame.
+ * 3.1.0, op 4 (admin password; auth_logic.c auth_pass_check AUTH_K_ADMIN_FRAME): 8…63 bytes 0x21…0x7E — the rule of frame 11
+ * (FRAMES 1.7 §4; over HTTP the module takes 1…63). The module refuses no other value: neither the published first-setup password
+ * nor one equal to the access-point password (FRAMES 1.7: the user chooses), so the loader does not either. */
 static int es_net_ok(const u8 *p)
 {
-	u32 op = es_g32(p), sl = es_g32(p + 4), pl = es_g32(p + 8);
+	u32 op = es_g32(p), sl = es_g32(p + 4), pl = es_g32(p + 8), i;
 
 	if (sl > 32 || pl > 64)
 		return 0;
 	if (op == 1)
 		return sl >= 1 && es_no_nul_printable(p + 12, sl, 0) && (pl == 0 || pl >= 8) && es_no_nul_printable(p + 44, pl, 1);
+	if (op == 4) {
+		for (i = 0; i < pl; i++)
+			if (p[44 + i] < 0x21 || p[44 + i] > 0x7E)
+				return 0;
+		return pl >= 8 && pl <= 63;
+	}
 	return pl >= 8 && pl <= 63 && es_no_nul_printable(p + 44, pl, 1);
 }
 
@@ -396,14 +428,72 @@ static int es_name_is(const u8 *dsc, const u8 *s, u32 n)
 	return n < 36 && es_eq(dsc + 32, s, n) && dsc[32 + n] == 0;
 }
 
-/* op: 1, 2 — ESP_NET_SET (pl — request of 108 bytes), 3 — ESP_NET_FORGET. */
+/* 3.1.0. A kind 11 write (op 1…5) goes out once (class B), then: wait 2 ms, idle, ONE direct read — as ESP_RESTART. A refusal
+ * that writes nothing to NVS is answered at once and is read here; a write takes tens of ms, the read then gets nothing valid (the
+ * ESP module takes the two transmissions from its queue when it is done) and the outcome comes from the "state", as in 3.0.0.
+ * -> the result of the ESP module (0 … 19) with its DSC1 in es_reply and the window closed, or ES_NO_DIRECT (window as es.open
+ * says). The frame buffer is wiped whole (the password of op 1, 2, 4). */
+static u32 es_cfg_send(const u8 *pl, u32 n, u32 op)
+{
+	int ok = es_xchg(ES_T_CFG, pl, n, ES_DSC1, ES_WAIT_MAX_US, ES_READ_LEN);
+
+	es_wipe((volatile u8 *)es_port_fbuf(), ES_FBUF_BYTES);
+	return ok && es_reply[2] == op ? es_reply[3] : ES_NO_DIRECT;
+}
+
+/* Is the running version of the ESP module (DSU1 +108, "A.B.C…") at least 0.16.0 — the first one that knows frame 11 op 4 and 5?
+ * -> 1 yes, 0 no, -1 the text is not three numbers. */
+static int es_run_ge_0160(void)
+{
+	const u8 *s = es_dsu + 108;
+	u32 v[3], i, k = 0;
+
+	for (i = 0; i < 3; i++) {
+		if (k >= 31 || s[k] < '0' || s[k] > '9')
+			return -1;
+		for (v[i] = 0; k < 31 && s[k] >= '0' && s[k] <= '9'; k++)
+			v[i] = v[i] < 100000u ? v[i] * 10u + (s[k] - '0') : v[i];
+		if (i < 2 && s[k++] != '.')
+			return -1;
+	}
+	return v[0] > 0 || v[1] >= 16;
+}
+
+/* A refusal read directly from the ESP module after a kind 11 write. of — the DSC1 flags before the frame.
+ * BAD_ARG to op 4 (return 1 of A5, N-2): from 0.16.0 it means "the value is refused" — also right after a reset, when none of
+ * the flags 7…11 is set; from an older module — "unknown op". 0.16.0 as it is refuses no value that es_net_ok lets through
+ * (FRAMES 1.7 §4); the branch stays for a module with a stricter rule.
+ * Told apart by the flags, then by the running version; neither says — a text that is true for both. */
+static int es_cfg_refused(struct cmd_result *r, u32 op, u32 c, u32 of)
+{
+	if (c == MR_BAD_ARG && op == 4 && !(of & CF_V16)) {
+		int ge = es_run_ge_0160();
+
+		if (ge < 0)
+			return es_fail(r, E_UNSUPPORTED, ED_SETUP_UNSUPPORTED, "refused: module older than 0.16.0, or it refused the value");
+		if (!ge)
+			return es_fail(r, E_UNSUPPORTED, ED_SETUP_UNSUPPORTED, "not supported by this module firmware (needs 0.16.0 or newer)");
+	}                                          /* op 5 does not come here: its result goes into the RST block (ldr_esp_rst_send) */
+	if (c == MR_BUSY_OTHER)
+		return es_fail(r, E_BUSY, ED_MODULE | MR_BUSY_OTHER, "BUSY_OTHER: module busy with another request - try again");
+	/* STATE (FRAMES 1.6 §4): op 4 — no stored access-point password (never set up, locked, or reset and not restarted);
+	 * op 1 — never set up, or reset and not restarted. */
+	if (c == MR_STATE && op == 4)
+		return es_fail(r, E_STATE, ED_MODULE | MR_STATE, "STATE: set the access-point password first (op 2)");
+	if (c == MR_STATE && op == 1)
+		return es_fail(r, E_STATE, ED_MODULE | MR_STATE, (of & CF_V16) ? "STATE: set the module passwords first (op 2, op 4)"
+		                                                               : "STATE: restart the module first (it was reset)");
+	return es_mod_fail(r, c);
+}
+
+/* op: 1, 2, 4 — ESP_NET_SET (pl — request of 108 bytes), 3 — ESP_NET_FORGET. */
 static u8 es_cfg_old[ES_DSC1_LEN];             /* DSC1 before ESP_NET_SET/FORGET — at file level (L4-S return 1, S-1: MEM_READ) */
 
 static int es_cfg(struct cmd_result *r, u32 op, const u8 *pl, u32 n)
 {
 	u8 *old = es_cfg_old;
 	u8 *o = r->out;
-	u32 st, fl, nf, of;
+	u32 st, fl, nf, of, c;
 
 	if (!es_read_dsu()) {
 		es_settle();
@@ -419,7 +509,15 @@ static int es_cfg(struct cmd_result *r, u32 op, const u8 *pl, u32 n)
 		es_settle();
 		return es_fail(r, E_STATE, ED_NO_ANSWER, "no valid answer from the ESP module");
 	}
-	es_send_once(ES_T_CFG, pl, n);
+	of = es_g32(old + 16);
+	c = es_cfg_send(pl, n, op);
+	if (c != ES_NO_DIRECT && c)
+		return es_cfg_refused(r, op, c, of);
+	if (c == 0 && op == 4) {                       /* the ESP module itself says "stored" (a write that took under 2 ms) */
+		es_cpy(o, (const u8 *)es_reply, ES_DSC1_LEN);
+		r->out_len = ES_DSC1_LEN;
+		return OK;
+	}
 	es_sleep_ms(ES_B_PAUSE_MS);
 	if (!es_wait_state(ES_T_CFG)) {
 		es_settle();
@@ -427,9 +525,16 @@ static int es_cfg(struct cmd_result *r, u32 op, const u8 *pl, u32 n)
 	}
 	es_cpy(o, (const u8 *)es_reply, ES_DSC1_LEN);
 	nf = es_g32(o + 16);
-	of = es_g32(old + 16);
 	r->out_len = ES_DSC1_LEN;
-	if (op == 1) {
+	if (op == 4) {
+		/* No direct reply: the ESP module was writing (or the frame was lost). Proof of the write — a flag that changed:
+		 * "admin password stored" 0 -> 1, or "changed since the start" 0 -> 1 with the password stored. Both already 1 —
+		 * a replaced password is not visible in DSC1 (the PC logs in with it after the restart). */
+		if ((nf & CF_ADMIN) && (!(of & CF_ADMIN) || !(of & CF_CHANGED)) && (nf & CF_CHANGED))
+			return OK;
+		if ((of & CF_ADMIN) && (of & CF_CHANGED) && (nf & CF_ADMIN))
+			return es_fail(r, E_STATE, ED_UNVERIFIED, "admin password was already set: result not visible");
+	} else if (op == 1) {
 		u32 sl = es_g32(pl + 4);
 		if ((of & CF_HOME) && es_name_is(old, pl + 12, sl))
 			return es_fail(r, E_STATE, ED_UNVERIFIED, "network name was already set: result not visible");
@@ -452,7 +557,7 @@ static int es_cmd_net_set(const u8 *p, u32 n, struct cmd_result *r)
 	if (n != ES_REQ_CFG)
 		return es_fail(r, E_BAD_LEN, ED_BAD_REQ, "ESP_NET_SET: 108 bytes");
 	op = es_g32(p);
-	if ((op != 1 && op != 2) || !es_net_ok(p))
+	if ((op != 1 && op != 2 && op != 4) || !es_net_ok(p))
 		return es_fail(r, E_BAD_ARG, ED_BAD_REQ, "ESP_NET_SET: field out of range");
 	return es_cfg(r, op, p, n);
 }
@@ -462,6 +567,132 @@ static int es_settled_fail(struct cmd_result *r, u32 detail, const char *text)
 {
 	es_settle();
 	return es_fail(r, E_STATE, detail, text);
+}
+
+/* ---- 3.1.0: reset of the ESP module to NEVER SET UP (frame 11 op 5) — only after the question on the screen ----
+ * RST block (80 bytes): +0 u8 state (RQ_*), +1 u8 seconds left, +2 u8 channel (always 0, USB), +3 u8 flags (RQF_*), +4 u8 reason
+ * (state 7 — detail; state 6 — result of the ESP module, 255 — the settings are still stored and no result was read), +5 u8 phase
+ * (0 waiting for a free screen, 1 question shown), +6, +7 0, +8 DSC1 (72; zeros without RQF_DSC1). */
+static int es_rst_block(struct cmd_result *r, u32 now)
+{
+	u8 *o = r->out;
+	u32 i;
+
+	for (i = 0; i < ESP_RST_LEN; i++)
+		o[i] = 0;
+	o[0] = (u8)rq.state;
+	if (rq.state == RQ_WAIT)
+		ldr_q_rst_view(now, &o[1], &o[5]);
+	o[2] = (u8)CH_USB;
+	o[3] = (u8)rq.flags;
+	o[4] = (u8)rq.reason;
+	if (rq.flags & RQF_DSC1)
+		es_cpy(o + 8, rq.dsc, ES_DSC1_LEN);
+	r->out_len = ESP_RST_LEN;
+	return OK;
+}
+
+/* ESP_FACTORY_RESET: the request. Sends nothing that changes the ESP module: reads its state and posts the question. */
+static int es_cmd_rst(struct cmd_result *r, u32 now)
+{
+	struct esp_rq keep;
+	u32 st, fl;
+
+	if (es.rst_refused && now - es.rst_t_end < ES_COOLDOWN_MS)
+		return es_fail(r, E_STATE, ED_COOLDOWN, "declined or unanswered less than 60 s ago");
+	if (!es_read_dsu())
+		return es_settled_fail(r, ED_NO_ANSWER, "no valid answer from the ESP module");
+	st = es_dw(4);
+	fl = es_dw(8);
+	if (st == MS_RX || st == MS_READY || st == MS_APPLYING || (fl & MF_TRIAL))
+		return es_mod_fail(r, MR_BUSY_UPDATE);
+	if (fl & MF_FPGA)
+		return es_mod_fail(r, MR_BUSY_FPGA);
+	if (!es_read_dsc(es_cfg_old))
+		return es_settled_fail(r, ED_NO_ANSWER, "no valid answer from the ESP module");
+	es_cpy((u8 *)&keep, (const u8 *)&rq, sizeof rq);
+	rq.state = RQ_WAIT;
+	rq.reason = 0;
+	rq.flags = RQF_DSC1;
+	es_cpy(rq.dsc, es_cfg_old, ES_DSC1_LEN);
+	if (ldr_q_rst_post(now)) {
+		es_cpy((u8 *)&rq, (const u8 *)&keep, sizeof rq);
+		return es_fail(r, E_BUSY, ED_BUSY, "busy: the question cannot be shown now");
+	}
+	return es_rst_block(r, now);
+}
+
+static const struct esp_rq *ldr_esp_rst_q(void) { return &rq; }
+
+static void ldr_esp_rst_confirmed(void)
+{
+	if (rq.state == RQ_WAIT)
+		rq.state = RQ_SENDING;
+}
+
+static u32 es_rst_end(u32 st, u32 reason)
+{
+	rq.state = st;
+	rq.reason = reason;
+	es_settle();
+	es.poll_t = es_port_ms();
+	return st;
+}
+
+static u32 ldr_esp_rst_send(u32 now)
+{
+	static const u8 f[16] = { 5 };              /* frame len 16: op 5, the rest 0 (FRAMES 1.6 §4) */
+	u32 st, fl, of, nf, c;
+
+	(void)now;
+	if (rq.state != RQ_SENDING)                /* only after ldr_esp_rst_confirmed (confirmation on the screen) */
+		return rq.state;
+	es_settle();
+	if (es_env_mode() != LDR_MENU)
+		return es_rst_end(RQ_FAIL_COND, ED_NOT_MENU);
+	if (es_env_busy())
+		return es_rst_end(RQ_FAIL_COND, ED_BUSY);
+	if (!es_read_dsu())
+		return es_rst_end(RQ_FAIL_COND, ED_NO_ANSWER);
+	st = es_dw(4);
+	fl = es_dw(8);
+	if (st == MS_RX || st == MS_READY || st == MS_APPLYING || (fl & MF_TRIAL))
+		return es_rst_end(RQ_FAIL_MODULE, MR_BUSY_UPDATE);   /* what the ESP module would return */
+	if (fl & MF_FPGA)
+		return es_rst_end(RQ_FAIL_MODULE, MR_BUSY_FPGA);
+	if (!es_read_dsc(rq.dsc)) {
+		rq.flags = 0;
+		return es_rst_end(RQ_FAIL_COND, ED_NO_ANSWER);
+	}
+	rq.flags = RQF_DSC1;
+	of = es_g32(rq.dsc + 16);
+	c = es_cfg_send(f, 16, 5);                 /* the only place where "reset" goes to the ESP module */
+	if (c != ES_NO_DIRECT) {
+		es_cpy(rq.dsc, (const u8 *)es_reply, ES_DSC1_LEN);
+		rq.flags |= RQF_AFTER;
+		return es_rst_end(c ? RQ_FAIL_MODULE : RQ_DONE, c);
+	}
+	es_sleep_ms(ES_B_PAUSE_MS);
+	if (!es_wait_state(ES_T_CFG))
+		return es_rst_end(RQ_UNVERIFIED, 0);
+	es_cpy(rq.dsc, (const u8 *)es_reply, ES_DSC1_LEN);
+	rq.flags |= RQF_AFTER;
+	nf = es_g32(rq.dsc + 16);
+	if (nf & CF_STORED)                        /* something is still stored: not done (or stopped at an erase error) */
+		return es_rst_end(RQ_FAIL_MODULE, RQ_NOT_VISIBLE);
+	if (of & CF_STORED)                        /* it was stored and is gone */
+		return es_rst_end(RQ_DONE, 0);
+	return es_rst_end(RQ_UNVERIFIED, 0);       /* nothing was stored before either: the state proves nothing */
+}
+
+/* Operator refusal (RQ_DECLINED) or silence for 60 s (RQ_TIMEOUT). Nothing was sent to the ESP module and nothing is sent now. */
+static void ldr_esp_rst_refused(u32 state, u32 now)
+{
+	if (rq.state != RQ_WAIT || (state != RQ_DECLINED && state != RQ_TIMEOUT))
+		return;
+	rq.state = state;
+	es.rst_refused = 1;
+	es.rst_t_end = now;
 }
 
 static int es_cmd_begin(const u8 *p, u32 n, struct cmd_result *r, u32 now)
@@ -586,6 +817,12 @@ static int es_cmd_confirm(struct cmd_result *r, u32 now)
 		return es_settled_fail(r, ED_NO_ANSWER, "no valid answer from the ESP module");
 	if (!(es_dw(8) & MF_TRIAL))
 		return es_mod_fail(r, MR_NOTHING);
+	/* 3.1.0 (FRAMES 1.6, return 2 of A2): a trial firmware that started LOCKED answers STATE to "confirm" — nobody could log in
+	 * to it. Seen in DSC1 (flag 9) before the frame: nothing is sent. DSC1 not read — as 3.0.0 (the outcome by the state). */
+	if (es_class_a(ES_T_CFG, es_zero16, 16, ES_DSC1) && (es_reply[4] & CF_LOCKED))
+		return es_fail(r, E_STATE, ED_LOCKED, "module is LOCKED: not confirmed, old firmware returns in 300 s");
+	if (es.open)
+		es_wait_state(ES_T_UPD);                   /* DSC1 not read: close the window before the class B frame */
 	es_cpy(rv, es_dsu + 108, 32);
 	rl = es_dw(9);
 	rc = es_dw(10);
@@ -812,8 +1049,8 @@ static void ldr_esp_poll(u32 now)
 {
 	u32 lv;
 
-	if (!ldr_esp_nor_free(now) || eq.state == EQ_WAIT || eq.state == EQ_APPLYING || es_env_mode() != LDR_MENU ||
-	    es_env_busy() || es_env_question())
+	if (!ldr_esp_nor_free(now) || eq.state == EQ_WAIT || eq.state == EQ_APPLYING || rq.state == RQ_WAIT ||
+	    rq.state == RQ_SENDING || es_env_mode() != LDR_MENU || es_env_busy() || es_env_question())
 		return;
 	if (es.poll_on && (int32_t)(now - es.poll_t) < (int32_t)(es.poll_fails >= ES_POLL_FAILS ? ES_POLL_SLOW_MS : ES_POLL_MS))
 		return;                                /* signed: poll_t (es_port_ms after a command) may be later than the tick's now */
@@ -914,8 +1151,26 @@ static int es_dispatch(uint16_t cmd, const u8 *p, u32 n, struct cmd_result *r, u
 		return n ? es_fail(r, E_BAD_LEN, ED_BAD_REQ, "empty request") : es_cmd_cancel(r, now);
 	case C_ESP_KEY_RELEASE:                    /* L4-B */
 		return n ? es_fail(r, E_BAD_LEN, ED_BAD_REQ, "empty request") : es_cmd_key_release(r);
+	case C_ESP_FACTORY_RESET:                  /* 3.1.0: the request — the question on the screen */
+		return n ? es_fail(r, E_BAD_LEN, ED_BAD_REQ, "empty request") : es_cmd_rst(r, now);
+	case C_ESP_FACTORY_RESET_STAT:             /* 3.1.0: no exchange with the ESP module */
+		return n ? es_fail(r, E_BAD_LEN, ED_BAD_REQ, "empty request") : es_rst_block(r, now);
 	}
 	return E_UNKNOWN_CMD;
+}
+
+/* Copies of an ESP_NET_SET request (password of op 1, 2, 4). */
+static void es_wipe_request(const u8 *p, u32 n)
+{
+	es_wipe((volatile u8 *)p, n);              /* p points into lin (proto.c) — wiped through a non-const pointer */
+	es_wipe((volatile u8 *)es_port_fbuf(), ES_FBUF_BYTES);
+	es_env_wipe_secret();
+}
+
+static void ldr_esp_refused_early(uint16_t cmd, const u8 *p, u32 n)
+{
+	if (cmd == C_ESP_NET_SET)
+		es_wipe_request(p, n);
 }
 
 static int proto_esp_cmd(uint16_t cmd, const u8 *p, u32 n, struct cmd_result *r, u32 now)
@@ -923,11 +1178,8 @@ static int proto_esp_cmd(uint16_t cmd, const u8 *p, u32 n, struct cmd_result *r,
 	int st = es_dispatch(cmd, p, n, r, now);
 
 	es_settle();                               /* S-7: the PC reply — only with the window closed */
-	if (cmd == C_ESP_NET_SET) {                /* request copies — wiped on any exit */
-		es_wipe((volatile u8 *)p, n);          /* p points into lin (proto.c) — wiped through a non-const pointer */
-		es_wipe((volatile u8 *)es_port_fbuf(), ES_FBUF_BYTES);
-		es_env_wipe_secret();
-	}
+	if (cmd == C_ESP_NET_SET)                  /* request copies — wiped on any exit */
+		es_wipe_request(p, n);
 	es.poll_t = es_port_ms();
 	es.poll_on = 1;
 	return st;

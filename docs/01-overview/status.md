@@ -13,7 +13,7 @@ verified** = not tested anywhere.
 | Part | State | Numbers | Verified on |
 |---|---|---|---|
 | Stage 0 in the stock firmware | works | waits about 1.6 s (60 frames) for a touch; touch keeps the stock firmware; missing, empty, truncated or wrong-sum loader file is skipped | 1 unit; file checks PC model only |
-| Loader 3.0.0 (menu with tiles, "i" panel and one-touch start, app folders, firmware variants, PC link over USB and Wi-Fi, self-update with on-screen confirmation) | works | 142 848 bytes; self-update done 8 times over Wi-Fi, among them 2.6.0 → 3.0.0 twice and 3.0.0 → 2.6.0 once; twice over USB with earlier versions; Service and the scope app started from the 3.0.0 menu; 2 s hold and `Cancel` checked; "Standard" verified with 2.4.0 | 1 unit |
+| Loader 3.1.0 (menu with tiles, "i" panel and one-touch start, app folders, firmware variants, PC link over USB and Wi-Fi, self-update with on-screen confirmation, reset of the ESP module with a question on the screen) | works | 146 408 bytes; self-update done 9 times over Wi-Fi, among them 2.6.0 → 3.0.0 twice, 3.0.0 → 2.6.0 once and 3.0.0 → 3.1.0 once; twice over USB with earlier versions; Service and the scope app started from the 3.0.0 menu; 2 s hold and `Cancel` checked; "Standard" started from 3.1.0; module reset: "Reset" held once, "Cancel" once | 1 unit |
 | Firmware variants from the menu ([03-loader](../03-loader/patched-firmware.md)) | works | the clean factory program, "Factory + MCP10", "Factory + LCR meter" started from RAM; NOR unchanged | 1 unit |
 | Service app 1.0 ([03-loader/service.md](../03-loader/service.md)) | works | 7 checks; flash backup to the disk and over USB, two equal reads in 1.8 s; calibration restore: the whole 2 MB flash equal to the backup afterwards; recovery mode (FEL) entered twice, left once by the PC program and once by the power button, flash unchanged | 1 unit; a power cut during a restore PC model only |
 | ESP module firmware (Wi-Fi, FPGA design load over JTAG, power key, CPU reset, fan) | works | design load 2.8–3.8 s (444 426 bytes); Wi-Fi UDP data 8.36–8.47 MB/s with a good signal; SPI link to the CPU 3 min / 1.5 GB without CRC errors; after a CPU reset back in the loader in 8 s; all measured with firmware 0.15.0 | 1 unit |
@@ -59,6 +59,6 @@ Details: [05-scope/performance.md](../05-scope/performance.md).
 
 | What | Known from | Page |
 |---|---|---|
-| The time the loader 3.0.0 menu needs to draw a screen | not measured ❓ | [03-loader/README.md](../03-loader/README.md#known-limits) |
+| The time the loader menu (3.0.0 and 3.1.0) needs to draw a screen | not measured ❓ | [03-loader/README.md](../03-loader/README.md#known-limits) |
 | FEL mode with the case open, for a device that does not start | verified by masterbender on another unit ([issue 1](https://github.com/mykobzar/dpos350p-mcp/issues/1)) | [recovery.md](recovery.md#when-the-device-does-not-boot-at-all) |
 | RADIO: sensitivity in dBµV, audio output, a second unit, another place | not measured ❓ | [07-radio/known-issues.md](../07-radio/known-issues.md) |

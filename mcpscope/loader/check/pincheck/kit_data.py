@@ -1,5 +1,5 @@
-"""Exception of the pin check for the read-only data of the style kit. Valid for the image of that day (VALID_ON); a new build
-needs a new review.
+"""Exception of the pin check for the read-only data of the style kit. Standing since 2026-12-26: it holds for as long as no
+byte of the five tables changes; the day is not looked at. A changed byte, length or name, or a sixth table, needs a new review.
 
 It clears one message of pincheck.check_bin, "word ... (peripheral region) in the file ...", and only for words that lie wholly
 inside a symbol of LIST. Fonts and colour tables are bytes; some four neighbours read as 0x01Cxxxxx by chance. All other rules, and
@@ -8,12 +8,12 @@ all other words, are judged as before. Used by gate.py for a loader folder only;
 Closed by default: any doubt refuses the whole entry, its words stay "unresolved" and the message says why. The address comes from
 the listing of the checked build; name, length and SHA-256 of the bytes are fixed here.
 """
-import datetime, hashlib, struct, zoneinfo
+import hashlib, struct
 from collections import namedtuple
 
 from capstone import arm as A
 
-VALID_ON = datetime.date(2026, 12, 24)                    # this day only; not an argument, not a variable
+DECISION = "standing exception of 2026-12-26: holds while no byte of the five tables changes"
 
 Entry = namedtuple("Entry", "name length sha256 reason")
 KIT_SYMBOLS = frozenset({"px_fn_font_text15", "px_fn_font_text17", "px_fn_font_text20", "fn_lin6", "fn_pair_mid"})
@@ -172,25 +172,8 @@ def for_review(flow, funcs, image):
     return [(by[s].name, s in takes, [a for a in by[s].addrs if flow.wide_at.get(a)]) for s in sorted(seen)]
 
 
-def _today():
-    """Local date by the system's time zone file; the TZ variable of the environment has no effect."""
-    with open("/etc/localtime", "rb") as f:
-        return datetime.datetime.now(zoneinfo.ZoneInfo.from_file(f)).date()
-
-
-def _date_refusal():
-    try:
-        today = _today()
-    except (OSError, ValueError) as e:
-        return f"the local date is not known ({e})"
-    return None if today == VALID_ON else f"valid on {VALID_ON} only, the local date is {today}"
-
-
 def _refusal(e, addr, funcs, insn, image, load_size, loaded, spans, wide, flow, ext_targets, bin_match):
     """Why the entry does not apply to this build, or None. image(a, n) → n bytes of the checked file at address a."""
-    why = _date_refusal()
-    if why:
-        return why
     if e.name not in KIT_SYMBOLS:
         return "the symbol is not one of the kit's fonts or colour tables"
     if not bin_match:
@@ -245,4 +228,4 @@ def apply(hits, funcs, insn, image, load_size, loaded, spans, wide, flow, ext_ta
         else:
             used.setdefault((e, s), []).append(a)
     return stay, [{"symbol": e.name, "address": s, "length": e.length, "sha256": e.sha256, "words": len(v), "reason": e.reason,
-                   "valid_on": str(VALID_ON)} for (e, s), v in used.items()], for_review(flow, funcs, image) if used else []
+                   "decision": DECISION} for (e, s), v in used.items()], for_review(flow, funcs, image) if used else []

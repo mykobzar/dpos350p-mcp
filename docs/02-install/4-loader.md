@@ -16,11 +16,11 @@ files of this repository. Both leave the same files on the disk.
 
 ## Way A: copy the starter pack
 
-The starter pack is one zip archive, `dpos350p-starter-3.0.0.zip`. Its content is laid out as on the device disk:
+The starter pack is one zip archive, `dpos350p-starter-3.1.0.zip`. Its content is laid out as on the device disk:
 
 | In the archive | What it is |
 |---|---|
-| `DPOSMCP.BIN` | the loader 3.0.0, the same file as `release/loader/DPOSMCP.BIN` |
+| `DPOSMCP.BIN` | the loader 3.1.0, the same file as `release/loader/DPOSMCP.BIN` |
 | `apps/SERVICE/` | the app Service 1.0, the same files as `release/SERVICE/` ([../03-loader/service.md](../03-loader/service.md)) |
 | `STARTER.TXT` | these steps in short and the sha256 of every file. It does not have to be on the device and does no harm there |
 
@@ -31,8 +31,8 @@ How each PC action below is done on your system: [windows.md](windows.md#copy-th
 
 1. Download the archive from step 3 of the [browser page](https://mykobzar.github.io/dpos350p-mcp/). To check the
    download, choose the archive under "Check a file" on that page. Expected:
-   `This is the starter pack dpos350p-starter-3.0.0.zip (loader 3.0.0 and Service 1.0).`
-2. Unpack the archive on the PC. If the PC makes a folder named `dpos350p-starter-3.0.0`, the things to copy are
+   `This is the starter pack dpos350p-starter-3.1.0.zip (loader 3.1.0 and Service 1.0).`
+2. Unpack the archive on the PC. If the PC makes a folder named `dpos350p-starter-3.1.0`, the things to copy are
    inside that folder.
 3. Power the device on and open **System → "USB connect"**. Connect the cable. The device's disk appears on the PC.
 4. Copy the file `DPOSMCP.BIN` and the folder `apps` to the **top level** of that disk, not into a folder.
@@ -52,7 +52,7 @@ How each PC action below is done on your system: [windows.md](windows.md#copy-th
    the program itself before it starts the app. Eject the disk again.
 7. Leave "USB connect" on the device screen, unplug the cable, and power off and on **without touching the screen**.
 8. Expected: the stock screen appears first. After about 1.6 s stage 0 starts the loader, and the **loader menu**
-   appears, with `Loader 3.0.0` in its top left corner and the tiles "Standard" and "Service"
+   appears, with `Loader 3.1.0` in its top left corner and the tiles "Standard" and "Service"
    ([../03-loader/menu.md](../03-loader/menu.md)). One touch on a tile starts it.
 
 ### What happens if the copy was not complete
@@ -73,7 +73,7 @@ In each of these cases copy the files again.
 
 ### 1. Check the loader file
 
-Use the prebuilt loader 3.0.0, `release/loader/DPOSMCP.BIN`, or your own build
+Use the prebuilt loader 3.1.0, `release/loader/DPOSMCP.BIN`, or your own build
 ([../08-develop/loader-build.md](../08-develop/loader-build.md)).
 
 ```sh
@@ -109,7 +109,7 @@ If the hash of your own build differs, your toolchain or sources differ. Do not 
    says nothing about the file on the device. If it differs, copy the file again; do not start the device with it.
 4. Leave "USB connect" on the device screen, unplug the cable, and power off and on **without touching the screen**.
 5. Expected: the stock screen appears first. After about 1.6 s stage 0 starts the loader, and the **loader menu**
-   appears, with `Loader 3.0.0` in its top left corner ([../03-loader/menu.md](../03-loader/menu.md)).
+   appears, with `Loader 3.1.0` in its top left corner ([../03-loader/menu.md](../03-loader/menu.md)).
    One touch on a tile starts it.
 
 This way installs the loader only. Add Service with the installer ([../03-loader/service.md](../03-loader/service.md)),

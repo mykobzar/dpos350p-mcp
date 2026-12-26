@@ -18,6 +18,7 @@ int mod_window_risk(void);
 
 static struct {
 	u32 c7, c7_where, wipes, seq, sub_us, tx_frames, apply_frames;
+	u32 rst_frames;                        /* 3.1.0: frames 11 op 5 "reset" that went out onto the bus */
 	u32 last_free, want_nor;               /* menu tick: NOR free at the action point; an action waits (no polling) */
 } ep;
 static u32 ep_fbuf[ES_FBUF_BYTES / 4];
@@ -85,6 +86,8 @@ static int es_port_tx(const u32 *buf, u32 bytes)
 	ep.tx_frames++;
 	if (bytes >= 32 && buf[0] == 0x314c5344u && buf[2] == 10u && b[16] == 2 && !b[17] && !b[18] && !b[19])
 		ep.apply_frames++;                     /* frame 10 op 2 "apply" went out onto the bus */
+	if (bytes >= 32 && buf[0] == 0x314c5344u && buf[2] == 11u && b[16] == 5 && !b[17] && !b[18] && !b[19])
+		ep.rst_frames++;
 	return 0;
 }
 static int es_port_rx(u32 *buf, u32 bytes)
@@ -115,6 +118,8 @@ static void ep_reset_loader(void)              /* loader restarted: memory of ld
 {
 	memset(&es, 0, sizeof es);
 	memset(&eq, 0, sizeof eq);
+	memset(&rq, 0, sizeof rq);
+	memset(&rqa, 0, sizeof rqa);
 	memset(es_reply, 0, sizeof es_reply);
 	memset(es_dsu, 0, sizeof es_dsu);
 	memset(ep_fbuf, 0, sizeof ep_fbuf);

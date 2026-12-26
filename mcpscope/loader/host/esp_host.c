@@ -34,6 +34,7 @@ static struct {
 	u32 c7, c7_where;
 	u32 wipes, bus_on, bus_off, seq;
 	u32 q_active, q_refuse, q_posts, q_ch, q_t;
+	u32 rst_posts;                         /* 3.1.0: the "reset the module" question was posted */
 	u32 out_len;
 	u8 out[16 + MAX_RESP + 4];
 	u32 tx_frames, tx_bytes_max;
@@ -105,6 +106,17 @@ static void ldr_q_esp_view(u32 now, u8 *secs_left, u8 *phase)
 	*phase = 1;
 }
 
+/* 3.1.0: the "reset the module" question (model; the real screen part — src/ldr_espq.c, tests test_l2int.py) */
+static int ldr_q_rst_post(u32 now)
+{
+	if (h.q_refuse) return 1;
+	h.q_active = 1;
+	h.rst_posts++;
+	h.q_t = now;
+	return 0;
+}
+static void ldr_q_rst_view(u32 now, u8 *secs_left, u8 *phase) { ldr_q_esp_view(now, secs_left, phase); }
+
 /* ---- L4-B: the loader's "key pressed" record (model; the real one — src/ldr_key.c, tests test_l4b_key.py) ---- */
 static int ldr_key_held(void) { return (int)h.key_held; }
 static int ldr_key_asking(void) { return (int)h.key_asking; }
@@ -134,6 +146,7 @@ void h_reset_loader(void)                  /* loader restarted (REBOOT): memory 
 {
 	memset(&es, 0, sizeof es);
 	memset(&eq, 0, sizeof eq);
+	memset(&rq, 0, sizeof rq);
 	memset(es_reply, 0, sizeof es_reply);
 	memset(es_dsu, 0, sizeof es_dsu);
 	memset(h_fbuf, 0, sizeof h_fbuf);
@@ -189,6 +202,13 @@ int h_nor_free(void) { int f = ldr_esp_nor_free(es_port_ms()); if (f) c7(8); ret
 u32 h_q_confirm(void) { u32 r; h.q_active = 0; ldr_esp_q_confirmed(); r = ldr_esp_apply_send(es_port_ms()); c7(9); return r; }
 u32 h_apply_only(void) { u32 r = ldr_esp_apply_send(es_port_ms()); c7(9); return r; }
 void h_q_refused(u32 st) { h.q_active = 0; ldr_esp_q_refused(st, es_port_ms()); c7(10); }
+/* 3.1.0: the same for "reset the module" — like rstq_tick: ldr_esp_rst_confirmed, then ldr_esp_rst_send. h_rst_send_only — the send
+ * without the confirmation (nothing may go to the ESP module). */
+u32 h_rst_confirm(void) { u32 r; h.q_active = 0; ldr_esp_rst_confirmed(); r = ldr_esp_rst_send(es_port_ms()); c7(12); return r; }
+u32 h_rst_send_only(void) { u32 r = ldr_esp_rst_send(es_port_ms()); c7(12); return r; }
+void h_rst_refused(u32 st) { h.q_active = 0; ldr_esp_rst_refused(st, es_port_ms()); c7(13); }
+u32 h_rst_posts(void) { return h.rst_posts; }
+u32 h_rst_state(void) { return rq.state; }
 
 /* Loader state for tests. */
 enum { H_C7 = 0, H_C7_WHERE, H_WIPES, H_BUS_ON, H_BUS_OFF, H_Q_POSTS, H_Q_CH, H_Q_ACTIVE, H_OPEN, H_POLL_FAILS, H_EQ_STATE,
@@ -239,6 +259,8 @@ u32 h_scan(const u8 *pat, u32 m)
 	r |= (u32)has((const u8 *)&eq, sizeof eq, pat, m) << 4;
 	r |= (u32)has(tx, sizeof tx, pat, m) << 5;
 	r |= (u32)has(last.pl, sizeof last.pl, pat, m) << 6;
+	r |= (u32)has((const u8 *)&rq, sizeof rq, pat, m) << 7;          /* 3.1.0: the reset question record */
+	r |= (u32)has(es_cfg_old, sizeof es_cfg_old, pat, m) << 8;
 	return r;
 }
 u32 h_lin_n(void) { return lin_n; }

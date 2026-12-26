@@ -128,7 +128,7 @@ def do(a, check):
           f"PIO write sites {len(pc['stores'])}; discrepancies {len(pc['mismatches'])}; unresolved {len(pc['unresolved'])} "
           f"(of them awaiting decision: {len(pend)}); calls outside the listing {len(pc['ext_calls'])}")
     for x in pc.get("exceptions", []):
-        print(f"  EXCEPTION used, valid on {x['valid_on']} only: {x['symbol']} at {x['address']:08x}, {x['length']} bytes, "
+        print(f"  EXCEPTION used ({x['decision']}): {x['symbol']} at {x['address']:08x}, {x['length']} bytes, "
               f"sha256 {x['sha256']}: {x['words']} data words cleared; {x['reason']}")
     if pc.get("kit_review"):
         n = sum(len(v) for _, _, v in pc["kit_review"])

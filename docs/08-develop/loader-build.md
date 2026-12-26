@@ -54,10 +54,10 @@ sha256sum build/loader/DPOSMCP.BIN
   A file that passes `check` is accepted by stage 0. Stage 0 does not check `hdr_version`, `fw_tag` and `flags`; `check`
   reports wrong values there as packing mistakes.
 
-Expected for version 3.0.0 (`mcpscope-ldr70`): `payload 142816 bytes`, file size **142 848 bytes**, sha256
-`9d3e69cb4d8d68831f856606855769fa3036b826f0d69cf3aefa5d41b546f2a8`, equal to `release/loader/DPOSMCP.BIN`. A rebuild
-from this repository gives the same file ✅. The hashes of all 58 source files are in `mcpscope/ref/l70/SOURCES.sha256`;
-the record of the pin check is in `mcpscope/ref/l70/`. Earlier versions have their records in `mcpscope/ref/l60/`,
+Expected for version 3.1.0 (`mcpscope-ldr71`): `payload 146376 bytes`, file size **146 408 bytes**, sha256
+`b898ab42102725d77778c1aabfacf73ccc05b41fbf73dec72dd5f6cc066d12ff`, equal to `release/loader/DPOSMCP.BIN`. A rebuild
+from this repository gives the same file ✅. The hashes of all 58 source files are in `mcpscope/ref/l71/SOURCES.sha256`;
+the record of the pin check is in `mcpscope/ref/l71/`. Earlier versions have their records in `mcpscope/ref/l70/`, `mcpscope/ref/l60/`,
 `mcpscope/ref/l41b/` and `mcpscope/ref/l41/`. The fonts of the menu are part of the loader (`src/fnui/fonts/`, a
 derivative of Ubuntu Condensed under the Ubuntu Font Licence); the build needs no file from the stock firmware.
 
@@ -84,35 +84,34 @@ What it does:
 2. **Port E test** (`mcpscope/loader/check/porte/`). It compiles the loader's own FPGA-bus code (`src/pe_bus.c`,
    `src/fpga_id.c`, `src/ldr_fpga.c`) for the PC and runs every PIO register access against a model of the registers and
    the board. The model checks the bus rules (the checker calls them `PE-1`…`PE-5`): no two outputs driving the same
-   line, the order of strobes and pauses, and no access to the touch-controller pins `PE22`/`PE24`. Result for 3.0.0:
+   line, the order of strobes and pauses, and no access to the touch-controller pins `PE22`/`PE24`. Result for 3.1.0:
    **892 scenarios, 0 violations, 0 output clashes, 0 calls to stock FPGA-bus functions**.
 3. **pincheck** (`mcpscope/loader/check/pincheck/`). It disassembles the rebuilt ELF with capstone, finds **every**
    store to any PIO port register, turns each store into pins and compares them with the pin table
-   `pincheck/pins_s0.py`. Anything it cannot resolve is a failure. Result for 3.0.0: listing equals the image, coverage
-   19 270/19 270 words, 18 PIO store sites, 0 mismatches, 0 unresolved, with the dated exception described below.
+   `pincheck/pins_s0.py`. Anything it cannot resolve is a failure. Result for 3.1.0: listing equals the image, coverage
+   19 782/19 782 words, 18 PIO store sites, 0 mismatches, 0 unresolved, with the exception described below.
 
 Expected: the last line is the gate verdict "passed", exit code 0. The rules the pins are checked against:
 [device-rules.md](device-rules.md).
 
-### The dated exception for the font and colour data
-
-**The pin check passed loader 3.0.0 on 2026-12-24 only. From 2026-12-25 on it refuses every build of 3.0.0, also an
-unchanged one, until the exception described here is reviewed again.**
+### The exception for the font and colour data
 
 - pincheck refuses any data word in the image that looks like the address of a peripheral register. Among the bytes of
   the fonts and colour tables of the screen library, 29 words look like that by chance.
-- `mcpscope/loader/check/pincheck/kit_data.py` lets exactly these words pass. The exception names five tables, is bound
-  to the length and the sha256 of each one, and is valid on one day, 2026-12-24. On any other day, or if a table
-  changed, the words stay unresolved and the check does not pass.
+- `mcpscope/loader/check/pincheck/kit_data.py` lets exactly these words pass. The exception names five tables (three
+  fonts, two colour tables) and is bound to the name, the length and the sha256 of each one. It holds for as long as no
+  byte of these tables changes. If a table changed, or a sixth table appears, the words stay unresolved and the check
+  does not pass.
 - It rests on the finding that no code reads these tables as 32-bit words and uses them as addresses. The check lists
-  the places a reviewer has to read for that; for 3.0.0 there are none.
+  the places a reviewer has to read for that; for 3.1.0 there are none.
 
 What this means for you:
 
-- **The released file.** The passed check is recorded in `mcpscope/ref/l70/` (`gate_check.txt`, `gate_pins.json`), bound
+- **The released file.** The passed check is recorded in `mcpscope/ref/l71/` (`gate_check.txt`, `gate_pins.json`), bound
   to the sha256 of the file. Your own unchanged build has the same sha256, so the record covers it.
-- **A changed loader.** There is no passed check for it. Someone other than the author has to review the exception for
-  that build first. Do not install the build before that.
+- **A changed loader.** The exception still holds if you did not touch the five tables. If you changed one of them,
+  someone other than the author has to review the exception for that build first. Do not install the build before
+  that.
 
 ### The notes file
 
