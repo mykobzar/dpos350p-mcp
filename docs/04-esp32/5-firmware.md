@@ -93,7 +93,7 @@ In [`release/esp/`](../../release/esp/); their sha256 are in [`release/SHA256SUM
 | `bootloader.bin` | `0x2000` | 21 840 | the module's own boot loader |
 | `partition-table.bin` | `0x8000` | 3 072 | the partition table (layout below) |
 | `ota_data_initial.bin` | `0xF000` | 8 192 | says that firmware slot A starts |
-| `dposesp.bin` | `0x20000` | 1 236 000 | the module firmware 0.16.0 |
+| `dposesp.bin` | `0x20000` | 1 236 112 | the module firmware 0.16.0 |
 | `release.json` | — | — | the record of the release build: source commit, ESP-IDF version, build command, the sha256 of every file |
 | `flasher_args.json` | — | — | the places of the files, as ESP-IDF wrote them for this build |
 

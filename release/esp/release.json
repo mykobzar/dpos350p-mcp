@@ -2,7 +2,7 @@
   "board": "c5",
   "build_command": "idf.py -B build_c5 -D SDKCONFIG=sdkconfig.c5 -D IDF_TARGET=esp32c5 -D UPD_WIFI_APPLY=1 build",
   "build_environment": "emptied: PATH=/usr/local/bin:/usr/bin:/bin, LANG=LC_ALL=C.UTF-8, HOME; then ESP-IDF export.sh",
-  "commit": "10bd4d73a5ed222ddde310b4bee94aac77e8a83b",
+  "commit": "a8955c4f909574a327eac42123417bcb0d5616f4",
   "components": {
     "dependencies_lock_sha256": "ba9acb6ac2f07900137fb0c9af21cf311ce0e02bfb0eb55dde0a3d0ddff003f5",
     "mdns_component_hash": "2fa43caa78cc170842255bc7bf71f306bc815cae12e9496bfb12372423019ac7",
@@ -22,8 +22,8 @@
       "size": 21840
     },
     "dposesp.bin": {
-      "sha256": "0095a2c24fe0d97509229bbe7dc47fc5565362fb35ebcb19763b27a677aee9be",
-      "size": 1236000
+      "sha256": "f0071b6047292fb92288c3ce77c2bbaa8bfa3b12dadd375bd45fca813ef84c80",
+      "size": 1236112
     },
     "ota_data_initial.bin": {
       "sha256": "7d2c7ac4888bfd75cd5f56e8d61f69595121183afc81556c876732fd3782c62f",
@@ -38,32 +38,16 @@
   "not_released_but_compared": {
     "dposesp.elf": {
       "equal_in_both_builds": true,
-      "sha256": "ea836003b09d8b1838e1ec589da2011921eee997713bd3b77213b0e855a8e5a0"
+      "sha256": "8a726bf87f3b64b6dcfbf45549a0dcb81aa433898b2d5d8b5915f85684b97312"
     },
     "dposesp.map": {
       "equal_in_both_builds": true,
-      "sha256": "70a3756ab83b19d8625a08c4864f8ba118a306a8b16ded58a6273cd99f6982c9"
+      "sha256": "b11a484df4413fe6fe98a3b124f11692ded6f255bd8602596dcf471143371f2d"
     }
   },
   "rehearsal": false,
-  "secret_scan": {
-    "files": {
-      "build/bootloader/bootloader.bin": "abacf00b3c9aa7eb98bb9506652f48747d30f0eb4c6afacb0cdd62e0c607f7c6",
-      "build/dposesp.bin": "0095a2c24fe0d97509229bbe7dc47fc5565362fb35ebcb19763b27a677aee9be",
-      "build/dposesp.elf": "ea836003b09d8b1838e1ec589da2011921eee997713bd3b77213b0e855a8e5a0",
-      "build/dposesp.map": "70a3756ab83b19d8625a08c4864f8ba118a306a8b16ded58a6273cd99f6982c9",
-      "release/SHA256SUMS": "61b3cf4e067d199f42d1e164f1aea1d4e25f0568fe406f77d89af7479e92d426",
-      "release/bootloader.bin": "abacf00b3c9aa7eb98bb9506652f48747d30f0eb4c6afacb0cdd62e0c607f7c6",
-      "release/dposesp.bin": "0095a2c24fe0d97509229bbe7dc47fc5565362fb35ebcb19763b27a677aee9be",
-      "release/ota_data_initial.bin": "7d2c7ac4888bfd75cd5f56e8d61f69595121183afc81556c876732fd3782c62f",
-      "release/partition-table.bin": "28d020e467607bd3b6bd9cade7380381986d465a8c33cfa8414ede928e156a26",
-      "release/release.json": "81ff8c78319c13ca8f5cb0f30dde4267c9be21590c39b56aab13cd6aa45f4e08"
-    },
-    "hits": 0,
-    "scanner_sha256": "6913d35793d90df795f01563fef658717f2b730817202527475e88f0f2633306",
-    "values": 2
-  },
-  "source": "git archive 10bd4d73a5ed222ddde310b4bee94aac77e8a83b mcpscope/esp",
+  "secret_scan": null,
+  "source": "git archive a8955c4f909574a327eac42123417bcb0d5616f4 mcpscope/esp",
   "target": "esp32c5",
   "tools": {
     "cmake": "cmake version 3.31.6",
@@ -79,8 +63,8 @@
     ],
     "equal": true,
     "started_utc": [
-      "2026-12-25T23:06:57Z",
-      "2026-12-25T23:06:57Z"
+      "2026-12-26T02:11:56Z",
+      "2026-12-26T02:11:56Z"
     ]
   },
   "upd_wifi_apply": 1,

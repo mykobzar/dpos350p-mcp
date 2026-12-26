@@ -65,7 +65,7 @@ to the board over its own USB, before the board is wired into the device.
 | `esp/bootloader.bin` | `0x2000` | 21 840 bytes | `abacf00b3c9aa7eb98bb9506652f48747d30f0eb4c6afacb0cdd62e0c607f7c6` |
 | `esp/partition-table.bin` | `0x8000` | 3 072 bytes | `28d020e467607bd3b6bd9cade7380381986d465a8c33cfa8414ede928e156a26` |
 | `esp/ota_data_initial.bin` | `0xF000` | 8 192 bytes | `7d2c7ac4888bfd75cd5f56e8d61f69595121183afc81556c876732fd3782c62f` |
-| `esp/dposesp.bin` | `0x20000` | 1 236 000 bytes | `0095a2c24fe0d97509229bbe7dc47fc5565362fb35ebcb19763b27a677aee9be` |
+| `esp/dposesp.bin` | `0x20000` | 1 236 112 bytes | `f0071b6047292fb92288c3ce77c2bbaa8bfa3b12dadd375bd45fca813ef84c80` |
 | `esp/flasher_args.json` | not written | — | the places above, as ESP-IDF wrote them for this build |
 | `esp/release.json` | not written | — | the record of the build |
 
