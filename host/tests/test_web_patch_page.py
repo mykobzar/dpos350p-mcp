@@ -159,10 +159,11 @@ class Browser:
             elif isinstance(reply, str):                                    # a network failure of that kind
                 self.send('Fetch.failRequest', requestId=p['requestId'], errorReason=reply)
             else:
-                status, body = reply
+                status, body = reply[:2]                                    # an optional third item: the type
                 self.send('Fetch.fulfillRequest', requestId=p['requestId'], responseCode=status,
                           responseHeaders=[{'name': 'Access-Control-Allow-Origin', 'value': '*'},
-                                           {'name': 'Content-Type', 'value': 'application/zip'}],
+                                           {'name': 'Content-Type',
+                                            'value': reply[2] if len(reply) > 2 else 'application/zip'}],
                           body=base64.b64encode(body).decode())
         elif method == 'Browser.downloadWillBegin':
             self.finished[p['guid']] = {'name': p['suggestedFilename'], 'state': 'inProgress'}

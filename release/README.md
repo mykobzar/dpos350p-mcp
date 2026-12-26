@@ -1,8 +1,9 @@
 # Prebuilt files
 
 For anyone who owns the device: the files that let you install the stack without the ARM toolchain and without a Gowin
-licence (the FPGA designs can only be built with Gowin EDA). They are byte-identical to the builds running on the test
-unit (stock firmware 2025-06-19). State as of 2026-12-24.
+licence (the FPGA designs can only be built with Gowin EDA), and the ESP module firmware without ESP-IDF. The loader,
+the apps and the FPGA designs are byte-identical to the builds running on the test unit (stock firmware 2025-06-19).
+State as of 2026-12-26.
 
 > **Warning.** Verified on one unit only. Read [docs/01-overview/safety.md](../docs/01-overview/safety.md) before you
 > install anything.
@@ -42,6 +43,31 @@ Expected: every line ends with `OK`. If one does not, do not install that file.
 | `C1TEST/` (`APP.BIN`, `APP.INF`, `ICON.565`, `FPGA/0000F2FA.FPG`) | the scope app folder | app 0.2.0 (`APP.BIN` 269 168 bytes), FPGA design FAST `0xF2FA`, menu icon `ICON.565`; program, design and `ICON.565` hashes as in `mcpscope/ref/p10b/pkg/FILES_FOR_DEVICE.sha256`; `APP.INF`, `ABOUT.TXT`, `ICON.A4` (loader 3.0.0 menu fields): `SHA256SUMS` | `/apps/C1TEST/` | [docs/05-scope](../docs/05-scope/README.md) |
 | `RADIO/` (`APP.BIN`, `APP.INF`, `ICON.565`, `FPGA/0000F60{1,2,3}.FPG`) | the RADIO app folder; **GPL-2.0** (see [radio/LICENSE](../radio/LICENSE)), sources in `radio/` | app 0.1.0 (`APP.BIN` 550 068 bytes), default FPGA design `0xF603`; program, design and `ICON.565` hashes as in `radio/common/pkg/FILES_FOR_DEVICE.sha256`; `APP.INF`, `ABOUT.TXT`, `ICON.A4`: `SHA256SUMS` | `/apps/RADIO/` | [docs/07-radio](../docs/07-radio/README.md) |
 | `SERVICE/` (`APP.BIN`, `APP.INF`, `ICON.565`) | the Service app folder | app 1.0 (`APP.BIN` 204 128 bytes), no FPGA design of its own | `/apps/SERVICE/` (in the starter pack) | [docs/03-loader/service.md](../docs/03-loader/service.md) |
+
+## The ESP module firmware
+
+`esp/` holds the release build of the module firmware 0.16.0 for the Seeed XIAO ESP32-C5: four files that are written
+to the board over its own USB, before the board is wired into the device.
+
+- Write them from the [browser page](https://mykobzar.github.io/dpos350p-mcp/esp/) (Chrome, Edge or Opera; nothing is
+  installed), or with one `esptool` command: [docs/04-esp32/5-firmware.md](../docs/04-esp32/5-firmware.md).
+- The page downloads these same files from the project's site, where the publication copies them
+  (`tools/mk_esp_site.py`), and writes them only if their sha256 are the ones of `SHA256SUMS`.
+- The firmware holds no password. The module password is chosen at the first setup:
+  [docs/04-esp32/6-wifi-setup.md](../docs/04-esp32/6-wifi-setup.md).
+- Where it comes from: `esp/release.json` records the source commit, ESP-IDF v5.5.6 at its commit, the tool versions,
+  the build command and the sha256 of every file. The build was made twice, in two folders, from a clean copy of the
+  source, and both gave the same files. To build it yourself:
+  [docs/04-esp32/5-firmware.md](../docs/04-esp32/5-firmware.md#way-c-build-it-yourself).
+
+| File | Place in the module's flash | Size | sha256 |
+|---|---|---|---|
+| `esp/bootloader.bin` | `0x2000` | 21 840 bytes | `abacf00b3c9aa7eb98bb9506652f48747d30f0eb4c6afacb0cdd62e0c607f7c6` |
+| `esp/partition-table.bin` | `0x8000` | 3 072 bytes | `28d020e467607bd3b6bd9cade7380381986d465a8c33cfa8414ede928e156a26` |
+| `esp/ota_data_initial.bin` | `0xF000` | 8 192 bytes | `7d2c7ac4888bfd75cd5f56e8d61f69595121183afc81556c876732fd3782c62f` |
+| `esp/dposesp.bin` | `0x20000` | 1 236 000 bytes | `0095a2c24fe0d97509229bbe7dc47fc5565362fb35ebcb19763b27a677aee9be` |
+| `esp/flasher_args.json` | not written | — | the places above, as ESP-IDF wrote them for this build |
+| `esp/release.json` | not written | — | the record of the build |
 
 ## Notes
 

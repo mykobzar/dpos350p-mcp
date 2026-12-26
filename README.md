@@ -27,7 +27,7 @@ Read [Safety](#safety) first.
 |---|---|---|---|
 | 1 | the loader menu; the stock oscilloscope stays as "Standard" | the PC, the cable and your official file; no soldering | [the browser page](https://mykobzar.github.io/dpos350p-mcp/), [docs/02-install](docs/02-install/README.md) |
 | 2 | the Service app (device check, flash backup, calibration save and restore) and variants of the factory firmware started from the menu | level 1; Service comes in the starter pack of level 1 | [docs/03-loader/service.md](docs/03-loader/service.md), [patched-firmware.md](docs/03-loader/patched-firmware.md) |
-| 3 | Wi-Fi and apps with their own FPGA design: the oscilloscope driven from a PC, RADIO | level 1; **opening the case and soldering** the board; building its firmware with ESP-IDF v5.5.6 | [docs/04-esp32](docs/04-esp32/README.md) |
+| 3 | Wi-Fi and apps with their own FPGA design: the oscilloscope driven from a PC, RADIO | level 1; **opening the case and soldering** the board; its firmware is written from [a browser page](https://mykobzar.github.io/dpos350p-mcp/esp/) | [docs/04-esp32](docs/04-esp32/README.md) |
 | 4 | the oscilloscope driven by a program or an AI agent (MCP) | level 3 | [docs/05-scope](docs/05-scope/README.md), [docs/06-mcp](docs/06-mcp/README.md) |
 
 Level 1 writes the firmware flash once, with the device's own updater, and only the one

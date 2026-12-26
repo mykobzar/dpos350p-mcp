@@ -1,7 +1,8 @@
 # How do I update the module firmware?
 
-This page explains how a new module firmware is installed with a trial boot and an automatic way back, through the
-loader over the device's USB (the main path) or over Wi-Fi. It is for the module fitter.
+This page explains how a new module firmware is installed: with a trial boot and an automatic way back, through the
+loader over the device's USB (the main path for a fitted module) or over Wi-Fi; or over the module's own USB while
+the board is on the bench. It is for the module fitter.
 
 **Needs:** the loader in the device's menu ([Install the loader](../02-install/4-loader.md)); battery at least 40 %; a
 new image that passed the pin check, with its record ([Check the module](8-verification.md)).
@@ -17,13 +18,20 @@ new image that passed the pin check, with its record ([Check the module](8-verif
 - An image for another project or chip is refused before anything is erased.
 - While a new image is on trial, a further update is refused (`409`).
 - A new image is confirmed only after the CPU↔ESP path is shown to work, because that path is the way back.
-- The update replaces only the app slot; the ESP boot loader and the partition table are not touched
+- An update through the loader or over Wi-Fi replaces only the app slot; the ESP boot loader and the partition table are not touched
   ([flash layout](5-firmware.md#flash-layout-8-mb)).
+
+## Over the module's own USB
+
+For a board on the bench, or whenever you can reach the XIAO's USB port. Open the
+[browser page](https://mykobzar.github.io/dpos350p-mcp/esp/), leave the choice at **Keep the settings** and press
+**Choose the port and write** ([First firmware](5-firmware.md#way-a-the-browser-page)). The page writes the released
+firmware and leaves the stored Wi-Fi network and passwords as they are; the module comes back on your network. This
+path has no trial boot: the page checks every written area instead.
 
 ## Through the loader over USB
 
-This is the main path. Verified once on the test unit (1 196 448 bytes: question on the screen, trial boot, probe,
-confirmation). Run from the repository root.
+This is the main path for a module inside the device. Run from the repository root.
 
 1. Dry run, checks on the PC only:
    ```sh
@@ -80,13 +88,13 @@ HTTP sequence ([HTTP API](http-api.md)):
 3. The module restarts into the new image on trial. Check `GET /api/status` (version, ELF hash).
 4. `POST /api/ota/confirm`. Without it the module returns to the previous image within 5 minutes.
 
-The module's web page (`http://dpos-esp/`) has an upload button that runs the same sequence.
+The module's web page (`http://dpos-esp-xxxx.local/`) has an upload button that runs the same sequence.
 
 The PC tool for this path is `mcpscope/tools/m0/installer.py`:
 
 ```sh
 python3 -m mcpscope.tools.m0.installer --image mcpscope/esp/build_c5/dposesp.bin --gate-record /abs/gate_pins.json \
-        --host dpos-esp --rollback-dir /abs/rollback [--pass-file /abs/admin-pass.txt]   # dry run
+        --host dpos-esp --rollback-dir /abs/rollback [--pass-file /abs/module-pass.txt]   # dry run
 ```
 
 **Known limit.** This tool does not work with loader 2.4.x or newer. It also reads the loader over the device's USB (battery and

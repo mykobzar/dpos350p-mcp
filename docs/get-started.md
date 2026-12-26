@@ -13,7 +13,7 @@ can stop after any of them.
 |---|---|
 | a FNIRSI DPOS350P, battery at 40 % or more | the battery rule for every install step ([01-overview/safety.md](01-overview/safety.md)) |
 | a USB-C **data** cable | the device has one USB port: it either charges or carries data |
-| a PC with a web browser and internet access | levels 1 and 2 (Service) can be done with a browser and a file manager: a page makes the update file, and the files are copied to the device disk |
+| a PC with a web browser and internet access | levels 1 and 2 (Service) can be done with a browser and a file manager: a page makes the update file, and the files are copied to the device disk. The firmware of the ESP module (level 3) is written from a browser page too; that page needs Chrome, Edge or Opera |
 | for everything else, a **Linux PC** with `sudo` rights | the other instructions and the tools are written for Linux and its command line |
 | **your own copy of the official update file** `DPOS350P-FNIRSI-2025619.iso` | this repository contains no FNIRSI file. You download the file from FNIRSI yourself; the tools check that it is exactly this one ([02-install/1-pc-setup.md](02-install/1-pc-setup.md#5-the-official-update-file)) |
 | for levels 3 and 4 only: a Seeed XIAO ESP32-C5 board, a few small parts, a soldering iron, and the will to **open the case and solder inside it** | the oscilloscope driven from a PC, RADIO and Wi-Fi need this board (the ESP module) fitted inside the device |
@@ -31,7 +31,7 @@ Two things to know before you decide:
 |---|---|---|---|
 | **1. Loader menu** | a menu at power-on; the stock oscilloscope stays, as the item "Standard" | the PC, the cable, your official file | the firmware area of the flash, written **once** by the device's own updater; one file on the internal disk |
 | **2. Service and firmware variants** | Service: device check, flash backup, calibration save and restore. Variants of the factory firmware started from the menu | level 1 | folders on the internal disk. `Restore` in Service writes the calibration area of the flash, and only when you hold its button on the screen |
-| **3. ESP module** | Wi-Fi; apps with their own FPGA design: the oscilloscope driven from a PC, the RADIO receiver | level 1; **case open, soldering**; the module firmware built on your PC with ESP-IDF v5.5.6 | a board and wires inside the case; folders on the internal disk |
+| **3. ESP module** | Wi-Fi; apps with their own FPGA design: the oscilloscope driven from a PC, the RADIO receiver | level 1; **case open, soldering**; the module firmware is written from a browser page | a board and wires inside the case; folders on the internal disk |
 | **4. PC programs and AI agents** | the oscilloscope as an instrument for a Python program or an AI agent, through the MCP server | level 3 | nothing more |
 
 ### Level 1: the loader menu
@@ -93,12 +93,16 @@ that needs the USB access rule of [02-install/1-pc-setup.md](02-install/1-pc-set
 This is the hardware step. Read [04-esp32/README.md](04-esp32/README.md) and then its pages 1 to 9 in order. In short:
 
 1. Get the parts ([04-esp32/1-parts.md](04-esp32/1-parts.md)).
-2. Install ESP-IDF v5.5.6, set your own passwords, build the module firmware, run the checks on the PC and flash the
-   board **on the bench, before it goes into the device** ([04-esp32/5-firmware.md](04-esp32/5-firmware.md),
-   [04-esp32/8-verification.md](04-esp32/8-verification.md)).
-3. Open the case and solder the module in ([04-esp32/2-opening-and-safety.md](04-esp32/2-opening-and-safety.md),
-   [04-esp32/3-wiring.md](04-esp32/3-wiring.md), [04-esp32/4-power-key-fan.md](04-esp32/4-power-key-fan.md)).
-4. Put the module on your Wi-Fi network ([04-esp32/6-wifi-setup.md](04-esp32/6-wifi-setup.md)).
+2. Write the module firmware **on the bench, before the board goes into the device**: connect the bare board to the
+   PC by USB, open the [browser page](https://mykobzar.github.io/dpos350p-mcp/esp/) in Chrome, Edge or Opera and press
+   its button. Nothing is installed on the PC ([04-esp32/5-firmware.md](04-esp32/5-firmware.md); the same page has
+   the way with one command, and the way to build the firmware yourself).
+3. Still on the bench, do the first setup from a phone or a PC: join the module's Wi-Fi network `DPOS-SETUP-XXXX`,
+   open `http://192.168.4.1/`, choose your home Wi-Fi and make up a module password
+   ([04-esp32/6-wifi-setup.md](04-esp32/6-wifi-setup.md)).
+4. Open the case and solder the module in ([04-esp32/2-opening-and-safety.md](04-esp32/2-opening-and-safety.md),
+   [04-esp32/3-wiring.md](04-esp32/3-wiring.md), [04-esp32/4-power-key-fan.md](04-esp32/4-power-key-fan.md)), then
+   check it ([04-esp32/8-verification.md](04-esp32/8-verification.md)).
 5. Install the apps that need it, from `release/C1TEST/` and `release/RADIO/` ([03-loader/apps.md](03-loader/apps.md)).
 
 Then: the oscilloscope, [05-scope/README.md](05-scope/README.md); the FM and DAB+ receiver,

@@ -1,13 +1,135 @@
-# How do I build the module firmware and flash it the first time?
+# How do I put the firmware on the module the first time?
 
-This page covers the tools, the passwords file, the build, the module's flash layout and the first flash over the
-XIAO's own USB, on the bench, before the module goes into the device. It is for the module fitter.
+This page covers the first write of the module firmware over the XIAO's own USB, on the bench, before the module goes
+into the device. There are three ways: a browser page, one `esptool` command, or your own build. It is for the module
+fitter.
 
-**Needs:** a Linux PC; the XIAO ESP32-C5 on the bench with a USB cable.
+**Needs:** the XIAO ESP32-C5 on the bench with a USB-C data cable; a PC.
 
-Source: [`mcpscope/esp/`](../../mcpscope/esp/), version **0.15.0** (`PROJECT_VER` in `mcpscope/esp/CMakeLists.txt`).
+The released firmware is version **0.16.0**. It holds no password: you choose the protection at the first setup
+([Wi-Fi setup](6-wifi-setup.md)).
 
-## Prerequisites
+> **Warning.** Write the firmware **before** the module is wired into the device. Once the module is inside a closed
+> case, its USB port is not reachable.
+
+## Way A: the browser page
+
+No program is installed on the PC. The page works in **Chrome, Edge or Opera on a PC** (Windows, macOS, Linux,
+ChromeOS); these browsers can talk to a USB serial port. Firefox, Safari and the browsers of phones cannot: use way B.
+
+1. Connect the bare board to the PC with the USB-C cable. Close every program that may hold its port (a serial
+   monitor, the Arduino IDE, ESP-IDF).
+2. Open **<https://mykobzar.github.io/dpos350p-mcp/esp/>**.
+3. Leave the choice at **Keep the settings** and press **Choose the port and write**.
+4. The browser shows a list of ports. Choose **USB JTAG/serial debug unit** and press "Connect".
+5. Wait for the green box: `Done: firmware 0.16.0 is written and checked. The module has been restarted.` Do not
+   unplug the cable before it appears.
+6. Go on with the first setup: [Wi-Fi setup](6-wifi-setup.md).
+
+What the page does before it writes anything:
+
+| Check | If it fails |
+|---|---|
+| each downloaded file has the sha256 of the release ([`release/SHA256SUMS`](../../release/SHA256SUMS)) | it stops; nothing is sent to the board |
+| the chip is an ESP32-C5 | it stops; nothing is written |
+| the flash memory is 8 MB or more | it stops; nothing is written |
+
+Then it writes the four files of the table below to their places, unchanged, and compares a checksum of every written
+area with the one the chip computes.
+
+The two choices of the page:
+
+| Choice | What it does | When |
+|---|---|---|
+| **Keep the settings** (preselected) | writes the four files; the settings area `nvs` is not touched | a new board; an update of a module whose USB you can reach |
+| **Erase everything** | erases the whole flash memory first. The stored Wi-Fi network and both passwords are gone, and the module starts as one that was never set up | the module password is forgotten ([Wi-Fi setup](6-wifi-setup.md#the-module-password-is-forgotten)) |
+
+If the board does not appear in the list or does not answer:
+
+- try another USB cable (a charge-only cable shows no port) and another USB port of the PC;
+- tick "My board is not in the list: show every serial port" on the page;
+- put the board into its download mode by hand: unplug the cable, hold the board's **BOOT** button, plug the cable
+  in, release the button; then press the button of the page again.
+
+A write that was interrupted does no lasting harm: the part of the chip that receives a firmware is in its ROM and
+cannot be overwritten. Connect the board again, by the BOOT button if needed, and write once more.
+
+## Way B: one esptool command
+
+For a browser without USB serial ports. It needs Python 3 on the PC.
+
+1. Get the four files: from [`release/esp/`](../../release/esp/) of this repository, or from the links on the
+   [browser page](https://mykobzar.github.io/dpos350p-mcp/esp/). Check the copy in the repository:
+   ```sh
+   cd release && sha256sum -c SHA256SUMS
+   ```
+   Expected: every line ends with `OK`.
+2. Install Espressif's tool and write the files, from the folder that holds them:
+   ```sh
+   python -m pip install esptool
+   python -m esptool --chip esp32c5 write-flash 0x2000 bootloader.bin 0x8000 partition-table.bin \
+          0xf000 ota_data_initial.bin 0x20000 dposesp.bin
+   ```
+   Expected: `Hash of data verified.` after each file.
+
+esptool finds the port by itself. If the PC has several serial devices, name the board's port with `--port`, for
+example `--port COM5` on Windows or `--port /dev/ttyACM0` on Linux. `--chip esp32c5` makes esptool refuse any other
+chip.
+
+To erase everything first (the same as "Erase everything" of the page), run this before the write:
+
+```sh
+python -m esptool --chip esp32c5 erase-flash
+```
+
+## The released files
+
+In [`release/esp/`](../../release/esp/); their sha256 are in [`release/SHA256SUMS`](../../release/SHA256SUMS).
+
+| File | Place in the flash | Bytes | What |
+|---|---|---|---|
+| `bootloader.bin` | `0x2000` | 21 840 | the module's own boot loader |
+| `partition-table.bin` | `0x8000` | 3 072 | the partition table (layout below) |
+| `ota_data_initial.bin` | `0xF000` | 8 192 | says that firmware slot A starts |
+| `dposesp.bin` | `0x20000` | 1 236 000 | the module firmware 0.16.0 |
+| `release.json` | — | — | the record of the release build: source commit, ESP-IDF version, build command, the sha256 of every file |
+| `flasher_args.json` | — | — | the places of the files, as ESP-IDF wrote them for this build |
+
+The boot loader of the ESP32-C5 is at `0x2000`, not at `0x0` or `0x1000` as on other ESP32 chips.
+
+The release was built twice, in two folders, from a clean copy of the source; both builds gave the same four files,
+byte for byte (`release.json`, `two_builds`).
+
+## Flash layout (8 MB)
+
+From [`mcpscope/esp/partitions_8mb.csv`](../../mcpscope/esp/partitions_8mb.csv):
+
+| Partition | Offset | Size | Use |
+|---|---|---|---|
+| nvs | `0x9000` | 24 KB | settings: home network, module passwords, fan |
+| otadata | `0xF000` | 8 KB | which app slot boots |
+| phy_init | `0x11000` | 4 KB | radio calibration data |
+| ota_0 | `0x20000` | 3 MB | firmware slot A |
+| ota_1 | `0x320000` | 3 MB | firmware slot B |
+| coredump | `0x620000` | 256 KB | crash dump (`/api/coredump`) |
+| storage | `0x660000` | 1.6 MB | reserved; the module stores nothing about the device |
+
+The module has its own boot loader and two app slots. The update through the loader or over Wi-Fi replaces only an
+app slot ([Update the module firmware](7-update.md)).
+
+> **Warning.** The partition table and the ESP's own boot loader can be changed **only over the XIAO's own USB**,
+> never over the air.
+
+Rollback is enabled in the boot loader (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`): a new image that is not confirmed
+returns to the previous one.
+
+Never flash eFuses: nothing here needs it.
+
+## Way C: build it yourself
+
+For anyone who changes the firmware, or wants to see that the released files come from the source.
+
+**Needs:** a Linux PC.
 
 | What | Version | Why |
 |---|---|---|
@@ -16,34 +138,7 @@ Source: [`mcpscope/esp/`](../../mcpscope/esp/), version **0.15.0** (`PROJECT_VER
 | `gcc` on the PC | any recent | for the model tests |
 | Python 3 | any recent | for the pin-check scripts and the PC tools |
 
-`build.sh` looks for ESP-IDF in `$IDF_DIR`, default `~/esp/esp-idf-v5.5` (for the S3 board: `~/esp/esp-idf`).
-
-## 1. Set the passwords: `secrets.h`
-
-The firmware compiles its passwords in. They are not in the repository.
-
-```sh
-cd mcpscope/esp
-cp main/secrets.h.example main/secrets.h
-```
-
-Edit `main/secrets.h` and set three values:
-
-| Setting | Meaning |
-|---|---|
-| `SECRET_AP_PASS` | password of the module's own setup access point (WPA2, 8–63 characters) |
-| `SECRET_ADMIN_USER` | user name for the module's HTTP control (default `admin`) |
-| `SECRET_ADMIN_PASS` | password for HTTP control and for the TCP 5350 link (`DPOSAUTH <password>`) |
-
-> **Warning.** `main/secrets.h` is in `.gitignore`. Never commit it and never paste it into logs.
-
-The access-point password can be changed later without rebuilding ([Wi-Fi setup](6-wifi-setup.md#path-b-through-the-device-usb-and-the-loader)).
-
-Because the passwords are compiled in, **your image will not have the same SHA-256 as the reference build**, even from
-the same source. The build is otherwise reproducible (`CONFIG_APP_REPRODUCIBLE_BUILD=y`: no date, time or paths in the
-image; a rebuild from a clean copy of the source gives identical hashes for all five output files).
-
-## 2. Build
+`build.sh` looks for ESP-IDF in `$IDF_DIR`, default `~/esp/esp-idf-v5.5`.
 
 ```sh
 cd mcpscope/esp
@@ -51,51 +146,26 @@ cd mcpscope/esp
 ```
 
 Expected: ESP-IDF's normal build output, ending with the binary size. Output in `build_c5/`: `dposesp.bin`,
-`dposesp.elf`, `bootloader/bootloader.bin`, `partition_table/partition-table.bin`, `ota_data_initial.bin`. The 0.15.0
-image is **1 196 448 bytes**.
+`dposesp.elf`, `bootloader/bootloader.bin`, `partition_table/partition-table.bin`, `ota_data_initial.bin`, and
+`flasher_args.json` with the place of each file.
+
+The build needs no password file: the source holds no password. It is reproducible
+(`CONFIG_APP_REPRODUCIBLE_BUILD=y`: no date, time or paths in the image). The command, the ESP-IDF commit and the
+tool versions of the release build are recorded in `release/esp/release.json`.
 
 If it fails: `build.sh` stops with exit code 3 and a message starting with `REFUSED: sdkconfig.c5 differs from …` when
 an existing `sdkconfig.c5` disagrees with the `sdkconfig.defaults*` files. Delete `sdkconfig.c5` and build again. This
 stops a build with stale settings.
 
-Other targets 🟡 (never installed in a device):
-
-- `./build.sh s3`: the ESP32-S3 board, 4 MB layout;
-- `./build.sh c5p`: Wi-Fi and lwIP buffers in PSRAM.
-
-Build flag `UPD_WIFI_APPLY` (default 1): allows applying a module update over Wi-Fi **without** the on-screen question,
-but only while the CPU has not sent a valid frame for 60 s. Build with `-D UPD_WIFI_APPLY=0` (for example
+Build flag `UPD_WIFI_APPLY` (1 in the release): allows applying a module update over Wi-Fi **without** the on-screen
+question, but only while the CPU has not sent a valid frame for 60 s. Build with `-D UPD_WIFI_APPLY=0` (for example
 `IDF_FLAGS="-D UPD_WIFI_APPLY=0" ./build.sh c5`) to remove this path; then every module update needs the on-screen
 question of the loader ([Update the module firmware](7-update.md)).
 
-> **Before installing a build on a device, run the checks in [Check the module](8-verification.md).** The installers
-> refuse an image without a pin-check record that says `pass`.
+> **Before your own build goes to a module that is wired into a device, run the checks in
+> [Check the module](8-verification.md).** The installers refuse an image without a pin-check record that says `pass`.
 
-## Flash layout (8 MB)
-
-From [`mcpscope/esp/partitions_8mb.csv`](../../mcpscope/esp/partitions_8mb.csv):
-
-| Partition | Offset | Size | Use |
-|---|---|---|---|
-| nvs | `0x9000` | 24 KB | settings: home network, fan, access-point password |
-| otadata | `0xF000` | 8 KB | which app slot boots |
-| phy_init | `0x11000` | 4 KB | radio calibration data |
-| ota_0 | `0x20000` | 3 MB | firmware slot A |
-| ota_1 | `0x320000` | 3 MB | firmware slot B |
-| coredump | `0x620000` | 256 KB | crash dump (`/api/coredump`) |
-| storage | `0x660000` | 1.6 MB | reserved; the module stores nothing about the device |
-
-The module has its own boot loader and two app slots. The update tools replace only the app slot.
-
-> **Warning.** The partition table and the ESP's own boot loader can be changed **only over the XIAO's own USB**,
-> never over the air. Once the module is inside a closed case, that USB port is not reachable.
-
-Rollback is enabled in the boot loader (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`): a new image that is not confirmed
-returns to the previous one.
-
-## 3. First flash on the bench
-
-Do this **before** the module goes into the device. Use the ESP-IDF commands:
+Write your own build to a bare board with ESP-IDF:
 
 ```sh
 cd mcpscope/esp
@@ -104,27 +174,6 @@ idf.py -B build_c5 -D SDKCONFIG=sdkconfig.c5 -p /dev/ttyACM0 flash     # the por
 idf.py -B build_c5 -D SDKCONFIG=sdkconfig.c5 -p /dev/ttyACM0 monitor   # optional: watch the log (Ctrl-] to quit)
 ```
 
-This writes the ESP boot loader, the 8 MB partition table, `otadata` and the app. The console is the chip's built-in
-USB-Serial/JTAG (`CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG`).
+The console is the chip's built-in USB-Serial/JTAG (`CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG`).
 
-Expected in the log: a start-up line with the version `0.15.0`, the reset reason and the running partition.
-
-Never flash eFuses: nothing here needs it.
-
-## 4. Check on the bench
-
-1. Set the home network ([Wi-Fi setup](6-wifi-setup.md), path A). Expected: the module joins it.
-2. Request the status without a password:
-   ```sh
-   curl -i http://dpos-esp/api/status
-   ```
-   Expected: `401` with the header `WWW-Authenticate: Basic realm="dpos-esp"`.
-3. Request it with the password:
-   ```sh
-   curl -u admin:<admin password> http://dpos-esp/api/status
-   ```
-   Expected: JSON with `"version":"0.15.0"`.
-
-If `dpos-esp` does not resolve on your network, use `dpos-esp.local` or the module's address.
-
-Next: [Wiring](3-wiring.md) to fit the module, then [Wi-Fi setup](6-wifi-setup.md).
+Next: [Wi-Fi setup](6-wifi-setup.md), then [Wiring](3-wiring.md) to fit the module.

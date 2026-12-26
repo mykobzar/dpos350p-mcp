@@ -45,7 +45,7 @@ The module senses whether the device is on through the **RESET line** (SPI/FEL r
 
 | Event | Behaviour | Verified |
 |---|---|---|
-| battery connected (module powered for the first time) | stays awake **2 minutes** even if the device is off: time to log in and update | ✅ |
+| battery connected (module powered for the first time) | stays awake **10 minutes** even if the device is off: time for the first setup, to log in and to update. A module without a home network stays awake up to 30 minutes while a phone or PC is on its own network | ✅ code |
 | device switched off | RESET = 0 for **5 s** → all lines to the device are made inputs, the TMS pull-up is removed, then deep sleep | ✅ |
 | device switched on | RESET = 1 wakes the module; it rejoins Wi-Fi by itself | ✅ |
 | `POST /api/stay?min=N` | do not sleep for N minutes (at most 240) | ✅ code |
@@ -122,4 +122,4 @@ Noise check on the test unit (case closed, CH1 with a shorted probe, 5 mV/div):
 
 Whether the 50 % fan setting heats the input stages more is not measured ❓.
 
-Next: [Build and first flash](5-firmware.md)
+Next: [First firmware](5-firmware.md)

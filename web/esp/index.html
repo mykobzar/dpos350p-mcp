@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The script of this page loads only files of this site: the four firmware files and the library that talks to
+     the chip, each checked against the sha256 stated in the data block at the end of the page. The policy below
+     forbids every other address. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>DPOS350P-MCP: write the Wi-Fi module firmware</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f6f7f9; --panel: #ffffff; --text: #1b1f24; --muted: #57606a; --line: #d0d7de;
+  --accent: #0b57d0; --accent-text: #ffffff;
+  --ok-bg: #e6f4ea; --ok-line: #1a7f37; --bad-bg: #fdeceb; --bad-line: #b3261e;
+  --warn-bg: #fff6d9; --warn-line: #9a6700; --code-bg: #eef1f4;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1216; --panel: #171b21; --text: #e6e9ee; --muted: #9aa4b0; --line: #343b45;
+    --accent: #8ab4f8; --accent-text: #0f1216;
+    --ok-bg: #12301c; --ok-line: #5fd07f; --bad-bg: #3a1614; --bad-line: #ff8a80;
+    --warn-bg: #33290a; --warn-line: #e3b341; --code-bg: #222831;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 1.25rem 1rem 3rem; background: var(--bg); color: var(--text);
+  font: 1rem/1.55 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+main { max-width: 46rem; margin: 0 auto; }
+h1 { font-size: 1.6rem; line-height: 1.25; margin: 0.5rem 0 0.75rem; }
+h2 { font-size: 1.2rem; margin: 0 0 0.6rem; }
+h3 { font-size: 1rem; margin: 1.1rem 0 0.3rem; }
+p { margin: 0.6rem 0; }
+ul, ol { margin: 0.6rem 0; padding-left: 1.4rem; }
+li { margin: 0.3rem 0; }
+a { color: var(--accent); }
+code, .hash {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 0.9em;
+  background: var(--code-bg); border-radius: 0.25rem; padding: 0.05rem 0.3rem; overflow-wrap: anywhere;
+}
+section {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 0.6rem;
+  padding: 1rem 1.1rem; margin: 1rem 0;
+}
+section.warn { background: var(--warn-bg); border-color: var(--warn-line); }
+.note { color: var(--muted); font-size: 0.92rem; }
+.drop { border: 2px dashed var(--line); border-radius: 0.6rem; padding: 1rem; margin: 0.5rem 0 0.8rem; }
+.drop.over { border-color: var(--accent); }
+.drop label { display: block; font-weight: 600; margin-bottom: 0.5rem; }
+.drop .note { margin: 0.5rem 0 0; }
+input[type=file] { max-width: 100%; font: inherit; color: inherit; }
+.status {
+  border-left: 0.3rem solid var(--line); border-radius: 0.25rem; padding: 0.6rem 0.8rem; margin: 0.8rem 0;
+  overflow-wrap: anywhere;
+}
+.status[data-state=idle] { color: var(--muted); }
+.status[data-state=ok] { background: var(--ok-bg); border-color: var(--ok-line); }
+.status[data-state=refused] { background: var(--bad-bg); border-color: var(--bad-line); }
+.status p { margin: 0.3rem 0; }
+.status .verdict { font-weight: 700; }
+.button {
+  display: inline-block; background: var(--accent); color: var(--accent-text); font: inherit; font-weight: 700;
+  text-decoration: none; border: 0; border-radius: 0.5rem; padding: 0.7rem 1.1rem; margin: 0.2rem 0 0.4rem;
+  cursor: pointer;
+}
+.button[hidden] { display: none; }
+.button:disabled { opacity: 0.6; cursor: default; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+footer { color: var(--muted); font-size: 0.92rem; margin-top: 1.5rem; }
+fieldset { border: 0; padding: 0; margin: 0.6rem 0; }
+legend { font-weight: 700; padding: 0; margin-bottom: 0.3rem; }
+.choice {
+  display: flex; gap: 0.6rem; align-items: flex-start; border: 1px solid var(--line); border-radius: 0.5rem;
+  padding: 0.6rem 0.7rem; margin: 0.4rem 0; cursor: pointer;
+}
+.choice input { margin: 0.3rem 0 0; flex: none; width: 1.1rem; height: 1.1rem; }
+.choice span { display: block; }
+.choice .note { margin-top: 0.15rem; }
+.choice:has(input:checked) { border-color: var(--accent); }
+.choice.erase:has(input:checked) { border-color: var(--bad-line); background: var(--bad-bg); }
+.plain { display: flex; gap: 0.5rem; align-items: center; margin: 0.5rem 0; }
+.plain input { flex: none; width: 1.1rem; height: 1.1rem; margin: 0; }
+progress { display: block; width: 100%; height: 0.8rem; margin: 0.5rem 0 0.2rem; accent-color: var(--accent); }
+progress[hidden] { display: none; }
+pre {
+  background: var(--code-bg); border-radius: 0.4rem; padding: 0.6rem 0.7rem; margin: 0.5rem 0; overflow-x: auto;
+  font: 0.85rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+#log { max-height: 16rem; overflow-y: auto; }
+details { margin: 0.6rem 0; }
+summary { cursor: pointer; color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+<h1>DPOS350P-MCP: write the Wi-Fi module firmware</h1>
+<p>This page writes the project's firmware <strong id="top-version"></strong> to a
+<strong>Seeed Studio XIAO ESP32-C5</strong> board, the Wi-Fi module of the DPOS350P-MCP project, through the board's
+own USB port. Do it on the bench, before the board is wired into the oscilloscope. Nothing is installed on the
+PC.</p>
+<p>The page works in <strong>Chrome, Edge or Opera on a PC</strong> (Windows, macOS, Linux, ChromeOS): these browsers
+can talk to a USB serial port. It loads the firmware files only from this site, checks each of them, and sends
+nothing anywhere else.</p>
+<noscript><p><strong>This page needs JavaScript to write the firmware.</strong></p></noscript>
+<div class="status" id="browser-status" role="status" data-state="refused" hidden>
+<p class="verdict">This browser cannot reach a USB serial port.</p>
+<p>Open this page in Chrome, Edge or Opera on a PC. Firefox, Safari and the browsers of phones and tablets do not
+have this function. Without such a browser, write the same files with one command:
+<a href="#h-esptool">Without this page: esptool</a>.</p>
+</div>
+
+<section aria-labelledby="h-connect">
+<h2 id="h-connect">1. Connect the board</h2>
+<ol>
+<li>Take the bare board, with nothing soldered to it yet. Connect it to the PC with a USB-C cable that carries data;
+a charge-only cable shows no port.</li>
+<li>Close every program that may hold the board's port: a serial monitor, the Arduino IDE, ESP-IDF.</li>
+</ol>
+<p class="note">The page accepts only an ESP32-C5 with at least 8 MB of flash memory, which is what the XIAO
+ESP32-C5 has. On any other chip it stops before it writes anything.</p>
+</section>
+
+<section aria-labelledby="h-write">
+<h2 id="h-write">2. Write the firmware</h2>
+<fieldset>
+<legend>What to do with the settings stored in the module</legend>
+<label class="choice"><input type="radio" name="mode" id="mode-keep" value="keep" checked>
+<span><strong>Keep the settings</strong>
+<span class="note">Writes the firmware and leaves the stored Wi-Fi network, passwords and fan setting as they
+are. Right for a new board and for an update.</span></span></label>
+<label class="choice erase"><input type="radio" name="mode" id="mode-erase" value="erase">
+<span><strong>Erase everything</strong>
+<span class="note">Erases the whole flash memory of the module first: the stored Wi-Fi network and both passwords
+are gone, and the module starts as one that was never set up. Use it when the module password is forgotten.</span>
+</span></label>
+</fieldset>
+<p><button type="button" class="button" id="go">Choose the port and write</button></p>
+<p class="note">The browser shows a list of ports. Choose <strong>USB JTAG/serial debug unit</strong> and press
+"Connect". Do not unplug the cable while the write runs.</p>
+<label class="plain"><input type="checkbox" id="all-ports"><span>My board is not in the list: show every serial
+port</span></label>
+
+<div class="status" id="write-status" role="status" aria-live="polite" data-state="idle">
+<p>Nothing done yet.</p>
+</div>
+<progress id="bar" max="1" value="0" hidden aria-label="Write progress"></progress>
+<details id="log-box">
+<summary>Messages of the write</summary>
+<pre id="log" aria-live="off"></pre>
+</details>
+
+<h3>If the board does not appear or does not answer</h3>
+<ul>
+<li>Try another USB cable and another USB port of the PC.</li>
+<li>Put the board into its download mode by hand: unplug the cable, hold the board's <strong>BOOT</strong> button,
+plug the cable in, release the button. Then press the button of this page again.</li>
+<li>A write that was interrupted does no lasting harm. The part of the chip that receives a firmware cannot be
+overwritten: connect the board again, by the BOOT button if needed, and write once more.</li>
+</ul>
+</section>
+
+<section aria-labelledby="h-setup">
+<h2 id="h-setup">3. First setup</h2>
+<p>A module that was never set up, or was erased, raises its own Wi-Fi network for the setup. Leave the board on
+the USB cable: it only needs the power now.</p>
+<ol>
+<li>On a phone or a PC, look at the list of Wi-Fi networks and join <strong><code id="setup-net"></code></strong>
+followed by four characters, for example <code id="setup-example"></code>. Its password is
+<strong><code id="setup-pass"></code></strong>. This password is the same for every module and only serves the
+setup.</li>
+<li>Open <a id="setup-link" rel="noopener noreferrer"><code id="setup-addr"></code></a> in the browser of that phone
+or PC. The page "DPOS350P Wi-Fi module: first setup" opens. While you are on this network the phone or PC has no
+internet: read the steps below first.</li>
+<li>Under <strong>1. Home Wi-Fi</strong> touch your network in the list and type its password. The module will be
+reachable from the PCs on that network. "Skip" leaves this for later.</li>
+<li>Under <strong>2. Module password</strong> make up a new password. It protects the module's own Wi-Fi network
+and its control page; it is not the password of your home Wi-Fi. If you leave it empty, anyone on the same network
+can control the instrument, including switching it off and updating the module.</li>
+<li>Press <strong>Save and restart the module</strong>. The page then names the address of the module on your
+network, <code>http://dpos-esp-xxxx.local/</code> with the four characters of your module, and what to do if it does
+not open.</li>
+</ol>
+<p class="note">Without the oscilloscope the module stays awake for 10 minutes after it starts, and up to 30 minutes
+while a phone or PC is on its setup network. If the network is gone, unplug the USB cable and plug it in again.</p>
+<p>The setup in full, and what comes next:
+<a href="https://github.com/mykobzar/dpos350p-mcp/blob/main/docs/04-esp32/6-wifi-setup.md" rel="noopener noreferrer">Wi-Fi
+setup</a>. Fitting the board into the oscilloscope:
+<a href="https://github.com/mykobzar/dpos350p-mcp/blob/main/docs/04-esp32/README.md" rel="noopener noreferrer">the
+ESP module</a>.</p>
+</section>
+
+<section aria-labelledby="h-how">
+<h2 id="h-how">What the page does</h2>
+<ul>
+<li>It asks the browser for a port; you choose it. Nothing is sent before that.</li>
+<li>It downloads the four files below and the library from this site and computes the sha256 of each. If one
+differs from the value stated here, it stops; nothing is sent to the board.</li>
+<li>It asks the chip what it is. Anything other than an <span id="how-chip"></span>, a chip that is locked against
+reading back, or a flash memory smaller than 8 MB: it stops; nothing is written.</li>
+<li>With "Erase everything" it erases the whole flash memory. With "Keep the settings" it erases only the places
+of the four files; the settings area, <span id="how-keep"></span>, is not touched.</li>
+<li>It writes the files unchanged and asks the chip for a checksum of each written area; a difference stops the
+write with a message.</li>
+<li>It restarts the module.</li>
+</ul>
+<h3>The files</h3>
+<ul id="files"></ul>
+<p class="note">The files are the release build of the module firmware; the same files and the record of the
+build are in the folder
+<a href="https://github.com/mykobzar/dpos350p-mcp/tree/main/release/esp" rel="noopener noreferrer">release/esp</a>
+of the project. The library is <span id="how-lib"></span> by Espressif, kept on this site
+(<a href="esptool-js/SOURCE.md">source and licences</a>).</p>
+</section>
+
+<section aria-labelledby="h-esptool">
+<h2 id="h-esptool">Without this page: esptool</h2>
+<p>The same write with Espressif's command-line tool, for a browser without USB serial ports. It needs Python 3 on
+the PC. Download the four files listed above into one folder and run in that folder:</p>
+<pre id="cmd-write"></pre>
+<p>"Erase everything" is one more command, run before it:</p>
+<pre id="cmd-erase"></pre>
+<p class="note">esptool finds the port by itself. If the PC has several serial devices, name the board's port with
+<code>--port</code>: for example <code>--port COM5</code> on Windows or <code>--port /dev/ttyACM0</code> on
+Linux.</p>
+</section>
+
+<footer>
+<p>Part of the <a href="https://github.com/mykobzar/dpos350p-mcp" rel="noopener noreferrer">dpos350p-mcp</a> project.
+The other page of this site makes the patched update file of the oscilloscope:
+<a href="../">make the patched update file</a>.</p>
+</footer>
+</main>
+
+<!-- ESP-TABLE-BEGIN: generated by tools/mk_esp_site.py, do not edit by hand -->
+<script type="application/json" id="esp-table">
+{
+ "format": 1,
+ "version": "0.16.0",
+ "chip": "ESP32-C5",
+ "flash_min_bytes": 8388608,
+ "settings": {
+  "offset": 36864,
+  "size": 24576
+ },
+ "library": {
+  "path": "esptool-js/bundle.js",
+  "version": "0.8.0",
+  "sha256": "63ad69922748e250fda9b1949609a96179c5bf6ede150988cfd5e6c3230bb852"
+ },
+ "setup": {
+  "network_prefix": "DPOS-SETUP-",
+  "network_after_prefix": "DPOS-ESP-",
+  "password": "dpos-first-setup",
+  "address": "http://192.168.4.1/"
+ },
+ "files": [
+  {
+   "path": "firmware/bootloader.bin",
+   "name": "bootloader.bin",
+   "what": "boot loader of the module",
+   "offset": 8192,
+   "size": 21840,
+   "sha256": "abacf00b3c9aa7eb98bb9506652f48747d30f0eb4c6afacb0cdd62e0c607f7c6"
+  },
+  {
+   "path": "firmware/partition-table.bin",
+   "name": "partition-table.bin",
+   "what": "partition table",
+   "offset": 32768,
+   "size": 3072,
+   "sha256": "28d020e467607bd3b6bd9cade7380381986d465a8c33cfa8414ede928e156a26"
+  },
+  {
+   "path": "firmware/ota_data_initial.bin",
+   "name": "ota_data_initial.bin",
+   "what": "choice of the firmware slot",
+   "offset": 61440,
+   "size": 8192,
+   "sha256": "7d2c7ac4888bfd75cd5f56e8d61f69595121183afc81556c876732fd3782c62f"
+  },
+  {
+   "path": "firmware/dposesp.bin",
+   "name": "dposesp.bin",
+   "what": "module firmware",
+   "offset": 131072,
+   "size": 1236000,
+   "sha256": "0095a2c24fe0d97509229bbe7dc47fc5565362fb35ebcb19763b27a677aee9be"
+  }
+ ]
+}
+</script>
+<!-- ESP-TABLE-END -->
+
+<script>
+(function () {
+'use strict';
+var T = JSON.parse(document.getElementById('esp-table').textContent);
+function $(id) { return document.getElementById(id); }
+function el(tag, cls, text) {
+  var e = document.createElement(tag);
+  if (cls) { e.className = cls; }
+  if (text !== undefined) { e.textContent = text; }
+  return e;
+}
+function hex(n) { return '0x' + n.toString(16); }
+
+// ---- the fixed texts that come from the data block ----
+$('top-version').textContent = T.version;
+$('setup-net').textContent = T.setup.network_prefix;
+$('setup-example').textContent = T.setup.network_prefix + '3F9A';
+$('setup-pass').textContent = T.setup.password;
+$('setup-addr').textContent = T.setup.address;
+$('setup-link').href = T.setup.address;
+$('how-chip').textContent = T.chip;
+$('how-keep').textContent = hex(T.settings.offset) + ' to ' + hex(T.settings.offset + T.settings.size - 1);
+$('how-lib').textContent = 'esptool-js ' + T.library.version;
+T.files.forEach(function (f) {
+  var li = el('li'), a = el('a', '', f.name);
+  a.href = f.path; a.setAttribute('download', f.name);
+  li.appendChild(a);
+  li.appendChild(document.createTextNode(': ' + f.what + ', written at ' + hex(f.offset) + ', ' + f.size +
+                                         ' bytes, sha256 '));
+  li.appendChild(el('span', 'hash', f.sha256));
+  $('files').appendChild(li);
+});
+$('cmd-write').textContent = 'python -m pip install esptool\npython -m esptool --chip esp32c5 write-flash ' +
+  T.files.map(function (f) { return hex(f.offset) + ' ' + f.name; }).join(' ');
+$('cmd-erase').textContent = 'python -m esptool --chip esp32c5 erase-flash';
+
+// ---- the status box ----
+function say(state, verdict, lines) {
+  var box = $('write-status');
+  box.textContent = '';
+  box.appendChild(el('p', 'verdict', verdict));
+  (lines || []).forEach(function (t) { box.appendChild(el('p', '', t)); });
+  box.setAttribute('data-state', state);
+}
+function log(text) {
+  var pre = $('log');
+  pre.textContent += text;
+  pre.scrollTop = pre.scrollHeight;
+}
+function bar(value) {
+  var b = $('bar');
+  if (value === null) { b.hidden = true; return; }
+  b.hidden = false; b.value = value;
+}
+
+var serial = navigator.serial;
+if (!serial || !window.crypto || !crypto.subtle) {
+  $('browser-status').hidden = false;
+  $('go').disabled = true;
+  say('refused', 'This browser cannot write the firmware.',
+      ['Open the page in Chrome, Edge or Opera on a PC, or use the esptool command at the end of the page.']);
+  return;
+}
+
+function Refused(verdict, lines) { this.verdict = verdict; this.lines = lines || []; }
+
+async function sha256(bytes) {
+  var d = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), s = '';
+  for (var i = 0; i < d.length; i++) { s += (d[i] < 16 ? '0' : '') + d[i].toString(16); }
+  return s;
+}
+
+// One file of this site, given out only if it is exactly the file the data block names.
+async function checked(path, want, size, title) {
+  var r, bytes;
+  try {
+    r = await fetch(path, { cache: 'no-store' });
+    if (!r.ok) { throw new Error('answer ' + r.status); }
+    bytes = new Uint8Array(await r.arrayBuffer());
+  } catch (e) {
+    throw new Refused('The file ' + title + ' could not be downloaded. Nothing was sent to the board.',
+      ['Check the internet connection and press the button again. (' + String(e && e.message || e) + ')']);
+  }
+  var got = await sha256(bytes);
+  if ((size !== null && bytes.length !== size) || got !== want) {
+    throw new Refused('The downloaded file ' + title + ' is not the published one. Nothing was sent to the board.',
+      ['Its sha256 is ' + got + ' (' + bytes.length + ' bytes); the published file has ' + want +
+       (size !== null ? ' (' + size + ' bytes)' : '') + '.',
+       'Reload the page and try again. If it repeats, do not write this file: report it to the project.']);
+  }
+  return bytes;
+}
+
+var busy = false, writing = false;
+window.addEventListener('beforeunload', function (ev) { if (writing) { ev.preventDefault(); ev.returnValue = ''; } });
+
+async function run() {
+  if (busy) { return; }
+  var erase = $('mode-erase').checked, port, transport = null;
+  // The browser shows its list of ports only right after the press of the button, so this comes first.
+  try {
+    port = await serial.requestPort($('all-ports').checked ? {} : { filters: [{ usbVendorId: 0x303a }] });
+  } catch (e) {
+    say('refused', 'No port was chosen. Nothing was done.',
+        ['If the list was empty, see "If the board does not appear" below, or tick "show every serial port".']);
+    return;
+  }
+  busy = true; $('go').disabled = true; $('log').textContent = ''; bar(null);
+  try {
+    say('working', 'Downloading and checking the files…');
+    var lib = T.library, files = [];
+    await checked(lib.path, lib.sha256, null, 'esptool-js');
+    for (var i = 0; i < T.files.length; i++) {
+      var f = T.files[i];
+      files.push({ data: await checked(f.path, f.sha256, f.size, f.name), address: f.offset });
+    }
+    var tool;
+    try { tool = await import('./' + lib.path); } catch (e) {
+      throw new Refused('The library of the page could not be started. Nothing was sent to the board.',
+                        [String(e && e.message || e)]);
+    }
+
+    say('working', 'Connecting to the board…');
+    transport = new tool.Transport(port, false);
+    var loader = new tool.ESPLoader({
+      transport: transport, baudrate: 115200, romBaudrate: 115200,
+      terminal: { clean: function () {}, writeLine: function (t) { log(t + '\n'); }, write: function (t) { log(t); } }
+    });
+    try { await loader.detectChip(); } catch (e) {
+      log('\n' + String(e && e.message || e) + '\n');
+      throw new Refused('No ESP chip answered on this port. Nothing was written.',
+        ['Is it the port of the board, and is no other program using it? Put the board into its download mode by ' +
+         'hand (hold BOOT, plug the cable in, release) and press the button again.']);
+    }
+    var name = loader.chip ? loader.chip.CHIP_NAME : 'unknown';
+    if (name !== T.chip) {
+      throw new Refused('This is not the board of the module: the chip is ' + name + ', the firmware is for the ' +
+                        T.chip + '. Nothing was written.', ['Connect a Seeed Studio XIAO ESP32-C5.']);
+    }
+    if (loader.secureDownloadMode) {
+      throw new Refused('This chip is locked against reading back (secure download mode), so a write cannot be ' +
+                        'checked. Nothing was written.', ['Use a board that was not locked.']);
+    }
+    await loader.runStub();
+    if (!loader.IS_STUB) {
+      throw new Refused('The chip did not take the helper program of the write. Nothing was written.',
+                        ['Unplug the board, connect it again and press the button again.']);
+    }
+    var size = await loader.detectFlashSize(), bytes = size ? loader.flashSizeBytes(size) : -1;
+    if (bytes < T.flash_min_bytes) {
+      throw new Refused('The flash memory of this board is ' + (size || 'of unknown size') + '; the firmware needs ' +
+                        'at least ' + (T.flash_min_bytes / 1048576) + ' MB. Nothing was written.',
+                        ['Connect a Seeed Studio XIAO ESP32-C5.']);
+    }
+
+    writing = true;
+    var total = files.reduce(function (n, x) { return n + x.data.length; }, 0), before = 0, last = -1;
+    say('working', erase ? 'Erasing the whole flash memory… Do not unplug the cable.'
+                         : 'Writing… Do not unplug the cable.');
+    bar(0);
+    await loader.writeFlash({
+      fileArray: files, flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep', eraseAll: erase, compress: true,
+      reportProgress: function (index, sent, of) {
+        if (index !== last) {
+          before = files.slice(0, index).reduce(function (n, x) { return n + x.data.length; }, 0);
+          last = index;
+          say('working', 'Writing ' + T.files[index].name + ' (' + (index + 1) + ' of ' + files.length +
+                         ')… Do not unplug the cable.');
+        }
+        bar((before + files[index].data.length * (of ? sent / of : 1)) / total);
+      }
+    });
+    bar(1);
+    writing = false;
+    try { await loader.after('hard_reset'); } catch (e) { log('\nRestart: ' + String(e && e.message || e) + '\n'); }
+    say('ok', 'Done: firmware ' + T.version + ' is written and checked. The module has been restarted.', erase
+      ? ['Everything stored in the module was erased. It now raises the Wi-Fi network ' + T.setup.network_prefix +
+         'XXXX: go on with step 3.']
+      : ['A module that was never set up now raises the Wi-Fi network ' + T.setup.network_prefix +
+         'XXXX: go on with step 3.',
+         'A module that was set up before keeps its settings: it is on your Wi-Fi network again, or raises its ' +
+         'own network ' + T.setup.network_after_prefix + 'XXXX.']);
+  } catch (e) {
+    bar(null);
+    if (writing) {
+      log('\n' + String(e && e.message || e) + '\n');
+      say('refused', 'The write did not finish. The module holds an incomplete firmware now.',
+          ['Nothing is damaged for good. Check the cable, connect the board again and press the button again. If ' +
+           'the board does not appear, hold its BOOT button while you plug the cable in.',
+           'The reason is in "Messages of the write".']);
+      $('log-box').open = true; $('log').scrollTop = $('log').scrollHeight;
+    } else if (e instanceof Refused) {
+      say('refused', e.verdict, e.lines);
+    } else {
+      log('\n' + String(e && e.message || e) + '\n');
+      say('refused', 'It did not work. Nothing was written.',
+          ['Unplug the board, connect it again and press the button again. The reason is in "Messages of the ' +
+           'write".']);
+      $('log-box').open = true; $('log').scrollTop = $('log').scrollHeight;
+    }
+  } finally {
+    writing = false;
+    if (transport) { try { await transport.disconnect(); } catch (e) { /* the port is gone already */ } }
+    busy = false; $('go').disabled = false;
+  }
+}
+$('go').addEventListener('click', run);
+})();
+</script>
+</body>
+</html>
