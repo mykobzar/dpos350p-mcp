@@ -77,7 +77,9 @@ def test_page_can_reach_only_the_official_archive():
     # to the starter pack next to the published page. The link is absolute, so a saved copy of the page leads there too.
     links = set(re.findall(r'<a\s[^>]*href="(https?://[^"]+)"', html))
     assert mk_starter_pack.URL in links
-    assert all(u.startswith('https://github.com/mykobzar/dpos350p-mcp') for u in links - {mk_starter_pack.URL})
+    apps_page = mk_starter_pack.PAGE_URL + 'apps/'              # the page "Add a program", next to this one
+    assert apps_page in links
+    assert all(u.startswith('https://github.com/mykobzar/dpos350p-mcp') for u in links - {mk_starter_pack.URL, apps_page})
     assert len(re.findall(r'<a\s', html)) == len(re.findall(r'<a\s[^>]*(href="https://|id="make-download")', html))
     assert re.search(r'<a [^>]*href="%s"[^>]*>Download %s</a>' % (re.escape(mk_starter_pack.URL),
                                                                  re.escape(mk_starter_pack.NAME)), html)

@@ -53,7 +53,8 @@ The loader never writes the SPI NOR flash. Only the stock updater writes it, and
 
 Steps 2 to 5 with a file manager in place of the command line: [windows.md](windows.md), [macos.md](macos.md).
 
-After step 4, continue with [the loader pages](../03-loader/README.md).
+After step 4, continue with [the loader pages](../03-loader/README.md). To add more programs to the menu with a
+browser and a file manager: [../03-loader/add-a-program.md](../03-loader/add-a-program.md).
 
 ## What needs the ESP module
 

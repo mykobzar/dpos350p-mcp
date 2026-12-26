@@ -85,7 +85,8 @@ Running the same install again finishes it.
 
 A prebuilt app folder can also be put on the disk with a file manager, without the PC tools. The starter pack does
 this for Service together with the loader ([../02-install/4-loader.md](../02-install/4-loader.md#way-a-copy-the-starter-pack)).
-For any other folder of `release/`:
+For any other folder of `release/` (the [browser page](https://mykobzar.github.io/dpos350p-mcp/apps/) gives each as one
+archive, [add-a-program.md](add-a-program.md)):
 
 1. Check the files on the PC: `cd release && sha256sum -c SHA256SUMS`, or choose a file under "Check a file" on the
    [browser page](https://mykobzar.github.io/dpos350p-mcp/); it names every file of `release/`.

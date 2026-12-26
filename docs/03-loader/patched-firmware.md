@@ -45,6 +45,12 @@ waveforms when you press its own buttons.
 
 For a patched build of your own, or one you got from its author, see [own-patched-build.md](own-patched-build.md).
 
+## Get the folders without a build
+
+The [browser page](https://mykobzar.github.io/dpos350p-mcp/apps/) makes both folders from your official update file,
+byte for byte the folders of the build below, and you copy them through "USB connect":
+[add-a-program.md](add-a-program.md). No toolchain and no PC link are needed.
+
 ## Build the folders
 
 **Needs:** [../02-install/1-pc-setup.md](../02-install/1-pc-setup.md) (ARM toolchain, Python with `numpy` and

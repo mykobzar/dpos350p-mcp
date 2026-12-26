@@ -1,7 +1,8 @@
 # Publishes to GitHub Pages: the folder web/ (the browser page that makes the patched update file, and under esp/ the
 # page that writes the ESP module firmware) and, next to it, the starter pack that tools/mk_starter_pack.py builds
 # from release/ (the loader and the Service app; no FNIRSI file) and the module firmware files of release/esp/, which
-# tools/mk_esp_site.py copies to esp/firmware/. The archive is not kept in the repository. The publication stops if
+# tools/mk_esp_site.py copies to esp/firmware/, and the archives of the prebuilt apps that tools/mk_app_table.py builds
+# for the page under apps/ ("Add a program"). The archive is not kept in the repository. The publication stops if
 # the archive that was built is not the one whose sha256 the page states, or if a module firmware file is not the one
 # release/SHA256SUMS and the page state. Nothing else of the repository is published. It runs only after the repository owner has chosen
 # "GitHub Actions" as the source in Settings -> Pages -> Build and deployment.
@@ -28,6 +29,16 @@ on:
       # the module firmware the page under esp/ writes
       - 'tools/mk_esp_site.py'
       - 'release/esp/**'
+      # the page under apps/ ("Add a program"): the app archives and the data of the two factory firmware variants
+      - 'tools/mk_app_table.py'
+      - 'tools/mksigs.py'
+      - 'release/C1TEST/**'
+      - 'release/RADIO/**'
+      - 'release/variants/**'
+      - 'mcpscope/tools/l3/appfolders/**'
+      - 'patch/chips/*.chip'
+      - 'patch/loader/fw.h'
+      - 'patch/plugin/fw2.h'
   workflow_dispatch:
 
 permissions:
@@ -52,6 +63,8 @@ jobs:
           python3 tools/mk_patch_table.py --check
           python3 tools/mk_esp_site.py --out-dir _site
           python3 tools/mk_esp_site.py --check
+          python3 tools/mk_app_table.py --out-dir _site
+          python3 tools/mk_app_table.py --check
           find _site -type f | sort
           ls -l _site
       - uses: actions/configure-pages@v5

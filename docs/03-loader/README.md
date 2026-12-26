@@ -57,6 +57,8 @@ Confidence marks are explained in the [root README](../../README.md#confidence-m
 1. [menu.md](menu.md): the menu, the "i" panel, questions on the screen, "Standard", starting and leaving apps.
 2. [pc-tool.md](pc-tool.md): the PC link, the command-line tool, screenshots.
 3. [apps.md](apps.md): install, start, roll back and delete an app; what the menu shows for it.
+   Without the command line: [add-a-program.md](add-a-program.md), with the
+   [browser page](https://mykobzar.github.io/dpos350p-mcp/apps/).
 4. [service.md](service.md): check the device, back up its flash, restore its calibration, recovery mode.
 5. [patched-firmware.md](patched-firmware.md): start a variant of the factory firmware from the menu.
    Variants: [factory-mcp10.md](factory-mcp10.md), [factory-lcr.md](factory-lcr.md).

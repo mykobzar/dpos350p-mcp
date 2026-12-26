@@ -1,0 +1,17 @@
+format=1
+kind=stock-patch
+name=Factory + LCR meter
+text=L/C/R, ESR, Q, D, 100 Hz-1 MHz sweep, open/short cal
+version=lcr2
+icon=ICON.565
+base=612320,7BC98F3D
+patch=PATCH.DAT
+blob.0=BLOB0.DAT
+sum.PATCH.DAT=980,2144DF1C
+sum.BLOB0.DAT=46544,E38FB19E
+sum.ICON.565=4608,49C3EB4A
+color=5
+icon96=ICON.A4
+sum.ICON.A4=4608,4B1B877E
+about=ABOUT.TXT
+sum.ABOUT.TXT=927,1F0173D6
