@@ -25,7 +25,7 @@ The confidence marks ✅ 🟡 ❓ are explained in the [root README](../../READM
 | Power-button key | an AO3400A MOSFET in parallel with the power button; the ESP "presses" the button while the FPGA is reloaded, because the stock design holds the power on and that hold disappears while the FPGA is erased | works | design load 2.8 s with the key | 1 unit |
 | Link to the CPU | the ESP sits on the CPU's SPI0 bus (shared with the SPI NOR) as a slave with an **inverted** chip select: frames travel while CS = 1, so the SPI NOR ignores them | works | 100 MHz data frames; 3 min / 1.5 GB without CRC errors | 1 unit |
 | Wi-Fi to the PC | TCP port 5350 carries the CPU protocol unchanged; HTTP port 80 (with the module password you choose) controls the module; UDP carries data streams | works | 8.36–8.47 MB/s UDP with a good signal | 1 unit |
-| Updates | the loader and apps are installed over Wi-Fi through the module; the module's own firmware is updated through the loader over the device's USB (the Wi-Fi path has limits, see [Update](7-update.md)) | works | module image 1 196 448 bytes | 1 unit |
+| Updates | the loader and apps are installed over Wi-Fi through the module; the module's own firmware is updated through the loader over the device's USB (the Wi-Fi path has limits, see [Update](7-update.md)) | works | module image 1 236 000 bytes | 1 unit |
 | CPU reset | the ESP can pull the CPU's RESET line low (open drain) to get out of a hang | works | back in the loader after 8 s | 1 unit |
 | Fan control | PWM on a MOSFET in the fan's minus wire; without the ESP the fan runs at full speed | works | 25 kHz, 20–100 % | 1 unit |
 

@@ -1,8 +1,7 @@
 # How is the module powered, and how do the key and the fan work?
 
 This page explains where the module gets its power, when it sleeps and wakes, how the power-button key holds the
-device on during an FPGA design load, and how the fan is controlled. It is for the module fitter. Numbers are for
-firmware 0.15.0.
+device on during an FPGA design load, and how the fan is controlled. It is for the module fitter.
 
 ## Power from the battery
 

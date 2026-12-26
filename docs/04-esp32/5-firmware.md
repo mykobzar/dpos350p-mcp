@@ -20,7 +20,7 @@ ChromeOS); these browsers can talk to a USB serial port. Firefox, Safari and the
 1. Connect the bare board to the PC with the USB-C cable. Close every program that may hold its port (a serial
    monitor, the Arduino IDE, ESP-IDF).
 2. Open **<https://mykobzar.github.io/dpos350p-mcp/esp/>**.
-3. Leave the choice at **Keep the settings** and press **Choose the port and write**.
+3. Press **Choose the port and write**.
 4. The browser shows a list of ports. Choose **USB JTAG/serial debug unit** and press "Connect".
 5. Wait for the green box: `Done: firmware 0.16.0 is written and checked. The module has been restarted.` Do not
    unplug the cable before it appears.
@@ -37,17 +37,19 @@ What the page does before it writes anything:
 Then it writes the four files of the table below to their places, unchanged, and compares a checksum of every written
 area with the one the chip computes.
 
-The two choices of the page:
+The write keeps the settings stored in the module: the settings area `nvs` is not touched. This is right for a new
+board and for an update of a module whose USB you can reach.
 
-| Choice | What it does | When |
-|---|---|---|
-| **Keep the settings** (preselected) | writes the four files; the settings area `nvs` is not touched | a new board; an update of a module whose USB you can reach |
-| **Erase everything** | erases the whole flash memory first. The stored Wi-Fi network and both passwords are gone, and the module starts as one that was never set up | the module password is forgotten ([Wi-Fi setup](6-wifi-setup.md#the-module-password-is-forgotten)) |
+To erase everything instead, open "Forgot the module password: erase everything" on the page and tick **Erase
+everything before the write**; the button then reads "Choose the port, erase everything and write". The whole flash
+memory is erased first: the stored Wi-Fi network and both passwords are gone, and the module starts as one that was
+never set up ([Wi-Fi setup](6-wifi-setup.md#the-module-password-is-forgotten)).
 
 If the board does not appear in the list or does not answer:
 
 - try another USB cable (a charge-only cable shows no port) and another USB port of the PC;
-- tick "My board is not in the list: show every serial port" on the page;
+- open "If the board does not appear or does not answer" on the page and tick "Show every serial port in the
+  browser's list";
 - put the board into its download mode by hand: unplug the cable, hold the board's **BOOT** button, plug the cable
   in, release the button; then press the button of the page again.
 
@@ -76,7 +78,7 @@ esptool finds the port by itself. If the PC has several serial devices, name the
 example `--port COM5` on Windows or `--port /dev/ttyACM0` on Linux. `--chip esp32c5` makes esptool refuse any other
 chip.
 
-To erase everything first (the same as "Erase everything" of the page), run this before the write:
+To erase everything first (the same as "Erase everything before the write" of the page), run this before the write:
 
 ```sh
 python -m esptool --chip esp32c5 erase-flash
@@ -152,6 +154,16 @@ Expected: ESP-IDF's normal build output, ending with the binary size. Output in 
 The build needs no password file: the source holds no password. It is reproducible
 (`CONFIG_APP_REPRODUCIBLE_BUILD=y`: no date, time or paths in the image). The command, the ESP-IDF commit and the
 tool versions of the release build are recorded in `release/esp/release.json`.
+
+To see that the released files come from this source, run the release procedure on a commit of this repository:
+
+```sh
+python3 mcpscope/tools/release/build_release.py --commit HEAD --work /abs/new-empty-folder --out /abs/new-folder
+```
+
+It takes `mcpscope/esp` of that commit, builds it twice in two different folders with ESP-IDF v5.5.6 and compares the
+results. Expected: `RESULT: four sha256 equal in both builds`, and the four sha256 it prints are those of
+[`release/SHA256SUMS`](../../release/SHA256SUMS). Details: [`mcpscope/tools/release/README.md`](../../mcpscope/tools/release/README.md).
 
 If it fails: `build.sh` stops with exit code 3 and a message starting with `REFUSED: sdkconfig.c5 differs from …` when
 an existing `sdkconfig.c5` disagrees with the `sdkconfig.defaults*` files. Delete `sdkconfig.c5` and build again. This

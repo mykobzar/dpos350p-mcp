@@ -151,7 +151,8 @@ module and set it up again.
 1. Reach the XIAO's USB port. On a module that is fitted, it is inside the case: read
    [Opening the device safely](2-opening-and-safety.md) before you open it.
 2. Connect the port to a PC and open the [browser page](https://mykobzar.github.io/dpos350p-mcp/esp/).
-3. Choose **Erase everything** and press **Choose the port and write**. This erases the stored Wi-Fi network and both
+3. Open "Forgot the module password: erase everything", tick **Erase everything before the write** and press the
+   button, which now reads **Choose the port, erase everything and write**. This erases the stored Wi-Fi network and both
    passwords and writes the firmware again. With esptool: the two commands of
    [First firmware, way B](5-firmware.md#way-b-one-esptool-command), `erase-flash` first.
 4. Do the [first setup](#first-setup) again.

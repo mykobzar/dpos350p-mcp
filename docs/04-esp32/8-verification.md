@@ -60,13 +60,13 @@ python3 check/check_lines.py           # the pin check against check/LINES.md (n
 python3 check/check_insertions.py      # shows that the pin check catches 12 kinds of hidden pin writes
 ```
 
-Expected results:
+Expected results for 0.16.0:
 
 | Check | Expected |
 |---|---|
-| `run_tests.sh` | every model program ends with `OK`; the update logic prints `OK: scenarios …, checks …, failures 0` twice, with `UPD_WIFI_APPLY=1` and with `UPD_WIFI_APPLY=0` |
-| `test/lines/run.sh` | `scenarios: …, failures: 0` |
-| `check_lines.py` | `pin gate: source — … places, object — … references, …, ELF — early hook, ln_early_init, crash wrappers in place; 0 mismatches, ESP-IDF 5.5.6` |
+| `run_tests.sh` | every model program ends with `OK`; the update logic prints `OK: scenarios 56, checks 1342753, failures 0` (with `UPD_WIFI_APPLY=1`) and `OK: scenarios 53, checks 1342740, failures 0` (with `UPD_WIFI_APPLY=0`) |
+| `test/lines/run.sh` | `scenarios: 190, failures: 0` |
+| `check_lines.py` | `pin gate: source — 289 places (188 lines), object — 160 references (4 objects), allowed forbidden places 73, external symbols 241, ELF — early hook, ln_early_init, crash wrappers in place; 0 mismatches, ESP-IDF 5.5.6` |
 | `check_insertions.py` | `refused on N of N insertions` (each inserted pin write must be refused) |
 
 `test/lines/run.sh` must also **fail** where it should: run it on older code with `--main DIR` to see a failing

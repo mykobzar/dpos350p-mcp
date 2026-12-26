@@ -24,8 +24,7 @@ new image that passed the pin check, with its record ([Check the module](8-verif
 ## Over the module's own USB
 
 For a board on the bench, or whenever you can reach the XIAO's USB port. Open the
-[browser page](https://mykobzar.github.io/dpos350p-mcp/esp/), leave the choice at **Keep the settings** and press
-**Choose the port and write** ([First firmware](5-firmware.md#way-a-the-browser-page)). The page writes the released
+[browser page](https://mykobzar.github.io/dpos350p-mcp/esp/) and press **Choose the port and write** ([First firmware](5-firmware.md#way-a-the-browser-page)). The page writes the released
 firmware and leaves the stored Wi-Fi network and passwords as they are; the module comes back on your network. This
 path has no trial boot: the page checks every written area instead.
 
