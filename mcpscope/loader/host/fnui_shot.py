@@ -2,7 +2,7 @@
 """The loader's screens on the PC: builds host/fnui_host.c (the code of src/ldr_ui.c) and draws states.
 Used by the tests; the pictures come out as PPM files.
 """
-import glob, os, subprocess
+import glob, os, struct, subprocess, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOADER = os.path.dirname(HERE)
@@ -43,6 +43,45 @@ def read_ppm(path):
     _, size, _, raw = data.split(b"\n", 3)
     w, h = map(int, size.split())
     return w, h, raw
+
+
+def read_png(path):
+    """8 bit RGB(A) without interlace, the five row filters."""
+    d = open(path, "rb").read()
+    pos, idat, head = 8, b"", None
+    while pos < len(d):
+        n, t = struct.unpack(">I4s", d[pos:pos + 8])
+        if t == b"IHDR":
+            head = struct.unpack(">IIBBBBB", d[pos + 8:pos + 8 + n])
+        elif t == b"IDAT":
+            idat += d[pos + 8:pos + 8 + n]
+        pos += n + 12
+    w, h, depth, color, _, _, lace = head
+    assert depth == 8 and color in (2, 6) and not lace, path
+    bpp = 3 if color == 2 else 4
+    raw, line, out, prev = zlib.decompress(idat), w * bpp, bytearray(), bytearray(w * bpp)
+    for y in range(h):
+        f, cur = raw[y * (line + 1)], bytearray(raw[y * (line + 1) + 1:(y + 1) * (line + 1)])
+        for i in range(line) if f else ():
+            a = cur[i - bpp] if i >= bpp else 0
+            b, c = prev[i], prev[i - bpp] if i >= bpp else 0
+            if f == 4:
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                v = a if pa <= pb and pa <= pc else b if pb <= pc else c
+            else:
+                v = a if f == 1 else b if f == 2 else (a + b) // 2
+            cur[i] = (cur[i] + v) & 255
+        prev = cur
+        out += cur if bpp == 3 else bytes(v for i, v in enumerate(cur) if i % 4 != 3)
+    return w, h, bytes(out)
+
+
+def write_png(path, rgb, w=W, h=H):
+    rows = b"".join(b"\0" + rgb[y * w * 3:(y + 1) * w * 3] for y in range(h))
+    chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    open(path, "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                           + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
 
 
 def differ(a, b):

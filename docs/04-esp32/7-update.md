@@ -48,10 +48,10 @@ Run from the repository root; `/abs/rollback` is a folder on the PC.
    ```
    Expected: the tool stops with exit code 5. The new firmware now runs on trial for 5 minutes.
 3. Look at the Wi-Fi networks on a phone. **`DPOS-SETUP-XXXX` must be in the list.**
-4. Tell the tool what you saw, with the same arguments:
+4. Tell the tool what you saw: the same command with `--confirm-first-setup yes` in place of `--first-setup`:
    ```sh
    DPOS_ROLLOUT_OK=1 .venv/bin/python -m mcpscope.tools.l2.esp_installer --image release/esp/dposesp.bin \
-           --gate-record mcpscope/ref/esp0160/gate_pins.json --rollback-dir /abs/rollback --first-setup \
+           --gate-record mcpscope/ref/esp0160/gate_pins.json --rollback-dir /abs/rollback \
            --confirm-first-setup yes --go
    ```
    With `yes` the tool repeats its checks and confirms the firmware. With `no`, or with no answer in the 5 minutes, the

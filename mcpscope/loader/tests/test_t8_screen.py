@@ -1,7 +1,7 @@
 """T8 (loader 3.1.0, change note Ч-050): ESP_FACTORY_RESET with the REAL screen part — the question of src/ldr_espq.c through
 ldr_ask.c / ldr_q.c / ldr_text.c along the path of loader.c (host/files.c), against the real code of ESP module 0.16.0 behind the
 reply window model (host/intmodel.py). Frame 11 op 5 reaches the bus only after "Reset" is held for 2 s on the shown question;
-S-7 — 0 violations (fixture `box`). The picture of the question is compared with the reference picture ask_module_reset.png."""
+S-7 — 0 violations (fixture `box`). The picture of the question is compared with the picture images/loader-module-reset.png of the instructions."""
 import ctypes
 import os
 import struct
@@ -17,7 +17,7 @@ import intmodel as I  # noqa: E402
 from test_l2int import box  # noqa: E402,F401
 
 HOME, AP = b'HomeNet-5G', b'own access point 55'
-PICTURE = os.path.join(F.PICTURES, 'ask_module_reset.png')
+PICTURE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'images', 'loader-module-reset.png')
 STRIDE = 0x7fc
 
 
